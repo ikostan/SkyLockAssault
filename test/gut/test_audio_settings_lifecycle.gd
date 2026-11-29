@@ -13,6 +13,8 @@
 ## ASL-10: no per-frame work while the menu is open.
 ## ASL-11 to ASL-13: web overlays on Back and on unexpected exit, with an AudioWebBridge
 ##   double at /root/AudioWebBridge and a JS bridge double shared by the bridge and the menu.
+## ASL-14 to ASL-17: immediate focus updates, focus restoration from both Back signals,
+##   and unexpected exit after the web bridge is freed.
 
 extends "res://addons/gut/test.gd"
 
@@ -225,18 +227,31 @@ func test_asl_05_focus_released_turns_label_white() -> void:
 # ==========================================
 
 
-## ASL-06 | After Audio leaves the tree, nothing on AudioManager or AudioWebBridge targets it
+## ASL-06 | Detaching Audio disconnects its external and local controls while it is still alive
 func test_asl_06_no_connections_left_after_tree_exit() -> void:
 	await _open_audio(true)
-	assert_true(_has_audio_connection(AudioManager.volume_changed), "Connected while open")
-	assert_true(_has_audio_connection(_bridge.web_back_requested), "Connected while open")
+	var signals: Array[Signal] = [
+		AudioManager.volume_changed,
+		AudioManager.mute_toggled,
+		_bridge.web_back_requested,
+		_bridge.web_reset_requested,
+		_audio.master_warning_dialog.confirmed,
+		_audio.sfx_warning_dialog.canceled,
+		_audio.music_slider.gui_input,
+		_audio.mute_music.gui_input,
+		_audio.mute_music.toggled,
+		_audio.music_slider.focus_entered,
+		_audio.mute_music.focus_exited,
+		_audio.audio_back_button.pressed,
+		_audio.audio_reset_button.pressed,
+	]
+	for source: Signal in signals:
+		assert_true(_has_audio_connection(source), "%s connected while open" % source)
 
 	remove_child(_audio)  # Leaves the tree but stays alive, so connections can be checked.
 
-	assert_false(_has_audio_connection(AudioManager.volume_changed), "volume_changed")
-	assert_false(_has_audio_connection(AudioManager.mute_toggled), "mute_toggled")
-	assert_false(_has_audio_connection(_bridge.web_back_requested), "web_back_requested")
-	assert_false(_has_audio_connection(_bridge.web_reset_requested), "web_reset_requested")
+	for source: Signal in signals:
+		assert_false(_has_audio_connection(source), "%s disconnected after exit" % source)
 
 
 # ==========================================
@@ -352,3 +367,65 @@ func test_asl_13_back_with_empty_stack_closes_without_options_buttons() -> void:
 	assert_false(is_instance_valid(_audio), "Audio is freed")
 	assert_eq(_bridge.visibility_calls, [true, false], "Audio overlay hidden once")
 	assert_eq(_js.eval_calls.count(_options_restore_js()), 0, "Options buttons not shown")
+
+
+## ASL-14 | Moving focus within a bus or to another bus updates colors in the same frame
+func test_asl_14_focus_changes_update_colors_immediately() -> void:
+	await _open_audio()
+
+	_audio.music_slider.grab_focus()
+	_assert_label_colors([1], "Focus moved to the Music slider")
+	_audio.mute_music.grab_focus()
+	assert_true(_audio.mute_music.has_focus(), "Focus actually moved within Music")
+	_assert_label_colors([1], "Music stays highlighted on its mute button")
+	_audio.mute_sfx.grab_focus()
+	_assert_label_colors([2], "Only SFX is highlighted after switching buses")
+	_audio.mute_sfx.release_focus()
+	_assert_label_colors([], "Releasing focus clears the highlight immediately")
+
+
+## ASL-15 | Browser Back alone returns keyboard focus to the Audio button in Options
+func test_asl_15_web_back_restores_options_audio_button_focus() -> void:
+	var options: Node = _push_hidden_options()
+	await _open_audio(true)
+
+	_bridge.web_back_requested.emit()
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(_audio), "Browser Back closes Audio")
+	assert_true(options.visible, "Options is shown")
+	assert_true(options.audio_settings_button.has_focus(), "The Audio button regained focus")
+
+
+## ASL-16 | The Godot Back button returns focus to Start when the previous menu is a Panel
+func test_asl_16_back_button_restores_start_button_focus() -> void:
+	var panel: Panel = _push_live_menu("MainMenuPanel")
+	var buttons := VBoxContainer.new()
+	buttons.name = "VBoxContainer"
+	panel.add_child(buttons)
+	var start := Button.new()
+	start.name = "StartButton"
+	buttons.add_child(start)
+	await _open_audio()
+
+	_audio.audio_back_button.pressed.emit()
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(_audio), "Godot Back closes Audio")
+	assert_true(panel.visible, "The main menu panel is shown")
+	assert_true(start.has_focus(), "Start regained focus")
+
+
+## ASL-17 | Losing the cached bridge before detaching Audio still restores Options
+func test_asl_17_detach_with_freed_web_bridge_still_restores_options() -> void:
+	var options: Node = _push_hidden_options()
+	await _open_audio(true)
+	_bridge.free()
+	_js.eval_calls.clear()
+
+	remove_child(_audio)
+
+	assert_true(options.visible, "Options is restored even though the Audio bridge is gone")
+	assert_true(Globals.hidden_menus.is_empty(), "Options was popped from the stack")
+	assert_false(_has_audio_connection(AudioManager.volume_changed), "Manager disconnected")
+	assert_eq(_js.eval_calls.count(_options_restore_js()), 1, "Options buttons shown once")
