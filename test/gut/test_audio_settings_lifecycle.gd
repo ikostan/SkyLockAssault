@@ -7,8 +7,8 @@
 ## ASL-01 to ASL-05: label colors (a label is yellow while its slider or mute button has
 ##   focus, white otherwise). Written against the old per-frame _process() polling and kept
 ##   unchanged for the focus-signal version, so both behave the same.
-## ASL-06: after Audio leaves the tree, it has no connections left on AudioManager or
-##   AudioWebBridge.
+## ASL-06: after Audio leaves the tree, it has no connections left on AudioManager,
+##   AudioWebBridge or its own controls.
 ## ASL-07 to ASL-09: Back restores exactly one live menu (double press, freed entries).
 ## ASL-10: no per-frame work while the menu is open.
 ## ASL-11 to ASL-13: web overlays on Back and on unexpected exit, with an AudioWebBridge
@@ -368,6 +368,9 @@ func test_asl_13_back_with_empty_stack_closes_without_options_buttons() -> void:
 	assert_eq(_bridge.visibility_calls, [true, false], "Audio overlay hidden once")
 	assert_eq(_js.eval_calls.count(_options_restore_js()), 0, "Options buttons not shown")
 
+# ==========================================
+# FOCUS AND TEARDOWN EDGE CASES
+# ==========================================
 
 ## ASL-14 | Moving focus within a bus or to another bus updates colors in the same frame
 func test_asl_14_focus_changes_update_colors_immediately() -> void:
