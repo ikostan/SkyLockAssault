@@ -165,8 +165,9 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 		_log("AdvancedSettingsButton not found—skipping focus.", Globals.LogLevel.WARNING)
 
 
-## Teardown hook (runs once, on Back and on unexpected exit, before the base disconnects the
-## tracked signals): detaches the JS entry points from `window` and drops the callback refs.
+## Teardown hook (runs once: at the start of Back, or on unexpected exit; before the base
+## disconnects the tracked signals): detaches the JS entry points from `window` and drops
+## the callback refs.
 ## :rtype: void
 func _cleanup() -> void:
 	_unset_advanced_window_callbacks()
@@ -215,8 +216,8 @@ func _on_advanced_reset_js(_args: Array) -> void:
 ##
 ## Delegates to SettingsMenuBase._go_back(): restores exactly one previous menu, returns
 ## focus to Options' Advanced button (_on_previous_menu_restored()), swaps the web overlays
-## and frees this menu. A second press before the free is ignored. The window callbacks are
-## cleared by _cleanup() when the menu leaves the tree.
+## and frees this menu. A second press before the free is ignored. _go_back() runs
+## _cleanup() first, so the window callbacks are cleared at once, not at the deferred free.
 ## :rtype: void
 func _on_advanced_back_button_pressed() -> void:
 	_go_back()

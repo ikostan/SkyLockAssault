@@ -14,6 +14,8 @@
 ##   exit, with OS / JS bridge doubles (js_window is a Dictionary double).
 ## ADV-14: a previous menu without an Advanced button logs a warning, not an engine error.
 ## ADV-15: shape of the refactor (extends SettingsMenuBase, dead code gone).
+## ADV-16: Back clears the window callbacks at once, not when the menu is freed (#1282
+##   review), so no log level, FPS or Reset call can reach the closing menu.
 
 extends "res://addons/gut/test.gd"
 
@@ -291,7 +293,8 @@ func test_adv_07_godot_and_js_back_restore_only_one_menu() -> void:
 	var nearest: Panel = _push_live_menu("Nearest")
 
 	_advanced.advanced_back_button.pressed.emit()
-	(_js.window["advancedBackPressed"] as Callable).call([])
+	assert_null(_js.window.get("advancedBackPressed"), "Godot Back cleared the JS Back callback")
+	_advanced._on_advanced_back_button_pressed_js([])  # A JS Back call already in flight.
 	await wait_process_frames(1)
 
 	assert_true(nearest.visible, "The nearest menu is shown")
