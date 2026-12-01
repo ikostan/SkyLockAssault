@@ -16,6 +16,12 @@ const ADVANCED_OVERLAY_IDS: Array[String] = [
 ## The path lookup is replaced by the menu stack in #1100.
 const OPTIONS_ADVANCED_BUTTON_PATH: NodePath = "Panel/OptionsVBoxContainer/AdvancedSettingsButton"
 
+## Instance ID of the Advanced menu whose callbacks are on `window`, or 0. An exiting menu
+## clears them only while it still owns them, so it can't clear a newer menu's callbacks.
+## Reading a slot back returns a new JavaScriptObject wrapper, so ownership is tracked here
+## instead of by comparing callbacks (same as key_mapping.gd, #1166).
+static var _window_callback_owner_id: int = 0
+
 # Explicit mapping from display names to enum values
 var log_level_display_to_enum: Dictionary = {
 	"DEBUG": Globals.LogLevel.DEBUG,
@@ -113,6 +119,7 @@ func _ready() -> void:
 			_advanced_reset_cb = _register_js_callback(
 				"_on_advanced_reset_js", "advancedResetPressed"
 			)
+			_window_callback_owner_id = get_instance_id()
 
 	Globals.log_message("Advanced Settings menu loaded.", Globals.LogLevel.DEBUG)
 
@@ -165,9 +172,9 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 		_log("AdvancedSettingsButton not found—skipping focus.", Globals.LogLevel.WARNING)
 
 
-## Teardown hook (runs once: at the start of Back, or on unexpected exit; before the base
-## disconnects the tracked signals): detaches the JS entry points from `window` and drops
-## the callback refs.
+## Teardown hook (runs once, when the menu leaves the tree, before the base disconnects the
+## tracked signals): detaches the JS entry points from `window` if this menu still owns them,
+## and drops the callback refs. On Back the slots were already cleared by the Back handler.
 ## :rtype: void
 func _cleanup() -> void:
 	_unset_advanced_window_callbacks()
@@ -177,14 +184,20 @@ func _cleanup() -> void:
 	_advanced_reset_cb = null
 
 
-## Detaches the Advanced JS entry points from `window` (web only). Idempotent.
+## Detaches the Advanced JS entry points from `window` (web only), only while this menu owns
+## them (a newer Advanced may have replaced them). Idempotent. Safe inside one of these
+## callbacks: it clears the `window` slots but keeps the refs, so no callback is freed during
+## its own call.
 func _unset_advanced_window_callbacks() -> void:
 	if not os_wrapper.has_feature("web") or not js_window:
+		return
+	if _window_callback_owner_id != get_instance_id():
 		return
 	js_window.changeLogLevel = null
 	js_window.toggleFps = null
 	js_window.advancedBackPressed = null
 	js_window.advancedResetPressed = null
+	_window_callback_owner_id = 0
 
 
 ## RESET BUTTON
@@ -216,10 +229,12 @@ func _on_advanced_reset_js(_args: Array) -> void:
 ##
 ## Delegates to SettingsMenuBase._go_back(): restores exactly one previous menu, returns
 ## focus to Options' Advanced button (_on_previous_menu_restored()), swaps the web overlays
-## and frees this menu. A second press before the free is ignored. _go_back() runs
-## _cleanup() first, so the window callbacks are cleared at once, not at the deferred free.
+## and frees this menu. A second press before the free is ignored.
+## The `window` callbacks are cleared first, not at the deferred free: on web a log level,
+## FPS or Reset call can arrive in between and must not reach the closing menu (#1282).
 ## :rtype: void
 func _on_advanced_back_button_pressed() -> void:
+	_unset_advanced_window_callbacks()
 	_go_back()
 
 

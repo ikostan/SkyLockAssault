@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 ## Copyright (C) 2026 Egor Kostan
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## test_advanced_settings_lifecycle.gd
@@ -16,6 +17,10 @@
 ## ADV-15: shape of the refactor (extends SettingsMenuBase, dead code gone).
 ## ADV-16: Back clears the window callbacks at once, not when the menu is freed (#1282
 ##   review), so no log level, FPS or Reset call can reach the closing menu.
+## ADV-17 / 18: an older Advanced leaving the tree (after Back, or unexpectedly) doesn't clear
+##   the callbacks a newer Advanced registered (#1282 review).
+## ADV-19: Back from the JS overlay clears the window slots but keeps the callback refs, so
+##   no callback is freed during its own call.
 
 extends "res://addons/gut/test.gd"
 
@@ -441,3 +446,72 @@ func test_adv_15_extends_base_without_dead_code() -> void:
 	assert_true(_advanced is SettingsMenuBase, "Advanced extends SettingsMenuBase")
 	assert_false(_advanced.has_method("get_log_level_index"), "Dead helper removed")
 	assert_true(_advanced.log_lvl_option.has_focus(), "Initial focus on the log level option")
+
+
+## ADV-16 | Back from the JS overlay clears the four window callbacks at once, while the menu
+## is still waiting to be freed, so a log level, FPS or Reset call can't change settings
+func test_adv_16_js_back_clears_callbacks_before_free() -> void:
+	_push_hidden_options()
+	await _open_advanced(true)
+
+	(_js.window["advancedBackPressed"] as Callable).call([])  # On web this runs between frames.
+
+	assert_true(_advanced.is_queued_for_deletion(), "Advanced is closing but not freed yet")
+	_assert_window_callbacks_null("Right after JS Back")
+
+
+## Opens a second Advanced on the same JS double as _advanced, as a reopen from Options does.
+func _open_second_advanced() -> Control:
+	var second: Control = load(ADVANCED_SCENE).instantiate()
+	second.set("os_wrapper", MockOSWrapper.new())
+	second.set("js_bridge_wrapper", _js)
+	add_child_autofree(second)
+	return second
+
+
+## Asserts every Advanced window callback targets the given menu.
+func _assert_window_callbacks_owned_by(menu: Control, context: String) -> void:
+	for callback_name: String in ADVANCED_WINDOW_CALLBACKS:
+		var callback: Variant = _js.window.get(callback_name)
+		assert_true(
+			callback is Callable and (callback as Callable).get_object() == menu,
+			"%s: %s belongs to the newer menu" % [context, callback_name]
+		)
+
+
+## ADV-17 | JS Back, then Advanced reopened before the old one is freed: the old menu's
+## teardown keeps the new menu's callbacks
+func test_adv_17_reopen_before_free_keeps_new_callbacks() -> void:
+	_push_hidden_options()
+	var old_menu: Control = await _open_advanced(true)
+
+	(_js.window["advancedBackPressed"] as Callable).call([])  # Old menu closing, not freed.
+	var new_menu: Control = _open_second_advanced()
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(old_menu), "The old menu was freed")
+	_assert_window_callbacks_owned_by(new_menu, "After the old menu's teardown")
+
+
+## ADV-18 | An older Advanced exiting unexpectedly keeps a newer Advanced's callbacks
+func test_adv_18_old_unexpected_exit_keeps_new_callbacks() -> void:
+	var old_menu: Control = await _open_advanced(true)
+	var new_menu: Control = _open_second_advanced()
+	await wait_process_frames(SETTLE_FRAMES)
+
+	old_menu.queue_free()
+	await wait_process_frames(1)
+
+	assert_false(is_instance_valid(old_menu), "The old menu was freed")
+	_assert_window_callbacks_owned_by(new_menu, "After the old menu's unexpected exit")
+
+
+## ADV-19 | JS Back clears the window slots but keeps the refs during its own call
+func test_adv_19_js_back_keeps_refs_during_its_own_call() -> void:
+	_push_hidden_options()
+	await _open_advanced(true)
+
+	(_js.window["advancedBackPressed"] as Callable).call([])
+
+	assert_null(_js.window.get("advancedBackPressed"), "Window slot cleared")
+	assert_not_null(_advanced.get("_advanced_back_button_pressed_cb"), "Ref kept until tree exit")
