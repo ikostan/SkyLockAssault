@@ -12,7 +12,8 @@
 ##   freed entries).
 ## ADV-09: after Advanced leaves the tree, nothing it connected still targets it.
 ## ADV-10 to ADV-13: web overlays and window callbacks on open, on Back and on unexpected
-##   exit, with OS / JS bridge doubles (js_window is a Dictionary double).
+##   exit, with OS / JS bridge doubles (js_window is a Dictionary double). The exit overlays
+##   are checked by replaying the evals against a DOM double (_replay_dom()).
 ## ADV-14: a previous menu without an Advanced button logs a warning, not an engine error.
 ## ADV-15: shape of the refactor (extends SettingsMenuBase, dead code gone).
 ## ADV-16: Back clears the window callbacks at once, not when the menu is freed (#1282
@@ -87,6 +88,11 @@ const SETTLE_FRAMES: int = 2
 const ADVANCED_OVERLAY_IDS: Array[String] = [
 	"log-level-select", "advanced-back-button", "advanced-reset-button", "fps-toggle"
 ]
+## The five Options menu buttons in the HTML overlay (custom_shell.html, back_flow_test.py).
+## Written out here, not taken from SettingsMenuBase, so the expectation is independent.
+const OPTIONS_BUTTON_IDS: Array[String] = [
+	"controls-button", "audio-button", "advanced-button", "gameplay-button", "options-back-button"
+]
 ## The four window callbacks Advanced registers on web.
 const ADVANCED_WINDOW_CALLBACKS: Array[String] = [
 	"changeLogLevel", "toggleFps", "advancedBackPressed", "advancedResetPressed"
@@ -96,6 +102,10 @@ var _advanced: Control
 var _js: SpyJSBridgeWrapper
 var _log: LogCapture
 var _orig_settings: GameSettingsResource
+## Matches one DOM display statement: document.getElementById('<id>').style.display = '<value>'
+var _display_regex: RegEx = RegEx.create_from_string(
+	"document\\.getElementById\\('([^']*)'\\)\\.style\\.display\\s*=\\s*'([^']*)'"
+)
 
 
 func before_each() -> void:
@@ -166,12 +176,55 @@ func _has_advanced_connection(signal_obj: Signal) -> bool:
 	return false
 
 
-## The JS of the Back / unexpected-exit overlay swap: five Options buttons shown, the four
-## Advanced controls hidden, in one eval.
-func _exit_swap_js() -> String:
-	return SettingsMenuBase._build_overlay_js(
-		SettingsMenuBase.OPTIONS_MENU_OVERLAY_IDS, ADVANCED_OVERLAY_IDS
-	)
+## DOM double: replays every recorded eval in order and returns the last display value set
+## per element id. It parses the JS itself instead of building the expected JS with the base's
+## overlay builder, so a builder that writes the wrong ids or values fails these tests (#1282
+## review).
+func _replay_dom() -> Dictionary:
+	var dom: Dictionary = {}
+	for code: String in _js.eval_calls:
+		for hit: RegExMatch in _display_regex.search_all(code):
+			dom[hit.get_string(1)] = hit.get_string(2)
+	return dom
+
+
+## Number of recorded evals that set element_id's display to value.
+func _count_evals_setting(element_id: String, value: String) -> int:
+	var found: int = 0
+	for code: String in _js.eval_calls:
+		for hit: RegExMatch in _display_regex.search_all(code):
+			if hit.get_string(1) == element_id and hit.get_string(2) == value:
+				found += 1
+				break
+	return found
+
+
+## Asserts the replayed DOM: each id in expected has that display value ("unset" = never set).
+func _assert_dom(expected: Dictionary, context: String) -> void:
+	var dom: Dictionary = _replay_dom()
+	for element_id: String in expected:
+		assert_eq(
+			dom.get(element_id, "unset"),
+			expected[element_id],
+			"%s: #%s display" % [context, element_id]
+		)
+
+
+## Expected DOM after an exit that restores Options: its five buttons shown, the four
+## Advanced controls hidden. Each Options button must be shown by exactly one eval.
+func _assert_options_restored_dom(context: String) -> void:
+	var expected: Dictionary = {}
+	for element_id: String in OPTIONS_BUTTON_IDS:
+		expected[element_id] = "block"
+	for element_id: String in ADVANCED_OVERLAY_IDS:
+		expected[element_id] = "none"
+	_assert_dom(expected, context)
+	for element_id: String in OPTIONS_BUTTON_IDS:
+		assert_eq(
+			_count_evals_setting(element_id, "block"),
+			1,
+			"%s: #%s shown once" % [context, element_id]
+		)
 
 
 ## True if one eval shows the four Advanced controls. fps-toggle is shown through a guarded
@@ -364,7 +417,7 @@ func test_adv_10_open_shows_overlay_and_registers_callbacks() -> void:
 		)
 
 
-## ADV-11 | Back on web: Options buttons shown and Advanced controls hidden in one swap, and
+## ADV-11 | Back on web: Options buttons shown (once each) and Advanced controls hidden, and
 ## the four window callbacks are null once Advanced is freed
 func test_adv_11_back_swaps_overlays_and_clears_callbacks() -> void:
 	var options: Node = _push_hidden_options()
@@ -376,7 +429,7 @@ func test_adv_11_back_swaps_overlays_and_clears_callbacks() -> void:
 
 	assert_false(is_instance_valid(_advanced), "Advanced is freed")
 	assert_true(options.visible, "Options is shown")
-	assert_eq(_js.eval_calls.count(_exit_swap_js()), 1, "One swap: 5 shown, 4 hidden")
+	_assert_options_restored_dom("Back")
 	_assert_window_callbacks_null("Back")
 
 
@@ -391,7 +444,7 @@ func test_adv_12_unexpected_exit_swaps_overlays_and_clears_callbacks() -> void:
 
 	assert_false(is_instance_valid(_advanced), "Advanced is freed")
 	assert_true(options.visible, "Options is shown")
-	assert_eq(_js.eval_calls.count(_exit_swap_js()), 1, "One swap: 5 shown, 4 hidden")
+	_assert_options_restored_dom("Unexpected exit")
 	_assert_window_callbacks_null("Unexpected exit")
 
 
@@ -405,11 +458,12 @@ func test_adv_13_back_with_empty_stack_hides_overlay_only() -> void:
 	await wait_process_frames(1)
 
 	assert_false(is_instance_valid(_advanced), "Advanced is freed")
-	assert_eq(_js.eval_calls.count(_exit_swap_js()), 0, "No Options buttons shown")
-	assert_true(
-		_js.eval_calls.has(SettingsMenuBase._build_overlay_js([], ADVANCED_OVERLAY_IDS)),
-		"Advanced controls hidden"
-	)
+	var expected: Dictionary = {}
+	for element_id: String in OPTIONS_BUTTON_IDS:
+		expected[element_id] = "unset"  # No Options button touched: none shown.
+	for element_id: String in ADVANCED_OVERLAY_IDS:
+		expected[element_id] = "none"
+	_assert_dom(expected, "Back with empty stack")
 	_assert_window_callbacks_null("Back with empty stack")
 
 
