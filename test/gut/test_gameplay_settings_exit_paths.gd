@@ -90,8 +90,9 @@ func test_gs_exit_01_back_button_pops_once_non_web() -> void:
 	assert_false(lower.visible, "tree_exited after Back must not restore a second menu")
 
 
-## GS-EXIT-02 | Back button (web): same stack behavior, and the final DOM state hides
-## the gameplay overlays without re-showing the Options overlays.
+## GS-EXIT-02 | Back button (web): same stack behavior; Back's single overlay swap re-shows
+## the Options overlays and hides the gameplay overlays, and tree_exited sends no further eval
+## (since #1282 it doesn't repeat the hide, so it can't touch a replacement menu's overlay).
 func test_gs_exit_02_back_button_pops_once_web() -> void:
 	gameplay_menu = await _spawn_menu(true)
 	var options := _push_hidden_menu("OptionsMock")
@@ -108,16 +109,21 @@ func test_gs_exit_02_back_button_pops_once_web() -> void:
 		back_code.contains("getElementById('difficulty-slider').style.display = 'none'"),
 		"Back must hide the gameplay overlays"
 	)
+	var evals_after_back: int = get_call_count(_mock_js, "eval")
 
 	await get_tree().process_frame  # queue_free -> real tree_exited
 
 	assert_true(options.visible, "Previous menu must be restored")
 	assert_eq(Globals.hidden_menus.size(), 0, "Stack must be empty, with no double pop")
+	assert_eq(
+		get_call_count(_mock_js, "eval"),
+		evals_after_back,
+		"tree_exited after Back must not re-show Options overlays (no eval at all)"
+	)
 	var code := _last_eval_code()
-	assert_true(code.contains("'none'"), "Last eval must hide the gameplay overlays")
-	assert_false(
-		code.contains("controls-button"),
-		"tree_exited after Back must not re-show Options overlays"
+	assert_true(
+		code.contains("getElementById('difficulty-slider').style.display = 'none'"),
+		"Last eval must hide the gameplay overlays"
 	)
 
 # --- UNEXPECTED REMOVAL PATH ---

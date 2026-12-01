@@ -22,6 +22,8 @@
 ##   the callbacks a newer Advanced registered (#1282 review).
 ## ADV-19: Back from the JS overlay clears the window slots but keeps the callback refs, so
 ##   no callback is freed during its own call.
+## ADV-20: JS Back, then Advanced reopened before the old one is freed: the old menu's
+##   teardown doesn't hide the new menu's overlay controls (#1282 review).
 
 extends "res://addons/gut/test.gd"
 
@@ -569,3 +571,29 @@ func test_adv_19_js_back_keeps_refs_during_its_own_call() -> void:
 
 	assert_null(_js.window.get("advancedBackPressed"), "Window slot cleared")
 	assert_not_null(_advanced.get("_advanced_back_button_pressed_cb"), "Ref kept until tree exit")
+
+
+## ADV-20 | JS Back, then Advanced reopened before the old one is freed: the old menu's
+## teardown leaves the new menu's four overlay controls shown
+func test_adv_20_reopen_before_free_keeps_new_overlay_shown() -> void:
+	_push_hidden_options()
+	var old_menu: Control = await _open_advanced(true)
+
+	(_js.window["advancedBackPressed"] as Callable).call([])  # Old menu closing, not freed.
+	_js.eval_calls.clear()
+	_open_second_advanced()  # Shows the four controls; fps-toggle through `fpsEl`.
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(old_menu), "The old menu was freed")
+	assert_true(_evals_show_advanced_overlay(), "The new menu showed its overlay")
+	# The new menu's open eval shows three controls directly and fps-toggle through `fpsEl`
+	# (not a getElementById(...).style.display statement); nothing may hide them afterwards.
+	_assert_dom(
+		{
+			"log-level-select": "block",
+			"advanced-back-button": "block",
+			"advanced-reset-button": "block",
+			"fps-toggle": "unset",
+		},
+		"After the old menu's teardown"
+	)

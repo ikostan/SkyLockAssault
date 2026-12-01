@@ -20,7 +20,8 @@
 ##                  platform, then swaps overlays (web only).
 ##
 ## Teardown runs at most once per instance: the subclass _cleanup() hook first, then the
-## tracked signals are disconnected, then the stack/overlay handling above.
+## tracked signals are disconnected, then (unexpected exit only) the stack/overlay handling
+## above.
 ##
 ## Subclasses call super() at the top of _ready() and override the virtual hooks below
 ## (_get_menu_name, _get_overlay_ids, _get_initial_focus_control, _get_focus_controls,
@@ -194,7 +195,7 @@ func _on_tree_exited() -> void:
 ## Single, idempotent teardown shared by both exit paths.
 ##
 ## Order: subclass _cleanup() -> tracked signal disconnects -> (unexpected exit only) menu
-## stack restore -> overlay swap.
+## stack restore and overlay swap. After Back, _go_back() already did both.
 ## :rtype: void
 func _teardown() -> void:
 	if _torn_down:
@@ -205,14 +206,17 @@ func _teardown() -> void:
 	_run_cleanup()
 	_disconnect_tracked_signals()
 
-	var prev_menu: Node = null
-	if not _intentional_exit:
-		prev_menu = _restore_previous_menu()
-		if prev_menu != null:
-			_log(
-				_get_menu_name() + " exited unexpectedly; restored menu: " + prev_menu.name,
-				Globals.LogLevel.DEBUG
-			)
+	# Back path: _go_back() already restored the menu and swapped the overlays. Repeating the
+	# hide here could hide the overlay of a replacement menu opened before this free (#1282).
+	if _intentional_exit:
+		return
+
+	var prev_menu: Node = _restore_previous_menu()
+	if prev_menu != null:
+		_log(
+			_get_menu_name() + " exited unexpectedly; restored menu: " + prev_menu.name,
+			Globals.LogLevel.DEBUG
+		)
 
 	var visible_ids: Array = _get_previous_menu_overlay_ids() if prev_menu != null else []
 	update_web_overlays(visible_ids, _get_overlay_ids())

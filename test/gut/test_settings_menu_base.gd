@@ -229,6 +229,22 @@ func test_smb_08_go_back_with_empty_stack() -> void:
 	assert_false(code.contains("controls-button"), "Options overlays untouched")
 
 
+## SMB-16 | Back, then the menu's own tree exit: the overlay swap happens once, in _go_back();
+## teardown sends no second eval, so it can't hide a replacement menu's overlay (#1282 review).
+func test_smb_16_teardown_after_back_does_not_repeat_overlay_swap() -> void:
+	var probe := await _spawn_probe(true)
+	_push_hidden_menu("OptionsMock")
+
+	probe._go_back()
+	assert_eq(get_call_count(_mock_js, "eval"), 1, "One overlay swap on Back")
+	probe.get_parent().remove_child(probe)  # The tree exit that follows Back.
+
+	assert_eq(get_call_count(_mock_js, "eval"), 1, "Teardown after Back sends no eval")
+	assert_eq(probe.cleanup_calls, 1, "Cleanup still ran on tree exit")
+	assert_false(probe.ping.is_connected(probe._on_ping), "Tracked signal disconnected")
+	probe.free()
+
+
 ## SMB-09 | A freed entry on the stack is popped but not treated as a restored menu.
 func test_smb_09_freed_stack_entry_is_skipped() -> void:
 	var probe := await _spawn_probe(true)
