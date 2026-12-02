@@ -2,7 +2,8 @@
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## res://scripts/ui/menus/settings_menu_base.gd
 ##
-## Shared base class for settings sub-menus (Gameplay and Audio today; Advanced next).
+## Shared base class for settings sub-menus (Gameplay, Audio and Advanced today; Key Mapping
+## next).
 ##
 ## Owns the boilerplate every settings menu used to repeat:
 ##   * Signal cleanup: connections created by safe_connect() are tracked and removed on
