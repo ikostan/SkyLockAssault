@@ -487,4 +487,3 @@ def test_pw_cb_06_advanced_reopen_in_same_call_keeps_callbacks_and_overlay(
         raise
     finally:
         _save_coverage(cdp_session, "pw_cb_06")
-    
