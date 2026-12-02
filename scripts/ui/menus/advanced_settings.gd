@@ -1,11 +1,27 @@
 ## Copyright (C) 2026 Egor Kostan
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## res://scripts/ui/menus/advanced_settings.gd
-extends Control
+##
+## Advanced Settings menu: log level, FPS counter toggle and Reset.
+## Signal cleanup, Back / unexpected-exit handling, menu-stack navigation, the web overlay
+## swap on exit and focus are inherited from SettingsMenuBase (settings_menu_base.gd) (#1182).
 
-var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
-var os_wrapper: OSWrapper = OSWrapper.new()  # Assuming OSWrapper is defined similarly
-var js_window: JavaScriptObject
+extends SettingsMenuBase
+
+## DOM overlay controls owned by this menu (shown on open, hidden on both exit paths).
+const ADVANCED_OVERLAY_IDS: Array[String] = [
+	"log-level-select", "advanced-back-button", "advanced-reset-button", "fps-toggle"
+]
+## The Options menu's Advanced Settings button, which gets focus back on the Back path.
+## The path lookup is replaced by the menu stack in #1100.
+const OPTIONS_ADVANCED_BUTTON_PATH: NodePath = "Panel/OptionsVBoxContainer/AdvancedSettingsButton"
+
+## Instance ID of the Advanced menu whose callbacks are on `window`, or 0. An exiting menu
+## clears them only while it still owns them, so it can't clear a newer menu's callbacks.
+## Reading a slot back returns a new JavaScriptObject wrapper, so ownership is tracked here
+## instead of by comparing callbacks (same as key_mapping.gd, #1166).
+static var _window_callback_owner_id: int = 0
+
 # Explicit mapping from display names to enum values
 var log_level_display_to_enum: Dictionary = {
 	"DEBUG": Globals.LogLevel.DEBUG,
@@ -14,13 +30,13 @@ var log_level_display_to_enum: Dictionary = {
 	"ERROR": Globals.LogLevel.ERROR,
 	"NONE": Globals.LogLevel.NONE
 }
-var _fps_toggle_cb: JavaScriptObject
-var _change_log_level_cb: JavaScriptObject
+# JS callbacks (Variant, like js_window, so tests can inject doubles)
+var _fps_toggle_cb: Variant
+var _change_log_level_cb: Variant
 # Reset button
 var _advanced_reset_cb: Variant
 # Back button
 var _advanced_back_button_pressed_cb: Variant
-var _intentional_exit: bool = false
 
 @onready var advanced_back_button: Button = $Panel/Controls/BtnContainer/BackButton
 @onready var advanced_reset_button: Button = $Panel/Controls/BtnContainer/ResetButton
@@ -30,7 +46,7 @@ var log_lvl_option: OptionButton = get_node("Panel/Controls/LogLevelContainer/Lo
 
 
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	super()  # process_mode = ALWAYS (usable while paused) + tree_exited -> teardown
 
 	# Populate Log level with all LogLevel enum values
 	for level: String in Globals.LogLevel.keys():
@@ -50,30 +66,20 @@ func _ready() -> void:
 	# Set the initial visual state without triggering the toggle signal
 	fps_toggle.set_pressed_no_signal(Globals.settings.show_fps)
 
-	# Connect signals
-	if not fps_toggle.toggled.is_connected(_on_fps_toggle_toggled):
-		fps_toggle.toggled.connect(_on_fps_toggle_toggled)
-	if not fps_toggle.pressed.is_connected(_on_fps_toggle_pressed):
-		fps_toggle.pressed.connect(_on_fps_toggle_pressed)
-	if not advanced_back_button.pressed.is_connected(_on_advanced_back_button_pressed):
-		advanced_back_button.pressed.connect(_on_advanced_back_button_pressed)
-	if not advanced_reset_button.pressed.is_connected(_on_advanced_reset_button_pressed):
-		advanced_reset_button.pressed.connect(_on_advanced_reset_button_pressed)
+	# Connect signals (tracked: the base disconnects them on teardown)
+	safe_connect(fps_toggle.toggled, _on_fps_toggle_toggled)
+	safe_connect(fps_toggle.pressed, _on_fps_toggle_pressed)
+	safe_connect(advanced_back_button.pressed, _on_advanced_back_button_pressed)
+	safe_connect(advanced_reset_button.pressed, _on_advanced_reset_button_pressed)
+	safe_connect(log_lvl_option.item_selected, _on_log_level_item_selected)
 
-	tree_exited.connect(_on_tree_exited)
-	log_lvl_option.item_selected.connect(_on_log_level_item_selected)
-
-	# Give keyboard focus to the log level slider
-	Globals.ensure_initial_focus(
-		log_lvl_option,
-		[log_lvl_option, fps_toggle, advanced_back_button, advanced_reset_button],
-		"Advanced Settings"
-	)
+	# Give keyboard focus to the log level option (deferred grab)
+	_grab_initial_focus()
 
 	# ==============================================================================
 	# SINGLE CONSOLIDATED WEB BRIDGE GUARD
 	# ==============================================================================
-	if os_wrapper.has_feature("web") and js_bridge_wrapper:
+	if _is_web():
 		# 1. Sync DOM overlays and initial state
 		var initial_fps_state: String = "true" if Globals.settings.show_fps else "false"
 		(
@@ -97,7 +103,7 @@ func _ready() -> void:
 		)
 
 		# 2. Expose Callbacks to JS
-		js_window = js_bridge_wrapper.get_interface("window") as JavaScriptObject
+		js_window = js_bridge_wrapper.get_interface("window")
 		if js_window:
 			_change_log_level_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_change_log_level_js")
@@ -113,6 +119,7 @@ func _ready() -> void:
 			_advanced_reset_cb = _register_js_callback(
 				"_on_advanced_reset_js", "advancedResetPressed"
 			)
+			_window_callback_owner_id = get_instance_id()
 
 	Globals.log_message("Advanced Settings menu loaded.", Globals.LogLevel.DEBUG)
 
@@ -129,54 +136,68 @@ func _register_js_callback(callback_method: String, window_property: String) -> 
 	return callback
 
 
-func _on_tree_exited() -> void:
-	if _intentional_exit:
-		return
-
-	var hidden_menu_found: bool = false
-	var prev_menu: Node = Globals.pop_hidden_menu()
-	if prev_menu != null:
-		prev_menu.visible = true
-		Globals.log_message(
-			"Advanced menu exited unexpectedly, restored previous menu.", Globals.LogLevel.WARNING
-		)
-		hidden_menu_found = true
-
-	if os_wrapper.has_feature("web") and js_window:
-		_unset_advanced_window_callbacks()
-		if hidden_menu_found and js_bridge_wrapper:
-			(
-				js_bridge_wrapper
-				. eval(
-					"""
-					// Show Options menu overlays
-					document.getElementById('controls-button').style.display = 'block';
-					document.getElementById('audio-button').style.display = 'block';
-					document.getElementById('advanced-button').style.display = 'block';
-					document.getElementById('gameplay-button').style.display = 'block';
-					document.getElementById('options-back-button').style.display = 'block';
-					// Hide Advanced Settings overlays
-					document.getElementById('log-level-select').style.display = 'none';
-					document.getElementById('advanced-back-button').style.display = 'none';
-					document.getElementById('advanced-reset-button').style.display = 'none';
-					document.getElementById('fps-toggle').style.display = 'none';
-					""",
-					true
-				)
-			)
-
-	if not hidden_menu_found:
-		Globals.log_message("No hidden menu to show on unexpected exit.", Globals.LogLevel.INFO)
+# ==============================================================================
+# SettingsMenuBase HOOKS
+# ==============================================================================
 
 
-## A cleanup function
+func _get_menu_name() -> String:
+	return "Advanced Settings"
+
+
+## The base hides these on both exit paths, in the same eval that shows the five Options
+## buttons (OPTIONS_MENU_OVERLAY_IDS) when Options is restored.
+func _get_overlay_ids() -> Array[String]:
+	return ADVANCED_OVERLAY_IDS
+
+
+func _get_initial_focus_control() -> Control:
+	return log_lvl_option
+
+
+func _get_focus_controls() -> Array[Control]:
+	return [log_lvl_option, fps_toggle, advanced_back_button, advanced_reset_button]
+
+
+## Back path only: return focus to the Advanced Settings button in Options.
+## get_node_or_null(), so a previous menu without that button logs a warning, not an error.
+## :param prev_menu: The menu that was just restored.
+## :type prev_menu: Node
+## :rtype: void
+func _on_previous_menu_restored(prev_menu: Node) -> void:
+	var advanced_btn: Button = prev_menu.get_node_or_null(OPTIONS_ADVANCED_BUTTON_PATH) as Button
+	if is_instance_valid(advanced_btn):
+		Globals.ensure_initial_focus(advanced_btn, [advanced_btn], "Options Menu - Advanced Button")
+	else:
+		_log("AdvancedSettingsButton not found—skipping focus.", Globals.LogLevel.WARNING)
+
+
+## Teardown hook (runs once, when the menu leaves the tree, before the base disconnects the
+## tracked signals): detaches the JS entry points from `window` if this menu still owns them,
+## and drops the callback refs. On Back the slots were already cleared by the Back handler.
+## :rtype: void
+func _cleanup() -> void:
+	_unset_advanced_window_callbacks()
+	_change_log_level_cb = null
+	_fps_toggle_cb = null
+	_advanced_back_button_pressed_cb = null
+	_advanced_reset_cb = null
+
+
+## Detaches the Advanced JS entry points from `window` (web only), only while this menu owns
+## them (a newer Advanced may have replaced them). Idempotent. Safe inside one of these
+## callbacks: it clears the `window` slots but keeps the refs, so no callback is freed during
+## its own call.
 func _unset_advanced_window_callbacks() -> void:
 	if not os_wrapper.has_feature("web") or not js_window:
+		return
+	if _window_callback_owner_id != get_instance_id():
 		return
 	js_window.changeLogLevel = null
 	js_window.toggleFps = null
 	js_window.advancedBackPressed = null
 	js_window.advancedResetPressed = null
+	_window_callback_owner_id = 0
 
 
 ## RESET BUTTON
@@ -204,61 +225,17 @@ func _on_advanced_reset_js(_args: Array) -> void:
 	_on_advanced_reset_button_pressed()
 
 
+## Back button (Godot and JS overlay).
+##
+## Delegates to SettingsMenuBase._go_back(): restores exactly one previous menu, returns
+## focus to Options' Advanced button (_on_previous_menu_restored()), swaps the web overlays
+## and frees this menu. A second press before the free is ignored.
+## The `window` callbacks are cleared first, not at the deferred free: on web a log level,
+## FPS or Reset call can arrive in between and must not reach the closing menu (#1282).
+## :rtype: void
 func _on_advanced_back_button_pressed() -> void:
-	## Handles advanced back button press.
-	##
-	## Logs action, restores previous menu if available, performs web cleanup if applicable,
-	## and frees self. Uses focus helper for consistency on restore.
-	##
-	## :rtype: void
-	Globals.log_message("Advanced Back button pressed.", Globals.LogLevel.DEBUG)
-
-	var hidden_menu_found: bool = false
-	var prev_menu: Node = Globals.pop_hidden_menu()
-	if prev_menu != null:
-		prev_menu.visible = true
-		hidden_menu_found = true
-		# Restore focus using helper for consistency
-		var advanced_btn: Button = prev_menu.get_node(
-			"Panel/OptionsVBoxContainer/AdvancedSettingsButton"
-		)
-		if is_instance_valid(advanced_btn):
-			Globals.ensure_initial_focus(
-				advanced_btn, [advanced_btn], "Options Menu - Advanced Button"
-			)
-		else:
-			Globals.log_message(
-				"AdvancedSettingsButton not found—skipping focus.", Globals.LogLevel.WARNING
-			)
-
-	# Decoupled cleanup: Run if web and js_window available, but gate eval on js_bridge_wrapper
-	if os_wrapper.has_feature("web") and js_window:
-		_unset_advanced_window_callbacks()
-		# Set Options menu buttons visible in DOM (if bridge available for eval)
-		if hidden_menu_found and js_bridge_wrapper:
-			(
-				js_bridge_wrapper
-				. eval(
-					"""
-					// Show Options menu overlays
-					document.getElementById('controls-button').style.display = 'block';
-					document.getElementById('audio-button').style.display = 'block';
-					document.getElementById('advanced-button').style.display = 'block';
-					document.getElementById('gameplay-button').style.display = 'block';
-					document.getElementById('options-back-button').style.display = 'block';
-					// Hide Advanced Settings overlays
-					document.getElementById('log-level-select').style.display = 'none';
-					document.getElementById('advanced-back-button').style.display = 'none';
-					document.getElementById('advanced-reset-button').style.display = 'none';
-					document.getElementById('fps-toggle').style.display = 'none';
-					""",
-					true
-				)
-			)
-	if not hidden_menu_found:
-		Globals.log_message("No hidden menu to show.", Globals.LogLevel.INFO)
-	_intentional_exit = true
-	queue_free()
+	_unset_advanced_window_callbacks()
+	_go_back()
 
 
 func _on_advanced_back_button_pressed_js(args: Array) -> void:
@@ -274,13 +251,6 @@ func _on_advanced_back_button_pressed_js(args: Array) -> void:
 		Globals.LogLevel.DEBUG
 	)
 	_on_advanced_back_button_pressed()
-
-
-## Retrieves the index of the current log level in the enum values.
-## Returns the index of the current log level, or [code]-1[/code] if
-## [member Globals.current_log_level] is not a value of [enum Globals.LogLevel].
-func get_log_level_index() -> int:
-	return Globals.LogLevel.values().find(Globals.current_log_level)
 
 
 # Change: Separate handler for signal (int index)

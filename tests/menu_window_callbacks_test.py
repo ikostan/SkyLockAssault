@@ -13,6 +13,9 @@ same menu must keep working.
 - PW-CB-02: Options and Controls callbacks after Back, and after reopening.
 - PW-CB-03: Options and Controls reopened in the same frame as their Back.
 - PW-CB-04: A second Options Back click after cleanup does nothing (DOM path).
+- PW-CB-05: Advanced callbacks after Back, and after reopening (#1182).
+- PW-CB-06: Advanced reopened in the same JS call as its Back keeps its callbacks
+  and overlay (#1282 review).
 
 Prerequisites
 -------------
@@ -50,6 +53,18 @@ OPTIONS_MENU_CALLBACKS: tuple[str, ...] = (
     "gameplayPressed",
 )
 KEY_MAPPING_CALLBACKS: tuple[str, ...] = ("controlsBackPressed",)
+ADVANCED_CALLBACKS: tuple[str, ...] = (
+    "changeLogLevel",
+    "toggleFps",
+    "advancedBackPressed",
+    "advancedResetPressed",
+)
+ADVANCED_OVERLAY_IDS: tuple[str, ...] = (
+    "log-level-select",
+    "advanced-back-button",
+    "advanced-reset-button",
+    "fps-toggle",
+)
 
 
 def _callback_states(page: Page, names: tuple[str, ...]) -> dict[str, str]:
@@ -110,6 +125,40 @@ def _open_controls(page: Page) -> None:
     page.wait_for_function(
         "() => typeof window.controlsBackPressed === 'function'",
         timeout=TEST_TIMEOUT,
+    )
+
+
+def _open_advanced(page: Page) -> None:
+    """Open Advanced from Options and wait for its callbacks and overlay."""
+    page.evaluate("window.advancedPressed([])")
+    page.wait_for_function(
+        "() => typeof window.advancedBackPressed === 'function'",
+        timeout=TEST_TIMEOUT,
+    )
+    page.wait_for_selector("#log-level-select", state="visible", timeout=TEST_TIMEOUT)
+
+
+def _wait_godot_frames(page: Page, frames: int = 3) -> None:
+    """
+    Wait for a few animation frames. Godot's web main loop runs one frame per
+    requestAnimationFrame, so a queue_free() from a JS call has been processed
+    after this. Used where no log line marks the free on every build.
+    """
+    page.evaluate(
+        "(n) => new Promise((resolve) => {"
+        " const step = (left) => left === 0 ? resolve()"
+        " : requestAnimationFrame(() => step(left - 1));"
+        " step(n); })",
+        frames,
+    )
+
+
+def _overlay_displays(page: Page, ids: tuple[str, ...]) -> dict[str, str]:
+    """Return the computed CSS display of each overlay element."""
+    return page.evaluate(
+        "(ids) => Object.fromEntries(ids.map((id) => [id,"
+        " window.getComputedStyle(document.getElementById(id)).display]))",
+        list(ids),
     )
 
 
@@ -336,3 +385,105 @@ def test_pw_cb_04_options_back_click_after_cleanup_is_ignored(page: Page) -> Non
         raise
     finally:
         _save_coverage(cdp_session, "pw_cb_04")
+
+
+def test_pw_cb_05_advanced_callbacks_after_back(page: Page) -> None:
+    """
+    PW-CB-05: Closing Advanced clears its four callbacks, and a reopened Advanced
+    registers working ones (#1182 confirm-first: callback cleanup on the old and
+    the new code).
+    """
+    logs: list[dict[str, str]] = []
+    cdp_session = None
+    try:
+        cdp_session = _setup_mock_page(page, logs)
+        open_options_menu(page)
+        page.wait_for_selector(
+            "#options-back-button", state="visible", timeout=TEST_TIMEOUT
+        )
+
+        _open_advanced(page)
+        _assert_callbacks(page, ADVANCED_CALLBACKS, "function", "Advanced open")
+        page.evaluate("window.advancedBackPressed([])")
+        page.wait_for_selector(
+            "#log-level-select", state="hidden", timeout=TEST_TIMEOUT
+        )
+        page.wait_for_selector(
+            "#options-back-button", state="visible", timeout=TEST_TIMEOUT
+        )
+        _assert_callbacks(page, ADVANCED_CALLBACKS, "null", "After Advanced -> Back")
+
+        # The reopened Advanced's callbacks work.
+        _open_advanced(page)
+        _assert_callbacks(page, ADVANCED_CALLBACKS, "function", "Advanced reopened")
+        idx = len(logs)
+        page.evaluate("window.changeLogLevel([0])")
+        wait_for_console_log(
+            logs,
+            lambda text: "log level changed to:" in text,
+            idx,
+            page,
+            timeout_ms=TEST_TIMEOUT,
+        )
+        page.evaluate("window.advancedBackPressed([])")
+        page.wait_for_selector(
+            "#log-level-select", state="hidden", timeout=TEST_TIMEOUT
+        )
+        _assert_callbacks(page, ADVANCED_CALLBACKS, "null", "After second Back")
+    except Exception as e:
+        print(f"Test PW-CB-05 failed: {e}")
+        _dump_failure_artifacts(page, logs, "pw_cb_05")
+        raise
+    finally:
+        _save_coverage(cdp_session, "pw_cb_05")
+
+
+def test_pw_cb_06_advanced_reopen_in_same_call_keeps_callbacks_and_overlay(
+    page: Page,
+) -> None:
+    """
+    PW-CB-06: Advanced Back and reopen in one JS call, so the new instance
+    registers its callbacks and shows its overlay before the old one is freed.
+    The old instance's teardown must clear neither (#1282 review).
+    """
+    logs: list[dict[str, str]] = []
+    cdp_session = None
+    try:
+        cdp_session = _setup_mock_page(page, logs)
+        open_options_menu(page)
+        page.wait_for_selector(
+            "#options-back-button", state="visible", timeout=TEST_TIMEOUT
+        )
+        _open_advanced(page)
+
+        page.evaluate("window.advancedBackPressed([]); window.advancedPressed([]);")
+        _wait_godot_frames(page)  # The old instance has left the tree.
+
+        _assert_callbacks(
+            page, ADVANCED_CALLBACKS, "function", "Advanced reopened in same call"
+        )
+        displays = _overlay_displays(page, ADVANCED_OVERLAY_IDS)
+        hidden = {el_id: d for el_id, d in displays.items() if d != "block"}
+        assert not hidden, f"Old Advanced teardown hid the new overlay: {hidden}"
+
+        # The reopened Advanced still works and closes normally.
+        idx = len(logs)
+        page.evaluate("window.changeLogLevel([0])")
+        wait_for_console_log(
+            logs,
+            lambda text: "log level changed to:" in text,
+            idx,
+            page,
+            timeout_ms=TEST_TIMEOUT,
+        )
+        page.evaluate("window.advancedBackPressed([])")
+        page.wait_for_selector(
+            "#options-back-button", state="visible", timeout=TEST_TIMEOUT
+        )
+        _assert_callbacks(page, ADVANCED_CALLBACKS, "null", "After final Back")
+    except Exception as e:
+        print(f"Test PW-CB-06 failed: {e}")
+        _dump_failure_artifacts(page, logs, "pw_cb_06")
+        raise
+    finally:
+        _save_coverage(cdp_session, "pw_cb_06")
