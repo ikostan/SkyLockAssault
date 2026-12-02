@@ -656,7 +656,9 @@ func test_adv_23_tree_exit_releases_all_callback_references(
 ) -> void:
 	await _open_advanced(true)
 	var callback_properties: Array[String] = [
-		"_change_log_level_cb", "_fps_toggle_cb", "_advanced_back_button_pressed_cb",
+		"_change_log_level_cb",
+		"_fps_toggle_cb",
+		"_advanced_back_button_pressed_cb",
 		"_advanced_reset_cb",
 	]
 	for property: String in callback_properties:

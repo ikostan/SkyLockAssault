@@ -164,6 +164,7 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 | `e956da8`, PW-CB-05 / 06                              | PW-CB-06 fails: the reopened menu's four callbacks are all `null` after the old one's teardown          |
 | `97607d7`, Playwright `menu_window_callbacks_test.py` | 6/6                                                                                                     |
 | CI on `4b6c3d8`                                       | All green: GUT, gdUnit4, lint, both Browser shards, both Benchmark runs                                 |
+| CI on `0a55f36` (adds PW-CB-05 / 06)                  | GUT, gdUnit4, lint and both Browser shards green; Benchmark still running when this note was written    |
 | `gdlint` / `gdformat --check` (`./scripts`)           | Pass                                                                                                    |
 
 **Breaking the code on purpose** (on `4b6c3d8`, local copy, undone after each run) shows the suites catch it:
@@ -255,6 +256,9 @@ With the builder broken, the builder-based ADV-11 to 13 from `e956da8` still pas
 ### Bots / AI contributions
 
 - **@claude (Opus 5.5)**
+  - **Confirm-first**
+    - Wrote the ADV suite and ran it against the old code: today's Back and unexpected-exit behavior pinned (ADV-01 to 05, 08). Found that a missing Advanced button raised an engine error, and that the old typed `js_window` blocked test doubles.
+    - Built `main` for web and ran PW-CB-05 against it, to confirm the old callback cleanup in a browser.
   - **Review fixes**
     - Wrote the fixes and tests for the Sourcery, CodeRabbit and Qodo findings (Review). Dropped the first fix tried (cleanup inside `_go_back()`) after finding it freed the JS Back callback during its own call.
     - Wrote PW-CB-05 / 06 and ran them on three web builds (`main`, `e956da8`, `97607d7`).
