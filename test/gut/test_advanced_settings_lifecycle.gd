@@ -24,6 +24,9 @@
 ##   no callback is freed during its own call.
 ## ADV-20: JS Back, then Advanced reopened before the old one is freed: the old menu's
 ##   teardown doesn't hide the new menu's overlay controls (#1282 review).
+## ADV-21: overlay cleanup still runs on both exit paths when window is unavailable.
+## ADV-22: a delayed Back from the closing menu leaves the reopened menu alone.
+## ADV-23: detaching a live menu releases its callback references on either exit path.
 
 extends "res://addons/gut/test.gd"
 
@@ -46,13 +49,14 @@ class SpyJSBridgeWrapper:
 	extends JavaScriptBridgeWrapper
 	var eval_calls: Array[String] = []
 	var window: Dictionary = {"is_mock": true}  # Non-empty, so `if js_window:` is true.
+	var window_available: bool = true
 
 	func eval(code: String, _global_exec: bool = false) -> Variant:
 		eval_calls.append(code)
 		return null
 
 	func get_interface(_interface: String) -> Variant:
-		return window
+		return window if window_available else null
 
 	func create_callback(callable: Callable) -> Variant:
 		return callable
@@ -132,10 +136,11 @@ func after_each() -> void:
 
 ## Opens Advanced. With on_web, the menu gets web wrappers that share one JS double. set() is
 ## used so the old script, whose js_window is typed JavaScriptObject, can still be loaded.
-func _open_advanced(on_web: bool = false) -> Control:
+func _open_advanced(on_web: bool = false, window_available: bool = true) -> Control:
 	_advanced = load(ADVANCED_SCENE).instantiate()
 	if on_web:
 		_js = SpyJSBridgeWrapper.new()
+		_js.window_available = window_available
 		_advanced.set("os_wrapper", MockOSWrapper.new())
 		_advanced.set("js_bridge_wrapper", _js)
 	add_child(_advanced)
@@ -597,3 +602,70 @@ func test_adv_20_reopen_before_free_keeps_new_overlay_shown() -> void:
 		},
 		"After the old menu's teardown"
 	)
+
+
+## ADV-21 | Overlay swaps depend on the bridge, even if there is no window for callbacks.
+func test_adv_21_exit_swaps_overlays_without_window(
+	exit_via_back: bool = use_parameters([true, false])
+) -> void:
+	var options: Node = _push_hidden_options()
+	await _open_advanced(true, false)
+	assert_true(_evals_show_advanced_overlay(), "Opening still shows the Advanced controls")
+	_js.eval_calls.clear()
+
+	if exit_via_back:
+		_advanced.advanced_back_button.pressed.emit()
+	else:
+		_advanced.queue_free()
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(_advanced), "Advanced closed without a window")
+	assert_true(options.visible, "Options was restored")
+	assert_true(Globals.hidden_menus.is_empty(), "Options was popped")
+	_assert_options_restored_dom("Exit without window")
+	assert_eq(_js.eval_calls.size(), 1, "One overlay swap")
+	assert_engine_error_count(0, "A missing window does not cause an engine error")
+
+
+## ADV-22 | A previously captured Back callback can arrive after a replacement opens.
+func test_adv_22_delayed_back_keeps_reopened_menu_active() -> void:
+	var options: Node = _push_hidden_options()
+	var old_menu: Control = await _open_advanced(true)
+	var delayed_back: Callable = _js.window["advancedBackPressed"]
+	delayed_back.call([])
+
+	options.hide()
+	Globals.hidden_menus.push_back(options)
+	var new_menu: Control = _open_second_advanced()
+	_js.eval_calls.clear()
+
+	delayed_back.call([])
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(old_menu), "The closing menu was freed")
+	assert_true(new_menu.is_visible_in_tree(), "The replacement stays open")
+	assert_false(options.visible, "Options stays hidden behind the replacement")
+	assert_eq(Globals.hidden_menus, [options], "Options remains on the stack for the new Back")
+	assert_true(_js.eval_calls.is_empty(), "The stale Back and teardown send no overlay updates")
+	_assert_window_callbacks_owned_by(new_menu, "After the delayed Back")
+
+
+## ADV-23 | Leaving the tree releases retained callbacks even before the node is freed.
+func test_adv_23_tree_exit_releases_all_callback_references(
+	exit_via_back: bool = use_parameters([true, false])
+) -> void:
+	await _open_advanced(true)
+	var callback_properties: Array[String] = [
+		"_change_log_level_cb", "_fps_toggle_cb", "_advanced_back_button_pressed_cb",
+		"_advanced_reset_cb",
+	]
+	for property: String in callback_properties:
+		assert_true(_advanced.get(property) is Callable, "%s retained while open" % property)
+
+	if exit_via_back:
+		(_js.window["advancedBackPressed"] as Callable).call([])
+	remove_child(_advanced)
+
+	_assert_window_callbacks_null("After detaching Advanced")
+	for property: String in callback_properties:
+		assert_null(_advanced.get(property), "%s released on tree exit" % property)
