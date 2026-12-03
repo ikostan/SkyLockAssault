@@ -106,7 +106,8 @@ var transitioning: bool = false  # Locks the router so the scene changes only on
 var _presentation_speed: float = 50.0
 
 @onready var progress_bar: ProgressBar = _get_progress_bar()
-@onready var label: Label = _get_label()
+@onready var label: Label = _get_label()  # null when unused and absent (no label_prefix).
+
 
 func _ready() -> void:
 	load_start_time = Time.get_ticks_msec() / 1000.0
@@ -282,8 +283,12 @@ func _get_progress_bar() -> ProgressBar:
 
 
 ## Returns the label that shows [member label_prefix]: the node at [member label_path].
+## The label is only written when [member label_prefix] is set, so only then is it required:
+## with an empty prefix a missing node gives [code]null[/code] instead of an error.
 ## Override it when the label can't be found by a fixed path.
 func _get_label() -> Label:
+	if label_prefix.is_empty():
+		return get_node_or_null(label_path) as Label
 	return get_node(label_path)
 
 
