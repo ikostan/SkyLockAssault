@@ -110,6 +110,7 @@ class DocStatus(enum.Enum):
     AMBIGUOUS = "AMBIGUOUS"
 
 
+@dataclass
 class DocumentationPayload:
     errors: List[str]
     param_names: List[str]
