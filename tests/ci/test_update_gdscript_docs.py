@@ -454,7 +454,7 @@ REBIND_DOC_LINES = [
     "## Removes the input from each action in [param unbind_from] first. Does not save;\n",
     "## caller saves with [method save_input_mappings]. Emits [signal bindings_changed].\n",
     "##\n",
-    "## [param action]: Action to bind, e.g. \"fire\". Must exist in [InputMap].\n",
+    '## [param action]: Action to bind, e.g. "fire". Must exist in [InputMap].\n',
     "## [param unbind_from]: Actions that lose this exact input first.\n",
 ]
 REBIND_SOURCE = (
@@ -544,7 +544,7 @@ def test_find_dropped_references_checks_every_text_field(docs):
             name="rebind",
             summary="Binds an event and emits [signal bindings_changed].",
             parameters=[
-                {"name": "action", "description": "Action to bind, e.g. \"fire\"."},
+                {"name": "action", "description": 'Action to bind, e.g. "fire".'},
                 {
                     "name": "unbind_from",
                     "description": "Actions to clear; see [method save_input_mappings].",
