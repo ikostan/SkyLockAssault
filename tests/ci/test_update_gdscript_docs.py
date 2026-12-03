@@ -2024,6 +2024,46 @@ def test_round_trip_injection_is_compliant_and_preserves_code(docs, tmp_path, sl
     ) == docs.compute_non_doc_bytes_sha256(change.proposed_source)
 
 
+def test_round_trip_drops_stale_local_reference_but_keeps_external_link(
+    docs, validator, tmp_path, sleeps
+):
+    """A rewrite can remove a dead local link, but must retry for an external one."""
+    source = (
+        "extends Node\n\n\n"
+        "## Moves keyboard focus using [InputMap].\n"
+        "## Supersedes [method old_focus]; see [method Settings.save].\n"
+        "func ensure_initial_focus() -> void:\n"
+        "\tpass\n"
+    )
+    gd_file = tmp_path / "focus.gd"
+    gd_file.write_text(source, encoding="utf-8")
+    plain = good_member(parameters=[], description="See Settings.save.")
+    kept = dict(plain, description="See [method Settings.save].")
+    client = fake_client(gemini_reply(plain), gemini_reply(kept))
+
+    change = docs.prepare_file_change(client, gd_file, check_mode=False)
+
+    assert change is not None
+    _, retry = sent_prompts(client)
+    feedback = retry.split(REJECTED_MARKER, 1)[1]
+    assert "ensure_initial_focus: [method Settings.save]" in feedback
+    assert "[method old_focus]" not in feedback
+    assert "[method Settings.save]" in change.proposed_source
+    assert "[method old_focus]" not in change.proposed_source
+    assert docs.verify_modification_allowlist(source, change.proposed_source)
+    gd_file.write_text(change.proposed_source, encoding="utf-8")
+    assert validator.validate_file(gd_file) == []
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["scripts/core/settings.gd", "scripts/ui/components/input_remap_button.gd"],
+)
+def test_corrected_input_docstrings_pass_contract(validator, script):
+    """The PR's corrections for invalid input tags pass the production validator."""
+    assert validator.validate_file(PROJECT_ROOT / script) == []
+
+
 # -----------------------------------------------------------------------------
 # 9. Dependency pins
 # -----------------------------------------------------------------------------

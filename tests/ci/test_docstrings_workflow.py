@@ -442,7 +442,9 @@ def test_pr_docs_check_covers_every_commit_of_the_pr(pr_repo, pr_docs_job, tmp_p
 
 
 @pytest.mark.parametrize(
-    "name", ["café_probe_1286.gd", "docs probe 1286.gd"], ids=["non-ascii", "space"]
+    "name",
+    ["café_probe_1286.gd", "docs probe 1286.gd", "docs\nprobe_1286.gd"],
+    ids=["non-ascii", "space", "newline"],
 )
 def test_pr_docs_check_validates_unusual_file_names(
     pr_repo, pr_docs_job, tmp_path, name

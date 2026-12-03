@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 ## Copyright (C) 2026 Egor Kostan
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## test_threaded_scene_loader.gd
@@ -270,10 +271,53 @@ func test_positive_hold_waits_before_swapping() -> void:
 			"The swap came %.3f s in, before the %.1f s hold." % [held_sec, HOLD_SEC]
 		)
 
+## The hold runs on real time and the failed load keeps its original destination.
+func test_completion_hold_preserves_next_request_at_slow_time_scale() -> void:
+	Globals.next_scene = ALT_TARGET_SCENE
+	_loader = _create_bare_loader(
+		func(loader: Control) -> void:
+			loader.completion_hold_sec = 0.1
+			stub(loader, "_request_threaded_load").to_return(ERR_CANT_OPEN)
+	)
+	_loader.set_process(false)
+	_loader.load_start_time = (Time.get_ticks_msec() / 1000.0) - 2.0
+	_loader.loader_progress = 100.0
+
+	var original_time_scale := Engine.time_scale
+	Engine.time_scale = 0.01
+	_loader._evaluate_transition_router()
+
+	assert_eq(Globals.next_scene, "", "The old target must be consumed before yielding.")
+	assert_not_called(_loader, "_change_scene_to_file")
+	Globals.next_scene = CUSTOM_FALLBACK_SCENE
+	_loader._evaluate_transition_router()
+
+	var deadline := Time.get_ticks_msec() + 1500
+	while get_call_count(_loader, "_change_scene_to_file") == 0 and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	Engine.time_scale = original_time_scale
+
+	assert_called(_loader, "_change_scene_to_file", [ALT_TARGET_SCENE])
+	assert_called_count(_loader._change_scene_to_file, 1)
+	assert_eq(Globals.next_scene, CUSTOM_FALLBACK_SCENE, "The new request must survive the swap.")
+
 
 # ==========================================================================
 # 2. SWAP METHOD
 # ==========================================================================
+
+
+func test_missing_packed_scene_at_swap_uses_resolved_file() -> void:
+	Globals.next_scene = ALT_TARGET_SCENE
+	_loader = _create_bare_loader()
+	await _settle_as_loaded(_loader, _make_dummy_scene())
+	_loader.scene = null
+
+	_loader._change_to_next_scene()
+
+	assert_called(_loader, "_change_scene_to_file", [ALT_TARGET_SCENE])
+	assert_not_called(_loader, "_change_scene_to_packed")
+	assert_not_called(_loader, "_swap_in_scene_manually")
 
 
 ## use_manual_swap = true swaps the scene in by hand.
