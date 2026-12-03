@@ -110,11 +110,12 @@ class DocStatus(enum.Enum):
     AMBIGUOUS = "AMBIGUOUS"
 
 
-@dataclass
 class DocumentationPayload:
     errors: List[str]
     param_names: List[str]
     tags: List[str]
+    # Each valid [method|signal|member|constant|enum] link as (kind as written, target).
+    references: List[Tuple[str, str]] = field(default_factory=list)
 
 
 # -----------------------------------------------------------------------------
@@ -135,6 +136,7 @@ def validate_and_tokenize_bbcode(text: str, location_desc: str) -> Documentation
     errors: List[str] = []
     param_names: List[str] = []
     found_tags: List[str] = []
+    references: List[Tuple[str, str]] = []
     idx = 0
     length = len(text)
     tag_stack: List[str] = []
@@ -232,9 +234,10 @@ def validate_and_tokenize_bbcode(text: str, location_desc: str) -> Documentation
                 errors.append(
                     f"{location_desc}: Argument '{tag_args}' in '[{tag_name}]' violates {tag_name} grammar."
                 )
+            elif tag_name == "param":
+                param_names.append(tag_args)
             else:
-                if tag_name == "param":
-                    param_names.append(tag_args)
+                references.append((match.group(1), tag_args))
             continue
 
         errors.append(
@@ -247,7 +250,9 @@ def validate_and_tokenize_bbcode(text: str, location_desc: str) -> Documentation
             f"{location_desc}: Unclosed formatting tag '[{unclosed}]' at end of documentation."
         )
 
-    return DocumentationPayload(errors=errors, param_names=param_names, tags=found_tags)
+    return DocumentationPayload(
+        errors=errors, param_names=param_names, tags=found_tags, references=references
+    )
 
 
 def validate_docstring_text(text: Optional[str], field_name: str) -> Optional[str]:
@@ -1225,18 +1230,6 @@ def find_unexpected_parameters(
     return unexpected
 
 
-# The tag kind matches in any case, like validate_and_tokenize_bbcode() (which
-# lowercases it); the target keeps its case, since GDScript names are case-sensitive.
-# Any whitespace may separate them, a line break included, as in RE_TOKEN_TAG:
-# format_doc_lines() wraps at spaces, so it can leave "[method" at the end of one
-# doc line and "name]" at the start of the next. Whitespace may also come before the
-# "]" (CodeRabbit, #1287): the validator strips the target, so [method name ] is valid.
-RE_SEMANTIC_REF = re.compile(
-    r"\[(method|signal|member|constant|enum)\s+([A-Za-z_][A-Za-z0-9_.]*)\s*\]",
-    re.IGNORECASE,
-)
-
-
 def strip_gdscript_comments(source: str, keep_strings: bool = True) -> str:
     """Returns GDScript source with every '#' comment removed.
 
@@ -1312,27 +1305,29 @@ def local_scope_names(source: str) -> Set[str]:
     return set(RE_LOCAL_SCOPE_DECL.findall(code))
 
 
-# A [code] span, in any case; the validator skips its content the same way. An
-# unclosed one runs to the end of the text (CodeRabbit, #1287): the tokenizer reports it
-# and stops there, so nothing after it is a reference.
-RE_CODE_SPAN = re.compile(r"\[code\].*?(?:\[/code\]|\Z)", re.IGNORECASE | re.DOTALL)
-
-
 def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
     """Maps each semantic reference in text to its first spelling and its count.
 
+    The references are the ones validate_and_tokenize_bbcode() accepts, read at its
+    own token boundaries (CodeRabbit, #1287), so this check and the validator never
+    disagree on what is a link:
+    - The tag kind matches in any case; the target keeps its case, since GDScript
+      names are case-sensitive.
+    - Any whitespace may separate them or come before the "]", a line break
+      included: format_doc_lines() wraps at spaces, and the target is stripped.
+    - Text inside [code]...[/code] is a literal example, not a link. An unclosed
+      [code] hides the rest of the text, as the tokenizer stops there.
+    - A target that breaks its tag's grammar in SEMANTIC_TAG_RULES, such as
+      [method OtherResource..save], is not a link, so a docstring may fix or drop it.
+    - Text is never joined across a code span or another token: in
+      [method save_input_[code]x[/code]mappings], the method target is
+      "save_input_[code", which is not valid, so there is no link at all.
+
     The key is (kind in lowercase, target as written), so [METHOD foo] and
     [method foo] are the same reference and [method Foo] is a different one.
-    Text inside [code]...[/code] is a literal example, not a link, so it is skipped.
-    A target that breaks its tag's grammar in SEMANTIC_TAG_RULES, such as
-    [method OtherResource..save], is skipped too (CodeRabbit, #1287): the validator
-    rejects it, so a docstring may correct or drop it.
     """
     refs: Dict[Tuple[str, str], Tuple[str, int]] = {}
-    for match in RE_SEMANTIC_REF.finditer(RE_CODE_SPAN.sub("", text)):
-        kind, ref = match.group(1), match.group(2)
-        if not SEMANTIC_TAG_RULES[kind.lower()].match(ref):
-            continue
+    for kind, ref in validate_and_tokenize_bbcode(text, "references").references:
         key = (kind.lower(), ref)
         spelling, count = refs.get(key, (f"[{kind} {ref}]", 0))
         refs[key] = (spelling, count + 1)

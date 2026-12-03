@@ -1213,7 +1213,7 @@ def test_find_dropped_references_skips_unclosed_code_span(docs, tag):
 
 
 # Targets the tag grammar rejects: an empty qualifier part, a trailing dot, a leading dot
-# and two qualifiers. RE_SEMANTIC_REF never matched the leading dot; it stays as a guard.
+# and two qualifiers.
 INVALID_TARGETS = [
     "OtherResource..save",
     "save_input_mappings.",
@@ -1266,6 +1266,71 @@ def test_find_dropped_references_ignores_invalid_targets(docs, target):
     assert docs.find_dropped_references([corrected], targets, REBIND_SOURCE) == []
     assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
         "rebind: [signal bindings_changed]"
+    ]
+
+
+# Old docstrings where text around a code span or inside another token only looks like a
+# link once that span is cut out. The tokenizer sees no valid reference in any of them.
+SPLIT_BY_TOKEN_DOCS = [
+    "Saves with [method save_input_[code]example[/code]mappings].",
+    "Saves with [method [code]x[/code]save_input_mappings].",
+    "Saves with [i [method save_input_mappings]] first.",
+]
+
+
+@pytest.mark.parametrize("text", SPLIT_BY_TOKEN_DOCS)
+def test_tokenizer_sees_no_reference_across_tokens(docs, text):
+    """The validator reads these at its own token boundaries: no valid link."""
+    result = docs.validate_and_tokenize_bbcode(text, "rebind")
+    assert result.errors
+    assert result.references == []
+
+
+@pytest.mark.parametrize("text", SPLIT_BY_TOKEN_DOCS)
+def test_find_dropped_references_does_not_join_text_across_tokens(docs, text):
+    """CodeRabbit (#1287): cutting a code span out must not make a reference that the
+    validator never saw, so a docstring that fixes the text to plain words passes.
+    A real reference after it must still survive.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = [f"## {text} Emits [signal bindings_changed].\n"]
+    fixed = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Saves with save_input_mappings. Emits [signal bindings_changed].",
+            parameters=[],
+        )
+    )
+    dropped = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Saves with save_input_mappings. Emits bindings_changed.",
+            parameters=[],
+        )
+    )
+    targets = {"rebind": decl}
+    assert docs.find_dropped_references([fixed], targets, REBIND_SOURCE) == []
+    assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
+        "rebind: [signal bindings_changed]"
+    ]
+
+
+def test_tokenizer_records_references_as_written(docs):
+    """The tokenizer lists each valid link with its kind as written and its target
+    stripped, in order and with repeats; [param] is not a link.
+    """
+    text = (
+        "[METHOD save_input_mappings ] and [param action], then [signal\n"
+        "bindings_changed]; [code][method rebind][/code] [method save_input_mappings]."
+    )
+    result = docs.validate_and_tokenize_bbcode(text, "rebind")
+    assert result.errors == []
+    assert result.references == [
+        ("METHOD", "save_input_mappings"),
+        ("signal", "bindings_changed"),
+        ("method", "save_input_mappings"),
     ]
 
 
