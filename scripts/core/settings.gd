@@ -317,10 +317,10 @@ func _deserialize_and_add(action: String, serialized: String) -> void:
 ## Binds an event to an action, replacing the action's binding for the same device.
 ##
 ## Removes the first event of the action on the event's device so the other device keeps its
-## binding. Removes the input from each action in [param unbind_from] first. Does not save;
-## caller saves with [method save_input_mappings]. Emits [signal bindings_changed].
+## binding. Removes the input from each action in [code]unbind_from[/code] first. Does not
+## save; caller saves with [method save_input_mappings]. Emits [signal bindings_changed].
 ##
-## [param action]: Action to bind, e.g. "fire". Must exist in [InputMap].
+## [param action]: Action to bind, e.g. "fire". Must exist in [code]InputMap[/code].
 ## [param event]: The new key, joypad button or joypad axis event.
 ## [param unbind_from]: Actions that lose this exact input first. Empty by default.
 func rebind(action: String, event: InputEvent, unbind_from: Array[String] = []) -> void:

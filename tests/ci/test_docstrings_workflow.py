@@ -3,6 +3,14 @@
 # tests/ci/test_docstrings_workflow.py
 """Regression tests for PR #1007's documentation automation scope guard."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
 import subprocess
 from pathlib import Path
 
@@ -182,3 +190,254 @@ def test_optional_app_authentication_has_fallback_and_limited_permissions(steps)
     assert steps["Create or Update Pull Request"]["with"]["token"] == (
         "${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}"
     )
+
+
+
+# --- PR check: the docs contract on changed files (#1286) ---
+
+PR_WORKFLOW_PATH = PROJECT_ROOT / ".github/workflows/lint_test_on_pull.yml"
+PR_DOCS_JOB = "gddocs"
+PR_DOCS_STEP = "Validate Docstrings in Changed Files"
+# Appended to a production script: a docstring with the #1285 contract break.
+BROKEN_DOC = "\n\n## Uses [InputMap].\nfunc docs_probe_1286() -> void:\n\tpass\n"
+
+
+@pytest.fixture(scope="module")
+def pr_docs_job():
+    """The docs-contract job of lint_test_on_pull.yml."""
+    workflow = yaml.safe_load(PR_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    return workflow["jobs"][PR_DOCS_JOB]
+
+
+@pytest.fixture
+def pr_repo(tmp_path):
+    """A throwaway clone with scripts/ and the validator, at the current HEAD.
+
+    Returns ``(repo, base_sha)``. Tests commit their change on top, as a PR would.
+    """
+    repo = tmp_path / "repo"
+    git(
+        PROJECT_ROOT,
+        "clone",
+        "--quiet",
+        "--shared",
+        "--no-checkout",
+        str(PROJECT_ROOT),
+        str(repo),
+    )
+    git(repo, "sparse-checkout", "set", "scripts", ".github/scripts")
+    git(repo, "checkout", "--quiet", "HEAD")
+    base_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
+    return repo, base_sha
+
+
+def commit_all(repo, message):
+    """Commit every change in ``repo``; with no change, the commit is empty."""
+    git(repo, "add", "-A")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            message,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+
+
+def run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path):
+    """Run the job's validation step in ``repo`` against ``base_sha``.
+
+    ``python`` is put on PATH as this interpreter, as setup-python does in CI.
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    python = bin_dir / "python"
+    if not python.exists():
+        python.symlink_to(sys.executable)
+    step = next(s for s in pr_docs_job["steps"] if s.get("name") == PR_DOCS_STEP)
+    env = {
+        **os.environ,
+        "BASE_SHA": base_sha,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+    }
+    return subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_pr_docs_job_runs_on_gdscript_changes_read_only(pr_docs_job):
+    """The job runs for GDScript changes, read-only, with a timeout, on 24.04."""
+    assert pr_docs_job["needs"] == "detect-changes"
+    assert pr_docs_job["if"] == "${{ needs.detect-changes.outputs.gdscript == 'true' }}"
+    assert pr_docs_job["permissions"] == {"contents": "read"}
+    assert pr_docs_job["runs-on"] == "ubuntu-24.04"
+    assert pr_docs_job["timeout-minutes"] <= 10
+
+
+def test_pr_docs_job_diffs_against_the_pr_base(pr_docs_job):
+    """Full history is fetched, and the step diffs against the PR base commit."""
+    checkout = next(s for s in pr_docs_job["steps"] if s.get("name") == "Checkout Code")
+    assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["persist-credentials"] is False
+    step = next(s for s in pr_docs_job["steps"] if s.get("name") == PR_DOCS_STEP)
+    assert step["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    assert "validate_gdscript_docs.py" in step["run"]
+
+
+def test_pr_docs_job_installs_the_shared_pins(pr_docs_job):
+    """The validator's dependencies come from the docs bot's pinned file."""
+    runs = "\n".join(s.get("run", "") for s in pr_docs_job["steps"])
+    assert "pip install -r .github/scripts/requirements-docs.txt" in runs
+
+
+def test_no_job_waits_on_the_pr_docs_job():
+    """No job needs the docs check, so a docs break doesn't skip the test jobs."""
+    workflow = yaml.safe_load(PR_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    waiting = []
+    for job_id, job in workflow["jobs"].items():
+        needs = job.get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        if PR_DOCS_JOB in needs:
+            waiting.append(job_id)
+    assert not waiting, f"these jobs must not need {PR_DOCS_JOB}: {waiting}"
+
+
+@pytest.mark.parametrize(
+    "subtree", ["core", "entities", "managers", "resources", "system", "ui"]
+)
+def test_pr_docs_check_fails_on_a_contract_break_in_each_subtree(
+    pr_repo, pr_docs_job, tmp_path, subtree
+):
+    """A docstring break in a changed file of any documented subtree fails the PR."""
+    repo, base_sha = pr_repo
+    script = next((repo / "scripts" / subtree).rglob("*.gd"), None)
+    if script is None:
+        pytest.fail(f"No .gd file found under scripts/{subtree}")
+    with script.open("a", encoding="utf-8") as stream:
+        stream.write(BROKEN_DOC)
+    commit_all(repo, "break docs")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert script.relative_to(repo).as_posix() in output
+    assert "[InputMap]" in output
+
+
+def test_pr_docs_check_passes_valid_changes_and_lists_them(
+    pr_repo, pr_docs_job, tmp_path
+):
+    """A change that keeps the contract passes, and the checked file is listed."""
+    repo, base_sha = pr_repo
+    script = repo / "scripts/managers/audio_manager.gd"
+    with script.open("a", encoding="utf-8") as stream:
+        stream.write("\n# A plain comment.\n")
+    commit_all(repo, "valid change")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "Validating: scripts/managers/audio_manager.gd" in output
+
+
+def test_pr_docs_check_covers_every_commit_of_the_pr(pr_repo, pr_docs_job, tmp_path):
+    """A break in an earlier PR commit fails, even when the last commit is valid."""
+    repo, base_sha = pr_repo
+    broken = repo / "scripts/core/settings.gd"
+    with broken.open("a", encoding="utf-8") as stream:
+        stream.write(BROKEN_DOC)
+    commit_all(repo, "break docs")
+    with (repo / "scripts/managers/audio_manager.gd").open(
+        "a", encoding="utf-8"
+    ) as stream:
+        stream.write("\n# A plain comment.\n")
+    commit_all(repo, "valid change")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert "scripts/core/settings.gd" in output
+
+
+def test_pr_docs_check_only_validates_changed_files(pr_repo, pr_docs_job, tmp_path):
+    """An unchanged file is not validated, even one that would fail."""
+    repo, base_sha = pr_repo
+    # Break a file in the base, then change a different one in the "PR".
+    broken = repo / "scripts/core/settings.gd"
+    with broken.open("a", encoding="utf-8") as stream:
+        stream.write(BROKEN_DOC)
+    commit_all(repo, "break docs in the base")
+    new_base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    with (repo / "scripts/managers/audio_manager.gd").open(
+        "a", encoding="utf-8"
+    ) as stream:
+        stream.write("\n# A plain comment.\n")
+    commit_all(repo, "valid change")
+
+    result = run_pr_docs_check(repo, new_base, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "scripts/core/settings.gd" not in output
+
+
+def test_pr_docs_check_skips_files_outside_the_documented_subtrees(
+    pr_repo, pr_docs_job, tmp_path
+):
+    """A .gd file outside the six subtrees is not validated."""
+    repo, base_sha = pr_repo
+    outside = repo / "scripts/docs_probe_1286.gd"
+    outside.write_text("extends Node\n" + BROKEN_DOC, encoding="utf-8")
+    commit_all(repo, "file outside the subtrees")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "No changed GDScript files in the documented subtrees." in output
+
+
+def test_pr_docs_check_skips_deleted_files(pr_repo, pr_docs_job, tmp_path):
+    """A deleted script is left out, so the validator never gets a missing path."""
+    repo, base_sha = pr_repo
+    (repo / "scripts/managers/audio_manager.gd").unlink()
+    commit_all(repo, "delete a script")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "No changed GDScript files in the documented subtrees." in output
+
+
+def test_pr_docs_check_passes_with_no_changes(pr_repo, pr_docs_job, tmp_path):
+    """A PR with no script changes passes without running the validator."""
+    repo, base_sha = pr_repo
+    commit_all(repo, "nothing")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "No changed GDScript files in the documented subtrees." in output

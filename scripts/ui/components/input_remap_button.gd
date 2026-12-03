@@ -142,9 +142,9 @@ func _input(event: InputEvent) -> void:
 
 ## Stops listening without changing the binding.
 ##
-## Restores the button text and resets the listening state. Does not touch [InputMap] and
-## does not save. Marks the input as handled, preventing the Esc press from reaching menus or
-## playing the cancel sound.
+## Restores the button text and resets the listening state. Does not touch
+## [code]InputMap[/code] and does not save. Marks the input as handled, preventing the Esc press
+## from reaching menus or playing the cancel sound.
 func cancel_listening() -> void:
 	update_button_text()
 	button_pressed = false

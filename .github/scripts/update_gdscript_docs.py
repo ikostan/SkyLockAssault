@@ -1231,6 +1231,49 @@ RE_SEMANTIC_REF = re.compile(
 RE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
+def strip_gdscript_comments(source: str) -> str:
+    """Returns GDScript source with every '#' comment removed and strings kept.
+
+    A '#' starts a comment only outside a string literal, so a color such as
+    "#ff0000" stays code, while an inline comment after code is removed with the
+    rest of its line. Handles single, double and triple quotes and backslash
+    escapes. The &"..." (StringName) and ^"..." (NodePath) prefixes need no case:
+    they are ordinary characters before an ordinary quote. String contents are
+    kept on purpose: connect("x"), call("x") and has_method("x") are real uses.
+    """
+    out: List[str] = []
+    quote = ""  # Delimiter of the open string: ', ", ''' or """; "" outside one.
+    i, n = 0, len(source)
+    while i < n:
+        ch = source[i]
+        if quote:
+            if ch == "\\":
+                out.append(source[i : i + 2])
+                i += 2
+            elif source.startswith(quote, i):
+                out.append(quote)
+                i += len(quote)
+                quote = ""
+            else:
+                if ch == "\n" and len(quote) == 1:
+                    quote = ""  # Unterminated one-line string: stop at the line end.
+                out.append(ch)
+                i += 1
+        elif ch == "#":
+            end = source.find("\n", i)
+            if end == -1:
+                break
+            i = end  # Keep the newline itself.
+        elif ch in "\"'":
+            quote = ch * 3 if source.startswith(ch * 3, i) else ch
+            out.append(quote)
+            i += len(quote)
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def _member_doc_text(doc: MemberDoc) -> str:
     """Joins every text field of a generated docstring."""
     parts = [doc.summary, doc.description or "", doc.returns or ""]
@@ -1251,7 +1294,9 @@ def find_dropped_references(
     Every [method], [signal], [member], [constant] and [enum] reference in the old
     docstring must survive. When file_source is given, a reference whose target name
     no longer appears in the file's code may be dropped (prompt rule 10: stale
-    comments). Without file_source every reference must survive.
+    comments). Code means everything outside comments, inline ones included (see
+    strip_gdscript_comments()); a name inside a string literal still counts. Without
+    file_source every reference must survive.
     """
     code_names: Optional[Set[str]] = None
     if file_source is not None:

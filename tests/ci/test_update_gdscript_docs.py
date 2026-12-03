@@ -528,6 +528,73 @@ def test_find_dropped_references_ignores_names_only_in_comments(docs):
     assert docs.find_dropped_references([member], targets, source) == []
 
 
+def test_find_dropped_references_ignores_names_only_in_inline_comments(docs):
+    """A name left only in an inline comment after code counts as gone too."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        "func save_all() -> void:\n\tpass  # was save_input_mappings\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_keeps_names_used_in_strings(docs):
+    """A name used in a string (connect, call, has_method) is still a live target."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        'func save_all() -> void:\n\tcall("save_input_mappings")\n',
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_hash_in_string_is_not_a_comment(docs):
+    """A '#' inside a string doesn't hide the code after it on the same line."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        'func save_all() -> void:\n\tprint("#ff0000", save_input_mappings)\n',
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("var a = 1  # note\n", "var a = 1  \n"),
+        ("# whole line\nvar a = 1\n", "\nvar a = 1\n"),
+        ('var c = "#fff"  # color\n', 'var c = "#fff"  \n'),
+        ("var c = '#fff'\n", "var c = '#fff'\n"),
+        ('var s = "a \\" # b"  # c\n', 'var s = "a \\" # b"  \n'),
+        ('var t = """x\n# y\n"""  # z\n', 'var t = """x\n# y\n"""  \n'),
+        ('var n = &"x#y" + ^"p#q"  # z\n', 'var n = &"x#y" + ^"p#q"  \n'),
+        ('var u = "open\nvar b = 2  # z\n', 'var u = "open\nvar b = 2  \n'),
+        ("var a = 1  # no newline at end", "var a = 1  "),
+    ],
+    ids=[
+        "inline",
+        "full-line",
+        "hash-in-double-quotes",
+        "hash-in-single-quotes",
+        "escaped-quote",
+        "triple-quoted",
+        "stringname-nodepath",
+        "unterminated-string",
+        "no-trailing-newline",
+    ],
+)
+def test_strip_gdscript_comments(docs, source, expected):
+    """Comments go, string contents stay, and newlines are kept."""
+    assert docs.strip_gdscript_comments(source) == expected
+
+
 def test_find_dropped_references_requires_all_without_source(docs):
     """Without the file source every old reference must survive."""
     member = rebind_member(docs, "Emits [signal bindings_changed].")

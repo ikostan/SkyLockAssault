@@ -106,6 +106,59 @@ jobs:
               - '.github/workflows/benchmark.yml'
               - 'export_presets.cfg'  # Holds the Web_benchmark preset
 
+  # Docs contract on the PR that changes the file (#1286). Before this, only the docs bot
+  # ran the validator, so a broken docstring reached main and waited for the bot to
+  # regenerate it. Checks only the changed files, in the subtrees the validator covers.
+  # Standalone on purpose: no job needs it, so a docs break fails the PR without
+  # skipping the test jobs.
+  gddocs:
+    name: "GDScript Docstring Contract"
+    needs: "detect-changes"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 10
+    permissions:
+      contents: "read"
+    if: "${{ needs.detect-changes.outputs.gdscript == 'true' }}"
+    steps:
+      - name: "Checkout Code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+        with:
+          # Full history so the PR base commit is available for the diff below.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Setup Python"
+        uses: "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: ".github/scripts/requirements-docs.txt"
+
+      # Same pins as the docs bot (#1055)
+      - name: "Install Pinned Dependencies"
+        timeout-minutes: 5
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r .github/scripts/requirements-docs.txt
+
+      - name: "Validate Docstrings in Changed Files"
+        env:
+          BASE_SHA: "${{ github.event.pull_request.base.sha }}"
+        run: |
+          set -euo pipefail
+          allowed_re='^scripts/(core|entities|managers|resources|system|ui)/.*\.gd$'
+          # HEAD is the PR merge commit. --diff-filter=d leaves out deleted files.
+          mapfile -t changed_files < <(
+            git diff --name-only --diff-filter=d "${BASE_SHA}" HEAD -- scripts/ \
+              | grep -E "${allowed_re}" || true
+          )
+          if [[ ${#changed_files[@]} -eq 0 ]]; then
+            echo "No changed GDScript files in the documented subtrees."
+            exit 0
+          fi
+          printf 'Validating: %s\n' "${changed_files[@]}"
+          python .github/scripts/validate_gdscript_docs.py "${changed_files[@]}"
+
   # NOTE: jobs below call a reusable workflow via `uses:`. That job shape does not support
   # `runs-on` or `timeout-minutes` — GitHub Actions only allows needs/if/permissions/uses/
   # with/secrets/strategy/name on a call job. Each called workflow sets its own timeout
