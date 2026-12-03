@@ -1105,6 +1105,61 @@ def test_wrapped_reference_is_valid_bbcode(docs):
     assert "method" in result.tags
 
 
+# Whitespace before "]": a space, a tab, several spaces, and "]" wrapped to the next line.
+CLOSING_GAPS = [" ", "\t", "   ", "\n## "]
+
+
+def closing_gap_doc_lines(gap):
+    """An old rebind() docstring whose reference has gap before its closing bracket."""
+    text = f"## Caller saves with [method save_input_mappings{gap}] afterwards.\n"
+    return text.splitlines(keepends=True)
+
+
+@pytest.mark.parametrize("gap", CLOSING_GAPS)
+def test_reference_with_whitespace_before_bracket_is_valid_bbcode(docs, gap):
+    """The validator strips the target, so whitespace before the "]" is valid."""
+    payload = docs.normalize_doc_payload(closing_gap_doc_lines(gap))
+    result = docs.validate_and_tokenize_bbcode(payload, "rebind")
+    assert result.errors == []
+    assert "method" in result.tags
+
+
+@pytest.mark.parametrize("gap", CLOSING_GAPS)
+def test_find_dropped_references_sees_whitespace_before_bracket(docs, gap):
+    """CodeRabbit (#1287): [method save_input_mappings ] is a valid reference, so
+    rewriting it as plain text is reported, as written but with the space dropped.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = closing_gap_doc_lines(gap)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with save_input_mappings afterwards.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+@pytest.mark.parametrize("gap", CLOSING_GAPS)
+def test_find_dropped_references_keeps_reference_without_the_whitespace(docs, gap):
+    """The same reference written without the space before "]" counts as kept."""
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = closing_gap_doc_lines(gap)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with [method save_input_mappings] afterwards.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
 @pytest.mark.parametrize(
     "kind, return_type",
     [("function", "void"), ("signal", None), ("constant", None)],

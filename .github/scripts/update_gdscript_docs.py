@@ -1229,9 +1229,10 @@ def find_unexpected_parameters(
 # lowercases it); the target keeps its case, since GDScript names are case-sensitive.
 # Any whitespace may separate them, a line break included, as in RE_TOKEN_TAG:
 # format_doc_lines() wraps at spaces, so it can leave "[method" at the end of one
-# doc line and "name]" at the start of the next.
+# doc line and "name]" at the start of the next. Whitespace may also come before the
+# "]" (CodeRabbit, #1287): the validator strips the target, so [method name ] is valid.
 RE_SEMANTIC_REF = re.compile(
-    r"\[(method|signal|member|constant|enum)\s+([A-Za-z_][A-Za-z0-9_.]*)\]",
+    r"\[(method|signal|member|constant|enum)\s+([A-Za-z_][A-Za-z0-9_.]*)\s*\]",
     re.IGNORECASE,
 )
 
