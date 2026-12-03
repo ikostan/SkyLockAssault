@@ -367,6 +367,31 @@ func test_progress_bar_and_label_resolve_per_scene() -> void:
 	assert_eq(_loader.label, _loader.get_node("Label"))
 
 
+## The bar and label come from the overridable getters, not only from the node paths.
+func test_overridden_getters_supply_bar_and_label() -> void:
+	Globals.next_scene = ALT_TARGET_SCENE
+	var custom_bar := ProgressBar.new()
+	custom_bar.name = "CustomBar"
+	var custom_label := Label.new()
+	custom_label.name = "CustomLabel"
+	_loader = _create_bare_loader(
+		func(l: Control) -> void:
+			l.add_child(custom_bar)
+			l.add_child(custom_label)
+			stub(l, "_get_progress_bar").to_return(custom_bar)
+			stub(l, "_get_label").to_return(custom_label)
+	)
+	_loader.set_process(false)
+
+	assert_eq(_loader.progress_bar, custom_bar, "progress_bar must come from the getter.")
+	assert_eq(_loader.label, custom_label, "label must come from the getter.")
+	_loader.label_prefix = "Loading: "
+	_loader.display_target = 40.0
+	_loader._update_presentation_handler(1.0)
+	assert_eq(custom_bar.value, 40.0)
+	assert_eq(custom_label.text, "Loading: 40%")
+
+
 ## Only a screen with a label_prefix updates its label.
 func test_label_prefix_controls_label_text() -> void:
 	Globals.next_scene = ALT_TARGET_SCENE
