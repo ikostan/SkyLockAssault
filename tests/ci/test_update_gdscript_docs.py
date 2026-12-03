@@ -800,7 +800,8 @@ def uppercase_rebind_decl(docs):
 
 def test_find_dropped_references_flags_dropped_uppercase_references(docs):
     """Qodo (#1287): [METHOD x] passes the validator, so dropping it is reported too,
-    in the spelling the old docstring used."""
+    in the spelling the old docstring used.
+    """
     member = rebind_member(
         docs, "Caller saves with save_input_mappings. Emits bindings_changed."
     )
