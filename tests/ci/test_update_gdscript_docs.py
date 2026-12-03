@@ -1160,6 +1160,58 @@ def test_find_dropped_references_keeps_reference_without_the_whitespace(docs, ga
     assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
 
 
+# An old docstring that opens a [code] span and never closes it: everything after it,
+# [method rebind] included, is code to the validator. The reference before it is real.
+UNCLOSED_CODE_DOC_LINES = [
+    "## Caller saves with [method save_input_mappings]. Example:\n",
+    "## [code][method rebind]\n",
+]
+
+
+@pytest.mark.parametrize("tag", ["[code]", "[CODE]"])
+def test_unclosed_code_span_hides_the_rest_from_the_tokenizer(docs, tag):
+    """The tokenizer reports the unclosed span and stops, so no tag after it counts."""
+    lines = [line.replace("[code]", tag) for line in UNCLOSED_CODE_DOC_LINES]
+    result = docs.validate_and_tokenize_bbcode(
+        docs.normalize_doc_payload(lines), "rebind"
+    )
+    assert any("Unclosed '[code]'" in e for e in result.errors)
+    assert result.tags == ["method", "code"]
+
+
+@pytest.mark.parametrize("tag", ["[code]", "[CODE]"])
+def test_find_dropped_references_skips_unclosed_code_span(docs, tag):
+    """CodeRabbit (#1287): [method rebind] after an unclosed [code] is code, not a
+    reference, so a fixed docstring may drop it. The reference before the span is
+    still a reference and must survive.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = [
+        line.replace("[code]", tag) for line in UNCLOSED_CODE_DOC_LINES
+    ]
+    kept = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with [method save_input_mappings].",
+            parameters=[],
+        )
+    )
+    dropped = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with save_input_mappings.",
+            parameters=[],
+        )
+    )
+    targets = {"rebind": decl}
+    assert docs.find_dropped_references([kept], targets, REBIND_SOURCE) == []
+    assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
 @pytest.mark.parametrize(
     "kind, return_type",
     [("function", "void"), ("signal", None), ("constant", None)],

@@ -1312,8 +1312,10 @@ def local_scope_names(source: str) -> Set[str]:
     return set(RE_LOCAL_SCOPE_DECL.findall(code))
 
 
-# A [code] span, closed, in any case; the validator skips its content the same way.
-RE_CODE_SPAN = re.compile(r"\[code\].*?\[/code\]", re.IGNORECASE | re.DOTALL)
+# A [code] span, in any case; the validator skips its content the same way. An
+# unclosed one runs to the end of the text (CodeRabbit, #1287): the tokenizer reports it
+# and stops there, so nothing after it is a reference.
+RE_CODE_SPAN = re.compile(r"\[code\].*?(?:\[/code\]|\Z)", re.IGNORECASE | re.DOTALL)
 
 
 def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
