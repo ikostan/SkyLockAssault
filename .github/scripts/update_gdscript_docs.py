@@ -1225,8 +1225,11 @@ def find_unexpected_parameters(
     return unexpected
 
 
+# The tag kind matches in any case, like validate_and_tokenize_bbcode() (which
+# lowercases it); the target keeps its case, since GDScript names are case-sensitive.
 RE_SEMANTIC_REF = re.compile(
-    r"\[(method|signal|member|constant|enum)[ \t]+([A-Za-z_][A-Za-z0-9_.]*)\]"
+    r"\[(method|signal|member|constant|enum)[ \t]+([A-Za-z_][A-Za-z0-9_.]*)\]",
+    re.IGNORECASE,
 )
 RE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -1274,6 +1277,19 @@ def strip_gdscript_comments(source: str) -> str:
     return "".join(out)
 
 
+def _semantic_refs(text: str) -> Dict[Tuple[str, str], str]:
+    """Maps each semantic reference in text to its first spelling, as written.
+
+    The key is (kind in lowercase, target as written), so [METHOD foo] and
+    [method foo] are the same reference and [method Foo] is a different one.
+    """
+    refs: Dict[Tuple[str, str], str] = {}
+    for match in RE_SEMANTIC_REF.finditer(text):
+        kind, ref = match.group(1), match.group(2)
+        refs.setdefault((kind.lower(), ref), f"[{kind} {ref}]")
+    return refs
+
+
 def _member_doc_text(doc: MemberDoc) -> str:
     """Joins every text field of a generated docstring."""
     parts = [doc.summary, doc.description or "", doc.returns or ""]
@@ -1297,29 +1313,27 @@ def find_dropped_references(
     comments). Code means everything outside comments, inline ones included (see
     strip_gdscript_comments()); a name inside a string literal still counts. Without
     file_source every reference must survive.
+
+    The tag kind is compared in any case, as the validator accepts it ([METHOD x]
+    survives as [method x]); the target must match exactly. A dropped reference is
+    reported as it was written in the old docstring.
     """
     code_names: Optional[Set[str]] = None
     if file_source is not None:
-        code_lines = [
-            line
-            for line in file_source.splitlines()
-            if not line.lstrip().startswith("#")
-        ]
-        code_names = set(RE_IDENTIFIER.findall("\n".join(code_lines)))
+        code_names = set(RE_IDENTIFIER.findall(strip_gdscript_comments(file_source)))
 
     dropped: List[str] = []
     for m in members:
         target = target_by_name.get(m.name)
         if target is None or not target.existing_doc_lines:
             continue
-        old_refs = set(
-            RE_SEMANTIC_REF.findall(normalize_doc_payload(target.existing_doc_lines))
-        )
-        new_refs = set(RE_SEMANTIC_REF.findall(_member_doc_text(m)))
-        for kind, ref in sorted(old_refs - new_refs):
+        old_refs = _semantic_refs(normalize_doc_payload(target.existing_doc_lines))
+        new_refs = _semantic_refs(_member_doc_text(m))
+        for key in sorted(old_refs.keys() - new_refs.keys()):
+            ref = key[1]
             if code_names is not None and ref.rsplit(".", 1)[-1] not in code_names:
                 continue
-            dropped.append(f"{m.name}: [{kind} {ref}]")
+            dropped.append(f"{m.name}: {old_refs[key]}")
     return dropped
 
 

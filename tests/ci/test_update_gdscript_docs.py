@@ -565,6 +565,79 @@ def test_find_dropped_references_hash_in_string_is_not_a_comment(docs):
     ]
 
 
+def uppercase_rebind_decl(docs):
+    """rebind() whose old docstring spells the tag kinds in upper or mixed case."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = [
+        line.replace(
+            "[method save_input_mappings]", "[METHOD save_input_mappings]"
+        ).replace("[signal bindings_changed]", "[Signal bindings_changed]")
+        for line in REBIND_DOC_LINES
+    ]
+    return decl
+
+
+def test_find_dropped_references_flags_dropped_uppercase_references(docs):
+    """Qodo (#1287): [METHOD x] passes the validator, so dropping it is reported too,
+    in the spelling the old docstring used."""
+    member = rebind_member(
+        docs, "Caller saves with save_input_mappings. Emits bindings_changed."
+    )
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [METHOD save_input_mappings]",
+        "rebind: [Signal bindings_changed]",
+    ]
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Caller saves with [METHOD save_input_mappings]. "
+        "Emits [Signal bindings_changed].",
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    ],
+    ids=["kept-as-written", "kind-lowercased"],
+)
+def test_find_dropped_references_keeps_uppercase_references_in_any_case(
+    docs, description
+):
+    """An uppercase reference counts as kept as written or with the kind lowercased."""
+    member = rebind_member(docs, description)
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_target_case_must_match(docs):
+    """Only the tag kind is case-insensitive: a recased target is a different name."""
+    member = rebind_member(
+        docs,
+        "Caller saves with [method Save_Input_Mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_allows_dropping_stale_uppercase_references(docs):
+    """An uppercase reference whose target is gone from the code may be dropped."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace("func save_input_mappings", "func save_all")
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_response_problems_reports_dropped_uppercase_references(docs):
+    """The retry feedback names the dropped uppercase reference as written."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    problems = docs.find_response_problems([member], {"rebind"}, targets, REBIND_SOURCE)
+    assert any("[METHOD save_input_mappings]" in p for p in problems), problems
+
+
 @pytest.mark.parametrize(
     "source, expected",
     [
