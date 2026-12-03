@@ -148,9 +148,11 @@ jobs:
           set -euo pipefail
           allowed_re='^scripts/(core|entities|managers|resources|system|ui)/.*\.gd$'
           # HEAD is the PR merge commit. --diff-filter=d leaves out deleted files.
-          mapfile -t changed_files < <(
-            git diff --name-only --diff-filter=d "${BASE_SHA}" HEAD -- scripts/ \
-              | grep -E "${allowed_re}" || true
+          # -z keeps paths as written: without it git quotes non-ASCII names
+          # ("scripts/ui/caf\303\251.gd"), so the anchored filter would skip them.
+          mapfile -d '' -t changed_files < <(
+            git diff --name-only -z --diff-filter=d "${BASE_SHA}" HEAD -- scripts/ \
+              | grep -zE "${allowed_re}" || true
           )
           if [[ ${#changed_files[@]} -eq 0 ]]; then
             echo "No changed GDScript files in the documented subtrees."

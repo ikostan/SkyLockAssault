@@ -373,6 +373,28 @@ def test_pr_docs_check_covers_every_commit_of_the_pr(pr_repo, pr_docs_job, tmp_p
     assert "scripts/core/settings.gd" in output
 
 
+@pytest.mark.parametrize(
+    "name", ["café_probe_1286.gd", "docs probe 1286.gd"], ids=["non-ascii", "space"]
+)
+def test_pr_docs_check_validates_unusual_file_names(
+    pr_repo, pr_docs_job, tmp_path, name
+):
+    """CodeRabbit (#1287): git quotes non-ASCII paths in --name-only output, which
+    made the subtree filter skip them. Such a file is still validated and fails.
+    """
+    repo, base_sha = pr_repo
+    script = repo / "scripts" / "ui" / name
+    script.write_text("extends Node\n" + BROKEN_DOC, encoding="utf-8")
+    commit_all(repo, "unusual file name")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert f"Validating: scripts/ui/{name}" in output
+    assert "[InputMap]" in output
+
+
 def test_pr_docs_check_only_validates_changed_files(pr_repo, pr_docs_job, tmp_path):
     """An unchanged file is not validated, even one that would fail."""
     repo, base_sha = pr_repo
