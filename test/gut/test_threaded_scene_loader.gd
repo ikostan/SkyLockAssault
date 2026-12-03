@@ -392,6 +392,48 @@ func test_overridden_getters_supply_bar_and_label() -> void:
 	assert_eq(custom_label.text, "Loading: 40%")
 
 
+## Builds a bare loader with only a ProgressBar child (no Label) and its scene changes
+## stubbed. [param prefix] is set before the loader enters the tree.
+func _create_loader_without_label(prefix: String) -> Control:
+	var loader: Control = partial_double(load(LOADER_SCRIPT_PATH)).new()
+	var bar := ProgressBar.new()
+	bar.name = "ProgressBar"
+	loader.add_child(bar)
+	stub(loader, "_change_scene_to_file").to_do_nothing()
+	stub(loader, "_change_scene_to_packed").to_do_nothing()
+	stub(loader, "_swap_in_scene_manually").to_do_nothing()
+	loader.label_prefix = prefix
+	add_child_autofree(loader)
+	return loader
+
+
+## Qodo (#1287): with no label_prefix the label is never written, so a screen without a
+## Label node starts and runs with no missing-node error.
+func test_missing_label_is_fine_without_label_prefix() -> void:
+	Globals.next_scene = ALT_TARGET_SCENE
+	_loader = _create_loader_without_label("")
+	_loader.set_process(false)
+
+	assert_null(_loader.label, "An unused, absent label must resolve to null.")
+	_loader.display_target = 50.0
+	_loader._update_presentation_handler(1.0)
+	assert_eq(_loader.progress_bar.value, 50.0, "The bar must still move.")
+	assert_eq(get_errors().size(), 0, "No missing-node error may be raised.")
+
+
+## A screen that shows a label_prefix still requires its label: a missing node is an error.
+func test_missing_label_is_an_error_with_label_prefix() -> void:
+	Globals.next_scene = ALT_TARGET_SCENE
+	_loader = _create_loader_without_label("Loading: ")
+	_loader.set_process(false)
+
+	assert_null(_loader.label)
+	var errors: Array = get_errors()
+	assert_gt(errors.size(), 0, "A required label that is missing must raise an error.")
+	for err: Variant in errors:
+		err.handled = true
+
+
 ## Only a screen with a label_prefix updates its label.
 func test_label_prefix_controls_label_text() -> void:
 	Globals.next_scene = ALT_TARGET_SCENE
