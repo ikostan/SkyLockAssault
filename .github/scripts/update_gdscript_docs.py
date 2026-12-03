@@ -1225,10 +1225,64 @@ def find_unexpected_parameters(
     return unexpected
 
 
+RE_SEMANTIC_REF = re.compile(
+    r"\[(method|signal|member|constant|enum)[ \t]+([A-Za-z_][A-Za-z0-9_.]*)\]"
+)
+RE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _member_doc_text(doc: MemberDoc) -> str:
+    """Joins every text field of a generated docstring."""
+    parts = [doc.summary, doc.description or "", doc.returns or ""]
+    parts.extend(p.description for p in doc.parameters)
+    return "\n".join(parts)
+
+
+def find_dropped_references(
+    members: List[MemberDoc],
+    target_by_name: Dict[str, MemberDeclaration],
+    file_source: Optional[str] = None,
+) -> List[str]:
+    """Lists valid BBCode references that a regenerated docstring dropped.
+
+    A member is regenerated as a whole even when only one tag breaks the contract,
+    and Gemini then tends to rewrite every reference as plain text (PR #1285 turned
+    [method save_input_mappings] and [signal bindings_changed] into plain words).
+    Every [method], [signal], [member], [constant] and [enum] reference in the old
+    docstring must survive. When file_source is given, a reference whose target name
+    no longer appears in the file's code may be dropped (prompt rule 10: stale
+    comments). Without file_source every reference must survive.
+    """
+    code_names: Optional[Set[str]] = None
+    if file_source is not None:
+        code_lines = [
+            line
+            for line in file_source.splitlines()
+            if not line.lstrip().startswith("#")
+        ]
+        code_names = set(RE_IDENTIFIER.findall("\n".join(code_lines)))
+
+    dropped: List[str] = []
+    for m in members:
+        target = target_by_name.get(m.name)
+        if target is None or not target.existing_doc_lines:
+            continue
+        old_refs = set(
+            RE_SEMANTIC_REF.findall(normalize_doc_payload(target.existing_doc_lines))
+        )
+        new_refs = set(RE_SEMANTIC_REF.findall(_member_doc_text(m)))
+        for kind, ref in sorted(old_refs - new_refs):
+            if code_names is not None and ref.rsplit(".", 1)[-1] not in code_names:
+                continue
+            dropped.append(f"{m.name}: [{kind} {ref}]")
+    return dropped
+
+
 def find_response_problems(
     members: List[MemberDoc],
     requested_names: Set[str],
     target_by_name: Dict[str, MemberDeclaration],
+    file_source: Optional[str] = None,
 ) -> List[str]:
     """Describes everything wrong with a schema-valid response, for retry feedback.
 
@@ -1251,11 +1305,20 @@ def find_response_problems(
         problems.append(
             f"Parameters not declared in the signature (remove them): {unexpected}"
         )
+    dropped = find_dropped_references(relevant, target_by_name, file_source)
+    if dropped:
+        problems.append(
+            "Existing BBCode references were dropped (keep each one exactly as "
+            f"written): {dropped}"
+        )
     return problems
 
 
 def query_gemini_for_docs(
-    client: genai.Client, file_path: Path, targets: List[MemberDeclaration]
+    client: genai.Client,
+    file_path: Path,
+    targets: List[MemberDeclaration],
+    file_source: Optional[str] = None,
 ) -> Dict[str, MemberDoc]:
     target_names = [t.name for t in targets]
     if len(target_names) != len(set(target_names)):
@@ -1313,7 +1376,8 @@ def query_gemini_for_docs(
             "9. CRITICAL CONTEXT PRESERVATION: If 'existing_developer_comments' is provided, preserve its specific technical details, warnings, accepted values, formats and examples (e.g. 'key:code', '\"keyboard\" or \"gamepad\"') in your summary, description, and parameter fields.\n"
             "10. CODE IS THE SOURCE OF TRUTH: 'code_context' contains the whole function body. Existing comments can be stale. If a comment claims something the code does not do (e.g. 'pure' or 'no side effects' while the body changes global state, or support for a feature with no matching branch), drop or correct the claim. Never broaden a claim: 'every other action' must not become 'all actions', 'Xbox/PS' must not become 'Xbox and PlayStation' unless the code handles both.\n"
             "11. RETURN VALUES: If 'declared_return_type' is 'void', set 'returns' to null. Otherwise describe what is returned, including special values such as null, empty arrays or fallback strings. The 'returns' text is printed after the word 'Returns', so it MUST NOT start with 'Returns', 'Return' or 'Returns:' (write 'true if ...', not 'Returns true if ...').\n"
-            "12. PARAMETERS: Each parameter description must say what the value means or which values are accepted. Never write filler such as 'The x parameter.'"
+            "12. PARAMETERS: Each parameter description must say what the value means or which values are accepted. Never write filler such as 'The x parameter.'\n"
+            "13. KEEP EXISTING REFERENCES: Copy every [method], [signal], [member], [constant] and [enum] reference from 'existing_developer_comments' unchanged, unless rule 10 shows its target no longer exists. Fix only the parts that break the rules above: write a bracketed class such as [InputMap] as [code]InputMap[/code], and a [param name] used in the summary or description as [code]name[/code]."
         )
 
         chunk_requested_names = {t.name for t in chunk_targets}
@@ -1345,7 +1409,10 @@ def query_gemini_for_docs(
                     response.text or ""
                 )
                 problems = find_response_problems(
-                    validated.members, chunk_requested_names, target_by_name
+                    validated.members,
+                    chunk_requested_names,
+                    target_by_name,
+                    file_source,
                 )
                 if problems:
                     raise ValueError("; ".join(problems))
@@ -1518,7 +1585,9 @@ def prepare_file_change(
         print("[FAIL-CLOSED] API client required in write mode.")
         sys.exit(1)
 
-    generated_docs = query_gemini_for_docs(client, file_path, actionable)
+    generated_docs = query_gemini_for_docs(
+        client, file_path, actionable, original_source
+    )
 
     raw_lines = original_source.splitlines(keepends=True)
     new_lines = list(raw_lines)

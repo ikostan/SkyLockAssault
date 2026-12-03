@@ -446,6 +446,135 @@ def test_signal_parameters_are_checked_in_both_directions(docs):
     assert docs.find_unexpected_parameters([member], targets) == ["value_changed.bogus"]
 
 
+# Old docstring of Settings.rebind() from PR #1285: valid references plus two
+# contract breaks ([InputMap] and a second [param unbind_from]).
+REBIND_DOC_LINES = [
+    "## Binds an event to an action, replacing the action's binding for the same device.\n",
+    "##\n",
+    "## Removes the input from each action in [param unbind_from] first. Does not save;\n",
+    "## caller saves with [method save_input_mappings]. Emits [signal bindings_changed].\n",
+    "##\n",
+    "## [param action]: Action to bind, e.g. \"fire\". Must exist in [InputMap].\n",
+    "## [param unbind_from]: Actions that lose this exact input first.\n",
+]
+REBIND_SOURCE = (
+    "signal bindings_changed\n"
+    "func save_input_mappings() -> void:\n"
+    "\tpass\n"
+    "func rebind(action: String, unbind_from: Array[String] = []) -> void:\n"
+    "\tbindings_changed.emit()\n"
+)
+
+
+def rebind_decl(docs):
+    decl = make_decl(docs, name="rebind", params=["action", "unbind_from"])
+    decl.existing_doc_lines = list(REBIND_DOC_LINES)
+    return decl
+
+
+def rebind_member(docs, description):
+    return docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description=description,
+            parameters=param_entries(["action", "unbind_from"]),
+        )
+    )
+
+
+def test_find_dropped_references_flags_plain_text_rewrite(docs):
+    """PR #1285: references rewritten as plain words are reported."""
+    member = rebind_member(
+        docs, "Caller saves with save_input_mappings. Emits bindings_changed."
+    )
+    dropped = docs.find_dropped_references(
+        [member], {"rebind": rebind_decl(docs)}, REBIND_SOURCE
+    )
+    assert dropped == [
+        "rebind: [method save_input_mappings]",
+        "rebind: [signal bindings_changed]",
+    ]
+
+
+def test_find_dropped_references_passes_kept_references(docs):
+    """Kept references pass; dropping [param] and the class bracket is allowed."""
+    member = rebind_member(
+        docs,
+        "Removes the input from each action in [code]unbind_from[/code] first. "
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_allows_dropping_stale_targets(docs):
+    """A reference whose target is gone from the code may be dropped (rule 10)."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace("func save_input_mappings", "func save_all")
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_ignores_names_only_in_comments(docs):
+    """A name that survives only in comments counts as gone from the code."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        "# save_input_mappings was removed\n## See save_input_mappings.\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_requires_all_without_source(docs):
+    """Without the file source every old reference must survive."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_checks_every_text_field(docs):
+    """References may move to the summary, returns or a parameter description."""
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event and emits [signal bindings_changed].",
+            parameters=[
+                {"name": "action", "description": "Action to bind, e.g. \"fire\"."},
+                {
+                    "name": "unbind_from",
+                    "description": "Actions to clear; see [method save_input_mappings].",
+                },
+            ],
+        )
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_skips_members_without_old_docs(docs):
+    """Missing docstrings have nothing to preserve."""
+    member = docs.MemberDoc.model_validate(good_member())
+    targets = {"ensure_initial_focus": make_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_response_problems_reports_dropped_references(docs):
+    """Dropped references are fed back like the other response problems."""
+    member = rebind_member(docs, "Caller saves with save_input_mappings.")
+    problems = docs.find_response_problems(
+        [member], {"rebind"}, {"rebind": rebind_decl(docs)}, REBIND_SOURCE
+    )
+    assert len(problems) == 1
+    assert "Existing BBCode references were dropped" in problems[0]
+    assert "rebind: [method save_input_mappings]" in problems[0]
+    assert "rebind: [signal bindings_changed]" in problems[0]
+
+
 # -----------------------------------------------------------------------------
 # 5. format_doc_lines
 # -----------------------------------------------------------------------------
@@ -568,6 +697,52 @@ def test_query_backs_off_on_api_errors_without_feedback(docs, sleeps):
     query(docs, client)
     assert sleeps == [35, 70]
     assert not any(REJECTED_MARKER in p for p in sent_prompts(client))
+
+
+def test_query_retries_dropped_references_with_feedback(docs, sleeps):
+    """PR #1285: a rewrite that drops references is sent back once with the list."""
+    plain = good_member(
+        name="rebind",
+        summary="Binds an event to an action for the event's device.",
+        description="Caller saves with save_input_mappings. Emits bindings_changed.",
+        parameters=param_entries(["action", "unbind_from"]),
+    )
+    kept = dict(
+        plain,
+        description="Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    client = fake_client(gemini_reply(plain), gemini_reply(kept))
+
+    result = docs.query_gemini_for_docs(
+        client, Path("settings.gd"), [rebind_decl(docs)], REBIND_SOURCE
+    )
+
+    assert "[method save_input_mappings]" in result["rebind"].description
+    first, second = sent_prompts(client)
+    assert "13. KEEP EXISTING REFERENCES" in first
+    assert REJECTED_MARKER in second
+    assert "rebind: [signal bindings_changed]" in second
+    assert sleeps == [5]
+
+
+def test_query_exits_when_references_stay_dropped(docs, sleeps):
+    """Dropping references on every attempt fails closed like other problems."""
+    plain = gemini_reply(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Emits bindings_changed.",
+            parameters=param_entries(["action", "unbind_from"]),
+        )
+    )
+    client = fake_client(plain, plain, plain)
+    with pytest.raises(SystemExit) as exc:
+        docs.query_gemini_for_docs(
+            client, Path("settings.gd"), [rebind_decl(docs)], REBIND_SOURCE
+        )
+    assert exc.value.code == 1
+    assert sleeps == [5, 5]
 
 
 def test_query_exits_when_parameters_stay_missing(docs, sleeps):
