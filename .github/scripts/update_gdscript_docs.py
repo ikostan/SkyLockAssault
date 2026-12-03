@@ -1382,7 +1382,7 @@ def find_dropped_references(
             if new_count >= old_count:
                 continue
             if code_names is not None and _is_stale_local_ref(
-                    key[1], code_names, local_scopes
+                key[1], code_names, local_scopes
             ):
                 continue
             kept = f" (kept {new_count} of {old_count})" if new_count else ""

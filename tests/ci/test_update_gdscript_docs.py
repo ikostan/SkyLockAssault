@@ -888,6 +888,7 @@ def test_strip_gdscript_comments(docs, source, expected):
     """Comments go, string contents stay, and newlines are kept."""
     assert docs.strip_gdscript_comments(source) == expected
 
+
 def repeated_rebind_decl(docs, extra_line):
     """rebind() whose old docstring also links a target again in a parameter line."""
     decl = rebind_decl(docs)
@@ -953,7 +954,9 @@ def test_find_dropped_references_passes_all_copies_kept(docs, param_description)
 def test_find_dropped_references_counts_copies_in_any_case(docs):
     """[METHOD x] and [method x] are copies of one reference, counted together."""
     line = REPEATED_PARAM_LINE.replace("[method", "[METHOD")
-    member = repeated_member(docs, "Actions to clear; see [method save_input_mappings].")
+    member = repeated_member(
+        docs, "Actions to clear; see [method save_input_mappings]."
+    )
     targets = {"rebind": repeated_rebind_decl(docs, line)}
     assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
 
