@@ -206,22 +206,29 @@ func test_zero_hold_swaps_without_waiting() -> void:
 
 ## With a hold, nothing changes until the hold has passed: the swap is still pending partway
 ## through, and it happens no earlier than the hold (Sourcery, #1287: a swap after 0.001 s
-## used to pass). A SceneTreeTimer counts the whole frame it was created in, so the hold
-## starts at the top of a fresh frame (not after the slow double setup), and the margin
-## covers the little of that frame that comes before it.
+## used to pass). A SceneTreeTimer is charged the whole delta of the frame it is created in,
+## which is how long the previous frame took, so the hold really starts that long before it
+## is requested: the clock starts there too. Under CI load that delta can pass 0.1 s, so a
+## fixed margin is not enough (a swap 0.38 s into a 0.5 s hold, from a correct loader).
+## The pending check runs every frame against the measured time, not after a second timer
+## (Qodo, #1287): with a fixed sleep, one CI frame that stalls past the hold expires both
+## timers together, and the swap lands before the check although the loader is correct.
+## A stalled frame only skips the check here; it can't fail it.
 func test_positive_hold_waits_before_swapping() -> void:
 	const HOLD_SEC := 0.5
-	const FRAME_MARGIN_SEC := 0.1
+	const TIMING_MARGIN_SEC := 0.05
+	const TIMEOUT_SEC := HOLD_SEC + 2.0
 	Globals.next_scene = ALT_TARGET_SCENE
 	_loader = _create_bare_loader(func(l: Control) -> void: l.completion_hold_sec = HOLD_SEC)
 	var packed := _make_dummy_scene()
 	await _settle_as_loaded(_loader, packed)
-	var swap_ticks: Array[int] = []
+	var swap_usecs: Array[int] = []
 	stub(_loader, "_change_scene_to_packed").to_call(
-		func(_packed: PackedScene) -> void: swap_ticks.append(Time.get_ticks_msec())
+		func(_packed: PackedScene) -> void: swap_usecs.append(Time.get_ticks_usec())
 	)
 	await get_tree().process_frame
-	var start_ticks := Time.get_ticks_msec()
+	var lead_sec := get_process_delta_time()  # Charged to the hold timer in this frame.
+	var start_usec := Time.get_ticks_usec() - int(lead_sec * 1_000_000.0)
 
 	_loader._change_to_next_scene()
 
@@ -229,20 +236,39 @@ func test_positive_hold_waits_before_swapping() -> void:
 	assert_eq(_loader.progress_bar.value, 100.0, "The bar must be full during the hold.")
 	assert_eq(Globals.next_scene, "", "Globals.next_scene must be cleared before the hold.")
 
-	await wait_seconds(HOLD_SEC * 0.4)
-	assert_eq(swap_ticks.size(), 0, "The swap must still be pending partway through the hold.")
+	# Each pass reads the clock after the frame's wait: a swap recorded by then came no later
+	# than now, so while now is still inside the hold, no swap may be recorded yet.
+	var elapsed_sec := 0.0
+	var pending_checks := 0
+	var early_swap_seen_sec := -1.0
+	while swap_usecs.is_empty() and elapsed_sec < TIMEOUT_SEC:
+		await get_tree().process_frame
+		elapsed_sec = (Time.get_ticks_usec() - start_usec) / 1_000_000.0
+		if elapsed_sec < HOLD_SEC - TIMING_MARGIN_SEC:
+			if swap_usecs.is_empty():
+				pending_checks += 1
+			else:
+				early_swap_seen_sec = elapsed_sec
+	assert_lt(
+		early_swap_seen_sec,
+		0.0,
+		(
+			"The swap must still be pending partway through the hold, but it was done %.3f s in."
+			% early_swap_seen_sec
+		)
+	)
+	gut.p("Swap still pending on %d frame checks inside the hold." % pending_checks)
 
-	await wait_until(func() -> bool: return not swap_ticks.is_empty(), HOLD_SEC + 2.0)
 	assert_called(_loader, "_change_scene_to_packed", [packed])
-	assert_eq(swap_ticks.size(), 1, "The swap must happen exactly once.")
-	if not swap_ticks.is_empty():
-		var held_sec := (swap_ticks[0] - start_ticks) / 1000.0
+	assert_eq(swap_usecs.size(), 1, "The swap must happen exactly once.")
+	if not swap_usecs.is_empty():
+		var held_sec := (swap_usecs[0] - start_usec) / 1_000_000.0
+		gut.p("Hold started %.3f s before it was requested." % lead_sec)
 		assert_gte(
 			held_sec,
-			HOLD_SEC - FRAME_MARGIN_SEC,
+			HOLD_SEC - TIMING_MARGIN_SEC,
 			"The swap came %.3f s in, before the %.1f s hold." % [held_sec, HOLD_SEC]
 		)
-
 
 # ==========================================================================
 # 2. SWAP METHOD
