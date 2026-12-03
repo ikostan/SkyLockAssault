@@ -467,12 +467,14 @@ REBIND_SOURCE = (
 
 
 def rebind_decl(docs):
+    """rebind() as the generator sees it: the old #1285 docstring, two parameters."""
     decl = make_decl(docs, name="rebind", params=["action", "unbind_from"])
     decl.existing_doc_lines = list(REBIND_DOC_LINES)
     return decl
 
 
 def rebind_member(docs, description):
+    """A valid regenerated rebind() docstring with the given description."""
     return docs.MemberDoc.model_validate(
         good_member(
             name="rebind",
@@ -603,12 +605,14 @@ MAX_SPEED_SOURCE = (
 
 
 def max_speed_member(docs, summary):
+    """A valid regenerated max_speed docstring with the given summary."""
     return docs.MemberDoc.model_validate(
         good_member(name="max_speed", summary=summary, parameters=[])
     )
 
 
 def max_speed_decl(docs, doc_lines=None):
+    """max_speed as an export, with MAX_SPEED_DOC_LINES as its old docstring."""
     decl = make_decl(docs, name="max_speed", params=[])
     decl.kind = "export"
     decl.existing_doc_lines = list(doc_lines or MAX_SPEED_DOC_LINES)
