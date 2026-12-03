@@ -8,7 +8,8 @@
 ## 1. Completion hold: a hold of 0 swaps at once; a hold above 0 waits for it.
 ## 2. use_manual_swap picks the manual swap or change_scene_to_packed.
 ## 3. A custom fallback_scene is used when the path is empty, at start and at transition.
-## 4. Each screen's settings carry through from its _init().
+## 4. Each screen's settings carry through from its _init(); the bar and label come
+##    from overridable getters.
 ## 5. Both screens still log the same lines, word for word (PW-HOLD-01 reads the ticks lines).
 ## Scene changes are stubbed on partial doubles, except in the manual-swap log test, which swaps
 ## in a dummy scene and restores the previous current scene afterwards.

@@ -82,7 +82,8 @@ var check_path_exists: bool = false
 var use_sub_threads: bool = false
 ## When not empty, the label shows this text plus the bar value, e.g. "Loading: 42%".
 var label_prefix: String = ""
-## Node paths of the bar and the label; they differ between the two scenes.
+## Node paths of the bar and the label; they differ between the two scenes. Read by
+## [method _get_progress_bar] and [method _get_label].
 var progress_bar_path: NodePath = ^"ProgressBar"
 var label_path: NodePath = ^"Label"
 ## Logged as ERROR when the threaded request is refused. {path} and {error} are filled in.
@@ -104,9 +105,8 @@ var transitioning: bool = false  # Locks the router so the scene changes only on
 
 var _presentation_speed: float = 50.0
 
-@onready var progress_bar: ProgressBar = get_node(progress_bar_path)
-@onready var label: Label = get_node(label_path)
-
+@onready var progress_bar: ProgressBar = _get_progress_bar()
+@onready var label: Label = _get_label()
 
 func _ready() -> void:
 	load_start_time = Time.get_ticks_msec() / 1000.0
@@ -273,6 +273,18 @@ func _swap_in_scene_manually(packed: PackedScene) -> void:
 	# Swap the active scene and free this screen
 	get_tree().current_scene = new_scene_node
 	queue_free()
+
+
+## Returns the progress bar the loader drives: the node at [member progress_bar_path].
+## Override it when the bar can't be found by a fixed path.
+func _get_progress_bar() -> ProgressBar:
+	return get_node(progress_bar_path)
+
+
+## Returns the label that shows [member label_prefix]: the node at [member label_path].
+## Override it when the label can't be found by a fixed path.
+func _get_label() -> Label:
+	return get_node(label_path)
 
 
 ## Requests a threaded load of [param path] and returns the loader's result. A separate method
