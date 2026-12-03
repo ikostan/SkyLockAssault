@@ -204,12 +204,24 @@ func test_zero_hold_swaps_without_waiting() -> void:
 	assert_eq(Globals.next_scene, "", "The transition must consume Globals.next_scene.")
 
 
-## With a hold, nothing changes until the hold has passed.
+## With a hold, nothing changes until the hold has passed: the swap is still pending partway
+## through, and it happens no earlier than the hold (Sourcery, #1287: a swap after 0.001 s
+## used to pass). A SceneTreeTimer counts the whole frame it was created in, so the hold
+## starts at the top of a fresh frame (not after the slow double setup), and the margin
+## covers the little of that frame that comes before it.
 func test_positive_hold_waits_before_swapping() -> void:
+	const HOLD_SEC := 0.5
+	const FRAME_MARGIN_SEC := 0.1
 	Globals.next_scene = ALT_TARGET_SCENE
-	_loader = _create_bare_loader(func(l: Control) -> void: l.completion_hold_sec = 0.2)
+	_loader = _create_bare_loader(func(l: Control) -> void: l.completion_hold_sec = HOLD_SEC)
 	var packed := _make_dummy_scene()
 	await _settle_as_loaded(_loader, packed)
+	var swap_ticks: Array[int] = []
+	stub(_loader, "_change_scene_to_packed").to_call(
+		func(_packed: PackedScene) -> void: swap_ticks.append(Time.get_ticks_msec())
+	)
+	await get_tree().process_frame
+	var start_ticks := Time.get_ticks_msec()
 
 	_loader._change_to_next_scene()
 
@@ -217,9 +229,19 @@ func test_positive_hold_waits_before_swapping() -> void:
 	assert_eq(_loader.progress_bar.value, 100.0, "The bar must be full during the hold.")
 	assert_eq(Globals.next_scene, "", "Globals.next_scene must be cleared before the hold.")
 
-	await wait_seconds(0.4)
+	await wait_seconds(HOLD_SEC * 0.4)
+	assert_eq(swap_ticks.size(), 0, "The swap must still be pending partway through the hold.")
 
+	await wait_until(func() -> bool: return not swap_ticks.is_empty(), HOLD_SEC + 2.0)
 	assert_called(_loader, "_change_scene_to_packed", [packed])
+	assert_eq(swap_ticks.size(), 1, "The swap must happen exactly once.")
+	if not swap_ticks.is_empty():
+		var held_sec := (swap_ticks[0] - start_ticks) / 1000.0
+		assert_gte(
+			held_sec,
+			HOLD_SEC - FRAME_MARGIN_SEC,
+			"The swap came %.3f s in, before the %.1f s hold." % [held_sec, HOLD_SEC]
+		)
 
 
 # ==========================================================================
