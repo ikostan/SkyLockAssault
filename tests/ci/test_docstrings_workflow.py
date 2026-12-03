@@ -4,6 +4,7 @@
 """Regression tests for PR #1007's documentation automation scope guard."""
 
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -257,16 +258,29 @@ def commit_all(repo, message):
     )
 
 
+def python_bin_dir(tmp_path, executable=sys.executable):
+    """Return a directory whose ``python`` runs ``executable``, for the front of PATH.
+
+    ``python`` is a small shell script that execs the interpreter by its own path,
+    not a symlink: Python finds a virtual environment from the path it was started
+    by, so a symlink elsewhere would lose the venv and its packages (CodeRabbit).
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    python = bin_dir / "python"
+    python.write_text(
+        f'#!/bin/sh\nexec {shlex.quote(str(executable))} "$@"\n', encoding="utf-8"
+    )
+    python.chmod(0o755)
+    return bin_dir
+
+
 def run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path):
     """Run the job's validation step in ``repo`` against ``base_sha``.
 
     ``python`` is put on PATH as this interpreter, as setup-python does in CI.
     """
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    python = bin_dir / "python"
-    if not python.exists():
-        python.symlink_to(sys.executable)
+    bin_dir = python_bin_dir(tmp_path)
     step = _find_step(pr_docs_job, PR_DOCS_STEP)
     env = {
         **os.environ,
@@ -282,6 +296,52 @@ def run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path):
         timeout=60,
         check=False,
     )
+
+
+def run_python_on_path(bin_dir, code):
+    """Run ``python -c code`` with ``bin_dir`` first on PATH; return its stdout."""
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
+    result = subprocess.run(
+        ["python", "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def test_python_on_path_keeps_this_interpreters_environment(tmp_path):
+    """The ``python`` the step runs is this interpreter, with the same packages."""
+    bin_dir = python_bin_dir(tmp_path)
+    code = "import sys, gdtoolkit; print(sys.prefix)"
+    assert run_python_on_path(bin_dir, code) == sys.prefix
+
+
+def test_python_on_path_keeps_a_virtual_environment(tmp_path):
+    """CodeRabbit (#1287): with a venv interpreter, ``python`` must stay in the venv.
+
+    A symlink to the venv's python resolved to the base install and lost the venv.
+    """
+    venv = tmp_path / "venv"
+    subprocess.run(
+        [sys.executable, "-m", "venv", "--without-pip", str(venv)],
+        capture_output=True,
+        timeout=120,
+        check=True,
+    )
+    venv_python = venv / ("Scripts" if os.name == "nt" else "bin") / "python"
+    expected = subprocess.run(
+        [str(venv_python), "-c", "import sys; print(sys.prefix)"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout.strip()
+    bin_dir = python_bin_dir(tmp_path, venv_python)
+    assert run_python_on_path(bin_dir, "import sys; print(sys.prefix)") == expected
+    assert Path(expected).resolve() == venv.resolve()
 
 
 def test_pr_docs_job_runs_on_gdscript_changes_read_only(pr_docs_job):
