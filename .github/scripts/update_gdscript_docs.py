@@ -1324,10 +1324,15 @@ def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
     The key is (kind in lowercase, target as written), so [METHOD foo] and
     [method foo] are the same reference and [method Foo] is a different one.
     Text inside [code]...[/code] is a literal example, not a link, so it is skipped.
+    A target that breaks its tag's grammar in SEMANTIC_TAG_RULES, such as
+    [method OtherResource..save], is skipped too (CodeRabbit, #1287): the validator
+    rejects it, so a docstring may correct or drop it.
     """
     refs: Dict[Tuple[str, str], Tuple[str, int]] = {}
     for match in RE_SEMANTIC_REF.finditer(RE_CODE_SPAN.sub("", text)):
         kind, ref = match.group(1), match.group(2)
+        if not SEMANTIC_TAG_RULES[kind.lower()].match(ref):
+            continue
         key = (kind.lower(), ref)
         spelling, count = refs.get(key, (f"[{kind} {ref}]", 0))
         refs[key] = (spelling, count + 1)

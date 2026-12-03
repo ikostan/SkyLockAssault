@@ -1212,6 +1212,63 @@ def test_find_dropped_references_skips_unclosed_code_span(docs, tag):
     ]
 
 
+# Targets the tag grammar rejects: an empty qualifier part, a trailing dot, a leading dot
+# and two qualifiers. RE_SEMANTIC_REF never matched the leading dot; it stays as a guard.
+INVALID_TARGETS = [
+    "OtherResource..save",
+    "save_input_mappings.",
+    ".save_input_mappings",
+    "Settings.Inner.save",
+]
+
+
+@pytest.mark.parametrize("target", INVALID_TARGETS)
+def test_invalid_reference_target_is_a_grammar_error(docs, target):
+    """The validator already rejects these targets, so they are not references."""
+    result = docs.validate_and_tokenize_bbcode(
+        f"Saves with [method {target}].", "rebind"
+    )
+    assert result.errors == [
+        f"rebind: Argument '{target}' in '[method]' violates method grammar."
+    ]
+
+
+@pytest.mark.parametrize("target", INVALID_TARGETS)
+def test_find_dropped_references_ignores_invalid_targets(docs, target):
+    """CodeRabbit (#1287): an old reference whose target breaks the tag grammar is not
+    a reference, so the regenerated docstring may correct or drop it. A valid
+    reference next to it must still survive.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = [
+        f"## Saves with [method {target}], then emits [signal bindings_changed].\n"
+    ]
+    corrected = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description=(
+                "Saves with [method OtherResource.save], then emits "
+                "[signal bindings_changed]."
+            ),
+            parameters=[],
+        )
+    )
+    dropped = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Saves the mappings, then emits bindings_changed.",
+            parameters=[],
+        )
+    )
+    targets = {"rebind": decl}
+    assert docs.find_dropped_references([corrected], targets, REBIND_SOURCE) == []
+    assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
+        "rebind: [signal bindings_changed]"
+    ]
+
+
 @pytest.mark.parametrize(
     "kind, return_type",
     [("function", "void"), ("signal", None), ("constant", None)],
