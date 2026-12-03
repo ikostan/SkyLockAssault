@@ -1312,17 +1312,19 @@ def local_scope_names(source: str) -> Set[str]:
 RE_CODE_SPAN = re.compile(r"\[code\].*?\[/code\]", re.IGNORECASE | re.DOTALL)
 
 
-def _semantic_refs(text: str) -> Dict[Tuple[str, str], str]:
-    """Maps each semantic reference in text to its first spelling, as written.
+def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
+    """Maps each semantic reference in text to its first spelling and its count.
 
     The key is (kind in lowercase, target as written), so [METHOD foo] and
     [method foo] are the same reference and [method Foo] is a different one.
     Text inside [code]...[/code] is a literal example, not a link, so it is skipped.
     """
-    refs: Dict[Tuple[str, str], str] = {}
+    refs: Dict[Tuple[str, str], Tuple[str, int]] = {}
     for match in RE_SEMANTIC_REF.finditer(RE_CODE_SPAN.sub("", text)):
         kind, ref = match.group(1), match.group(2)
-        refs.setdefault((kind.lower(), ref), f"[{kind} {ref}]")
+        key = (kind.lower(), ref)
+        spelling, count = refs.get(key, (f"[{kind} {ref}]", 0))
+        refs[key] = (spelling, count + 1)
     return refs
 
 
@@ -1356,6 +1358,10 @@ def find_dropped_references(
     The tag kind is compared in any case, as the validator accepts it ([METHOD x]
     survives as [method x]); the target must match exactly. A dropped reference is
     reported as it was written in the old docstring.
+
+    Each copy counts: a docstring that links the same target twice (once in the
+    description, once in a parameter line) must keep both. Losing some copies is
+    reported as "[member x] (kept 1 of 2)".
     """
     code_names: Optional[Set[str]] = None
     local_scopes: Set[str] = set()
@@ -1370,12 +1376,17 @@ def find_dropped_references(
             continue
         old_refs = _semantic_refs(normalize_doc_payload(target.existing_doc_lines))
         new_refs = _semantic_refs(_member_doc_text(m))
-        for key in sorted(old_refs.keys() - new_refs.keys()):
+        for key in sorted(old_refs):
+            spelling, old_count = old_refs[key]
+            new_count = new_refs.get(key, ("", 0))[1]
+            if new_count >= old_count:
+                continue
             if code_names is not None and _is_stale_local_ref(
-                key[1], code_names, local_scopes
+                    key[1], code_names, local_scopes
             ):
                 continue
-            dropped.append(f"{m.name}: {old_refs[key]}")
+            kept = f" (kept {new_count} of {old_count})" if new_count else ""
+            dropped.append(f"{m.name}: {spelling}{kept}")
     return dropped
 
 

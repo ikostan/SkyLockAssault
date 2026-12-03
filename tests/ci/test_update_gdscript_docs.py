@@ -888,6 +888,103 @@ def test_strip_gdscript_comments(docs, source, expected):
     """Comments go, string contents stay, and newlines are kept."""
     assert docs.strip_gdscript_comments(source) == expected
 
+def repeated_rebind_decl(docs, extra_line):
+    """rebind() whose old docstring also links a target again in a parameter line."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = [
+        line
+        for line in REBIND_DOC_LINES
+        if not line.startswith("## [param unbind_from]")
+    ] + [extra_line]
+    return decl
+
+
+REPEATED_PARAM_LINE = (
+    "## [param unbind_from]: Actions to clear; caller saves with "
+    "[method save_input_mappings].\n"
+)
+KEPT_DESCRIPTION = (
+    "Caller saves with [method save_input_mappings]. Emits [signal bindings_changed]."
+)
+
+
+def repeated_member(docs, param_description):
+    """A rebind() docstring that keeps the description links and sets unbind_from."""
+    return docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description=KEPT_DESCRIPTION,
+            parameters=[
+                {"name": "action", "description": 'Action to bind, e.g. "fire".'},
+                {"name": "unbind_from", "description": param_description},
+            ],
+        )
+    )
+
+
+def test_find_dropped_references_flags_a_lost_repeated_copy(docs):
+    """Sourcery (#1287): a target linked twice keeps both links. Dropping the copy in
+    the parameter line is reported, even though the description still links it.
+    """
+    member = repeated_member(docs, "Actions to clear; caller saves the mappings.")
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings] (kept 1 of 2)"
+    ]
+
+
+@pytest.mark.parametrize(
+    "param_description",
+    [
+        "Actions to clear; caller saves with [method save_input_mappings].",
+        "Actions to clear; see [method save_input_mappings] and "
+        "[method save_input_mappings].",
+    ],
+    ids=["same-count", "more-copies"],
+)
+def test_find_dropped_references_passes_all_copies_kept(docs, param_description):
+    """Keeping every copy (or adding more) passes."""
+    member = repeated_member(docs, param_description)
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_counts_copies_in_any_case(docs):
+    """[METHOD x] and [method x] are copies of one reference, counted together."""
+    line = REPEATED_PARAM_LINE.replace("[method", "[METHOD")
+    member = repeated_member(docs, "Actions to clear; see [method save_input_mappings].")
+    targets = {"rebind": repeated_rebind_decl(docs, line)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_ignores_copies_in_code_spans(docs):
+    """A copy inside [code] is an example, not a link, so it isn't counted."""
+    line = (
+        "## [param unbind_from]: Actions to clear, as in "
+        "[code][method save_input_mappings][/code].\n"
+    )
+    member = repeated_member(docs, "Actions to clear.")
+    targets = {"rebind": repeated_rebind_decl(docs, line)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_allows_dropping_copies_of_stale_targets(docs):
+    """A target gone from the code may lose some or all of its copies (rule 10)."""
+    source = REBIND_SOURCE.replace("func save_input_mappings", "func save_all")
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    member = repeated_member(docs, "Actions to clear.")
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_response_problems_reports_lost_copies(docs):
+    """The retry feedback says how many copies were kept."""
+    member = repeated_member(docs, "Actions to clear; caller saves the mappings.")
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    problems = docs.find_response_problems([member], {"rebind"}, targets, REBIND_SOURCE)
+    assert len(problems) == 1
+    assert "rebind: [method save_input_mappings] (kept 1 of 2)" in problems[0]
+
 
 def test_find_dropped_references_requires_all_without_source(docs):
     """Without the file source every old reference must survive."""
