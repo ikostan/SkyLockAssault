@@ -195,6 +195,14 @@ PR_DOCS_STEP = "Validate Docstrings in Changed Files"
 BROKEN_DOC = "\n\n## Uses [InputMap].\nfunc docs_probe_1286() -> void:\n\tpass\n"
 
 
+def _find_step(job, name):
+    """Return the job's step with this name; fail the test clearly if it is missing."""
+    for step in job["steps"]:
+        if step.get("name") == name:
+            return step
+    pytest.fail(f"Step {name!r} not found in the {PR_DOCS_JOB} job")
+
+
 @pytest.fixture(scope="module")
 def pr_docs_job():
     """The docs-contract job of lint_test_on_pull.yml."""
@@ -259,7 +267,7 @@ def run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path):
     python = bin_dir / "python"
     if not python.exists():
         python.symlink_to(sys.executable)
-    step = next(s for s in pr_docs_job["steps"] if s.get("name") == PR_DOCS_STEP)
+    step = _find_step(pr_docs_job, PR_DOCS_STEP)
     env = {
         **os.environ,
         "BASE_SHA": base_sha,
@@ -287,10 +295,10 @@ def test_pr_docs_job_runs_on_gdscript_changes_read_only(pr_docs_job):
 
 def test_pr_docs_job_diffs_against_the_pr_base(pr_docs_job):
     """Full history is fetched, and the step diffs against the PR base commit."""
-    checkout = next(s for s in pr_docs_job["steps"] if s.get("name") == "Checkout Code")
+    checkout = _find_step(pr_docs_job, "Checkout Code")
     assert checkout["with"]["fetch-depth"] == 0
     assert checkout["with"]["persist-credentials"] is False
-    step = next(s for s in pr_docs_job["steps"] if s.get("name") == PR_DOCS_STEP)
+    step = _find_step(pr_docs_job, PR_DOCS_STEP)
     assert step["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
     assert "validate_gdscript_docs.py" in step["run"]
 
@@ -397,7 +405,7 @@ def test_pr_docs_check_validates_unusual_file_names(
 
 def test_pr_docs_check_only_validates_changed_files(pr_repo, pr_docs_job, tmp_path):
     """An unchanged file is not validated, even one that would fail."""
-    repo, base_sha = pr_repo
+    repo, _ = pr_repo
     # Break a file in the base, then change a different one in the "PR".
     broken = repo / "scripts/core/settings.gd"
     with broken.open("a", encoding="utf-8") as stream:
