@@ -539,17 +539,185 @@ def test_find_dropped_references_ignores_names_only_in_inline_comments(docs):
     assert docs.find_dropped_references([member], targets, source) == []
 
 
-def test_find_dropped_references_keeps_names_used_in_strings(docs):
-    """A name used in a string (connect, call, has_method) is still a live target."""
+def test_find_dropped_references_allows_dropping_names_only_in_strings(docs):
+    """Qodo (#1287): a name left only in a string is not a live target, so a
+    reference to it may be dropped (rewritten: strings used to count as code)."""
     member = rebind_member(docs, "Emits [signal bindings_changed].")
     source = REBIND_SOURCE.replace(
         "func save_input_mappings() -> void:\n\tpass\n",
         'func save_all() -> void:\n\tcall("save_input_mappings")\n',
     )
     targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_keeps_declared_targets_used_via_strings(docs):
+    """A target still declared in the file stays live, even if code reaches it only
+    through a string such as connect("bindings_changed", ...)."""
+    member = rebind_member(docs, "Caller saves with [method save_input_mappings].")
+    source = REBIND_SOURCE.replace(
+        "\tbindings_changed.emit()\n", '\temit_signal("bindings_changed")\n'
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == [
+        "rebind: [signal bindings_changed]"
+    ]
+
+
+def test_find_dropped_references_ignores_other_objects_members(docs):
+    """Qodo (#1287): other.name is another object's member, not this file's target."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        "func save_all() -> void:\n\tstore.save_input_mappings()\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+@pytest.mark.parametrize("prefix", ["self.", "super.", "self . "])
+def test_find_dropped_references_counts_self_and_super_access(docs, prefix):
+    """self.name and super.name are this file's (or its base class's) members."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        f"func save_all() -> void:\n\t{prefix}save_input_mappings()\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
     assert docs.find_dropped_references([member], targets, source) == [
         "rebind: [method save_input_mappings]"
     ]
+
+
+# Old docstring of GameSettingsResource.max_speed: a reference into another class.
+MAX_SPEED_DOC_LINES = [
+    "## Top speed, copied with [member min_speed] through "
+    "[method SpeedResource.set_speed_limits].\n",
+]
+MAX_SPEED_SOURCE = (
+    "class_name GameSettingsResource\n"
+    "extends Resource\n"
+    "@export var min_speed: float = 0.0\n"
+    "@export var max_speed: float = 1.0\n"
+)
+
+
+def max_speed_member(docs, summary):
+    return docs.MemberDoc.model_validate(
+        good_member(name="max_speed", summary=summary, parameters=[])
+    )
+
+
+def max_speed_decl(docs, doc_lines=None):
+    decl = make_decl(docs, name="max_speed", params=[])
+    decl.kind = "export"
+    decl.existing_doc_lines = list(doc_lines or MAX_SPEED_DOC_LINES)
+    return decl
+
+
+def test_find_dropped_references_keeps_references_into_other_classes(docs):
+    """Qodo (#1287): [method SpeedResource.set_speed_limits] can't be checked from
+    this file, so dropping it is reported even though the name isn't in the code."""
+    member = max_speed_member(docs, "Top speed, copied with [member min_speed].")
+    targets = {"max_speed": max_speed_decl(docs)}
+    assert docs.find_dropped_references([member], targets, MAX_SPEED_SOURCE) == [
+        "max_speed: [method SpeedResource.set_speed_limits]"
+    ]
+
+
+def test_find_dropped_references_passes_kept_references_into_other_classes(docs):
+    """Keeping the external reference passes."""
+    member = max_speed_member(
+        docs,
+        "Top speed, copied with [member min_speed] through "
+        "[method SpeedResource.set_speed_limits].",
+    )
+    targets = {"max_speed": max_speed_decl(docs)}
+    assert docs.find_dropped_references([member], targets, MAX_SPEED_SOURCE) == []
+
+
+@pytest.mark.parametrize(
+    "ref, source_extra, stale",
+    [
+        # Qualified with the file's own class_name: checked against this file.
+        ("[member GameSettingsResource.min_speed]", "", False),
+        ("[member GameSettingsResource.old_speed]", "", True),
+        # Qualified with a local enum: its values are this file's names.
+        ("[constant Mode.FAST]", "enum Mode { SLOW, FAST }\n", False),
+        ("[constant Mode.TURBO]", "enum Mode { SLOW, FAST }\n", True),
+        # Qualified with a local inner class.
+        (
+            "[method Limits.clamp_speed]",
+            "class Limits:\n\tfunc clamp_speed():\n\t\tpass\n",
+            False,
+        ),
+        (
+            "[method Limits.gone]",
+            "class Limits:\n\tfunc clamp_speed():\n\t\tpass\n",
+            True,
+        ),
+        # The same names behind another class's qualifier are never stale here.
+        ("[member OtherResource.old_speed]", "", False),
+        ("[constant OtherEnum.TURBO]", "enum Mode { SLOW, FAST }\n", False),
+    ],
+)
+def test_find_dropped_references_resolves_local_qualifiers(
+    docs, ref, source_extra, stale
+):
+    """A qualifier naming this file's class_name, enum or inner class points into the
+    file: the reference may be dropped once its name is gone, like an unqualified
+    one. Any other qualifier keeps the reference."""
+    member = max_speed_member(docs, "Top speed.")
+    targets = {"max_speed": max_speed_decl(docs, [f"## Top speed, see {ref}.\n"])}
+    dropped = docs.find_dropped_references(
+        [member], targets, MAX_SPEED_SOURCE + source_extra
+    )
+    assert dropped == ([] if stale else [f"max_speed: {ref}"])
+
+
+def test_find_dropped_references_keeps_external_references_without_source(docs):
+    """Without the file source every reference, external ones included, must survive."""
+    member = max_speed_member(docs, "Top speed.")
+    targets = {"max_speed": max_speed_decl(docs)}
+    assert docs.find_dropped_references([member], targets) == [
+        "max_speed: [member min_speed]",
+        "max_speed: [method SpeedResource.set_speed_limits]",
+    ]
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ('call("save")  # note\n', {"call"}),
+        ("var c = '#fff' + name\n", {"var", "c", "name"}),
+        ('var t = """a\nhidden\n"""\n', {"var", "t"}),
+        ('var s = "a \\" hidden"\n', {"var", "s"}),
+        ("other.hidden()\nself.mine()\nsuper.base()\n", {"other", "mine", "base"}),
+        ("var f = 1.5e3\n", {"var", "f"}),
+        ('emit_signal(&"changed")\n', {"emit_signal"}),
+    ],
+    ids=[
+        "string-and-comment",
+        "single-quoted-string",
+        "triple-quoted-string",
+        "escaped-quote",
+        "member-access",
+        "float-exponent",
+        "stringname",
+    ],
+)
+def test_code_names_in(docs, source, expected):
+    """Only names this file's code uses: no comments, strings or other.member."""
+    assert docs.code_names_in(source) == expected
+
+
+def test_strip_gdscript_comments_can_drop_strings(docs):
+    """keep_strings=False empties strings but keeps quotes and newlines."""
+    source = 'var a = "x # y"  # z\nvar t = """1\n2"""\n'
+    assert (
+        docs.strip_gdscript_comments(source, keep_strings=False)
+        == 'var a = ""  \nvar t = """\n"""\n'
+    )
 
 
 def test_find_dropped_references_hash_in_string_is_not_a_comment(docs):
@@ -861,6 +1029,7 @@ def test_query_retries_dropped_references_with_feedback(docs, sleeps):
     assert "[method save_input_mappings]" in result["rebind"].description
     first, second = sent_prompts(client)
     assert "13. KEEP EXISTING REFERENCES" in first
+    assert "Always keep a reference to another class" in first
     assert REJECTED_MARKER in second
     assert "rebind: [signal bindings_changed]" in second
     assert sleeps == [5]

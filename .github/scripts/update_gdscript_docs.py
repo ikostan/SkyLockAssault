@@ -1231,18 +1231,17 @@ RE_SEMANTIC_REF = re.compile(
     r"\[(method|signal|member|constant|enum)[ \t]+([A-Za-z_][A-Za-z0-9_.]*)\]",
     re.IGNORECASE,
 )
-RE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def strip_gdscript_comments(source: str) -> str:
-    """Returns GDScript source with every '#' comment removed and strings kept.
+def strip_gdscript_comments(source: str, keep_strings: bool = True) -> str:
+    """Returns GDScript source with every '#' comment removed.
 
     A '#' starts a comment only outside a string literal, so a color such as
     "#ff0000" stays code, while an inline comment after code is removed with the
     rest of its line. Handles single, double and triple quotes and backslash
     escapes. The &"..." (StringName) and ^"..." (NodePath) prefixes need no case:
-    they are ordinary characters before an ordinary quote. String contents are
-    kept on purpose: connect("x"), call("x") and has_method("x") are real uses.
+    they are ordinary characters before an ordinary quote. With keep_strings False,
+    string contents are removed too (the quotes and newlines stay).
     """
     out: List[str] = []
     quote = ""  # Delimiter of the open string: ', ", ''' or """; "" outside one.
@@ -1251,7 +1250,8 @@ def strip_gdscript_comments(source: str) -> str:
         ch = source[i]
         if quote:
             if ch == "\\":
-                out.append(source[i : i + 2])
+                if keep_strings:
+                    out.append(source[i : i + 2])
                 i += 2
             elif source.startswith(quote, i):
                 out.append(quote)
@@ -1260,7 +1260,8 @@ def strip_gdscript_comments(source: str) -> str:
             else:
                 if ch == "\n" and len(quote) == 1:
                     quote = ""  # Unterminated one-line string: stop at the line end.
-                out.append(ch)
+                if keep_strings or ch == "\n":
+                    out.append(ch)
                 i += 1
         elif ch == "#":
             end = source.find("\n", i)
@@ -1275,6 +1276,36 @@ def strip_gdscript_comments(source: str) -> str:
             out.append(ch)
             i += 1
     return "".join(out)
+
+
+# A name used in this file's code: not after a '.', except after self. or super.
+# (other.name is a member of another object). The lookbehind also skips the
+# exponent of a float such as 1.5e3.
+RE_SELF_ACCESS = re.compile(r"\b(?:self|super)[ \t]*\.[ \t]*")
+RE_LOCAL_NAME = re.compile(r"(?<![\w.])[A-Za-z_][A-Za-z0-9_]*")
+RE_LOCAL_SCOPE_DECL = re.compile(
+    r"^[ \t]*(?:class_name|class|enum)[ \t]+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE
+)
+
+
+def code_names_in(source: str) -> Set[str]:
+    """Names this file's own code uses or declares, for the stale-reference check.
+
+    Comments and string contents are left out, and so is a name after a '.'
+    (another object's member) unless it follows self. or super.
+    """
+    code = strip_gdscript_comments(source, keep_strings=False)
+    return set(RE_LOCAL_NAME.findall(RE_SELF_ACCESS.sub("", code)))
+
+
+def local_scope_names(source: str) -> Set[str]:
+    """The file's own class_name and its inner class and named enum names.
+
+    A reference qualified with one of these ([constant MyEnum.VALUE]) points into
+    this file, so it can be checked like an unqualified one.
+    """
+    code = strip_gdscript_comments(source, keep_strings=False)
+    return set(RE_LOCAL_SCOPE_DECL.findall(code))
 
 
 def _semantic_refs(text: str) -> Dict[Tuple[str, str], str]:
@@ -1308,19 +1339,24 @@ def find_dropped_references(
     and Gemini then tends to rewrite every reference as plain text (PR #1285 turned
     [method save_input_mappings] and [signal bindings_changed] into plain words).
     Every [method], [signal], [member], [constant] and [enum] reference in the old
-    docstring must survive. When file_source is given, a reference whose target name
-    no longer appears in the file's code may be dropped (prompt rule 10: stale
-    comments). Code means everything outside comments, inline ones included (see
-    strip_gdscript_comments()); a name inside a string literal still counts. Without
-    file_source every reference must survive.
+    docstring must survive, with one exception (prompt rule 10: stale comments):
+    when file_source is given, a reference into this file may be dropped once its
+    target name no longer appears in the file's code (see code_names_in(); names in
+    comments, strings and other objects' members don't count). A reference into this
+    file is an unqualified one, or one qualified with the file's own class_name,
+    inner class or enum. Any other qualified reference ([method Settings.save])
+    points into another file this check can't see, so it must always survive.
+    Without file_source every reference must survive.
 
     The tag kind is compared in any case, as the validator accepts it ([METHOD x]
     survives as [method x]); the target must match exactly. A dropped reference is
     reported as it was written in the old docstring.
     """
     code_names: Optional[Set[str]] = None
+    local_scopes: Set[str] = set()
     if file_source is not None:
-        code_names = set(RE_IDENTIFIER.findall(strip_gdscript_comments(file_source)))
+        code_names = code_names_in(file_source)
+        local_scopes = local_scope_names(file_source)
 
     dropped: List[str] = []
     for m in members:
@@ -1330,11 +1366,24 @@ def find_dropped_references(
         old_refs = _semantic_refs(normalize_doc_payload(target.existing_doc_lines))
         new_refs = _semantic_refs(_member_doc_text(m))
         for key in sorted(old_refs.keys() - new_refs.keys()):
-            ref = key[1]
-            if code_names is not None and ref.rsplit(".", 1)[-1] not in code_names:
+            if code_names is not None and _is_stale_local_ref(
+                key[1], code_names, local_scopes
+            ):
                 continue
             dropped.append(f"{m.name}: {old_refs[key]}")
     return dropped
+
+
+def _is_stale_local_ref(ref: str, code_names: Set[str], local_scopes: Set[str]) -> bool:
+    """True when ref points into this file and its target is gone from the code.
+
+    A reference qualified with anything but a local scope points into another
+    file and is never stale here.
+    """
+    qualifier, _, name = ref.rpartition(".")
+    if qualifier and qualifier.split(".", 1)[0] not in local_scopes:
+        return False
+    return name not in code_names
 
 
 def find_response_problems(
@@ -1436,7 +1485,7 @@ def query_gemini_for_docs(
             "10. CODE IS THE SOURCE OF TRUTH: 'code_context' contains the whole function body. Existing comments can be stale. If a comment claims something the code does not do (e.g. 'pure' or 'no side effects' while the body changes global state, or support for a feature with no matching branch), drop or correct the claim. Never broaden a claim: 'every other action' must not become 'all actions', 'Xbox/PS' must not become 'Xbox and PlayStation' unless the code handles both.\n"
             "11. RETURN VALUES: If 'declared_return_type' is 'void', set 'returns' to null. Otherwise describe what is returned, including special values such as null, empty arrays or fallback strings. The 'returns' text is printed after the word 'Returns', so it MUST NOT start with 'Returns', 'Return' or 'Returns:' (write 'true if ...', not 'Returns true if ...').\n"
             "12. PARAMETERS: Each parameter description must say what the value means or which values are accepted. Never write filler such as 'The x parameter.'\n"
-            "13. KEEP EXISTING REFERENCES: Copy every [method], [signal], [member], [constant] and [enum] reference from 'existing_developer_comments' unchanged, unless rule 10 shows its target no longer exists. Fix only the parts that break the rules above: write a bracketed class such as [InputMap] as [code]InputMap[/code], and a [param name] used in the summary or description as [code]name[/code]."
+            "13. KEEP EXISTING REFERENCES: Copy every [method], [signal], [member], [constant] and [enum] reference from 'existing_developer_comments' unchanged, unless rule 10 shows its target no longer exists. Always keep a reference to another class, such as [method Settings.save]. Fix only the parts that break the rules above: write a bracketed class such as [InputMap] as [code]InputMap[/code], and a [param name] used in the summary or description as [code]name[/code]."
         )
 
         chunk_requested_names = {t.name for t in chunk_targets}
