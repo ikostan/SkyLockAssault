@@ -711,6 +711,50 @@ def test_code_names_in(docs, source, expected):
     assert docs.code_names_in(source) == expected
 
 
+@pytest.mark.parametrize("tag", ["code", "CODE", "Code"])
+def test_find_dropped_references_ignores_examples_in_code_spans(docs, tag):
+    """Sourcery (#1287): a tag inside [code]...[/code] is a literal example, not a
+    link, so changing or removing the example is not a dropped reference."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = REBIND_DOC_LINES + [
+        f"## Example: [{tag}][method rebind][/{tag}] in a script.\n"
+    ]
+    member = rebind_member(
+        docs,
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_code_span_is_not_a_kept_link(docs):
+    """A reference the new text only quotes inside [code] is no longer a link."""
+    member = rebind_member(
+        docs,
+        "Caller saves with [code][method save_input_mappings][/code]. "
+        "Emits [signal bindings_changed].",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_spans_code_across_lines(docs):
+    """A [code] span wrapped over two doc lines is still skipped."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = REBIND_DOC_LINES + [
+        "## Example: [code]call_deferred(\n",
+        "## [method rebind])[/code].\n",
+    ]
+    member = rebind_member(
+        docs,
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
 def test_strip_gdscript_comments_can_drop_strings(docs):
     """keep_strings=False empties strings but keeps quotes and newlines."""
     source = 'var a = "x # y"  # z\nvar t = """1\n2"""\n'

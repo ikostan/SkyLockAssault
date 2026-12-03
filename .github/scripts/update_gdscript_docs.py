@@ -1308,14 +1308,19 @@ def local_scope_names(source: str) -> Set[str]:
     return set(RE_LOCAL_SCOPE_DECL.findall(code))
 
 
+# A [code] span, closed, in any case; the validator skips its content the same way.
+RE_CODE_SPAN = re.compile(r"\[code\].*?\[/code\]", re.IGNORECASE | re.DOTALL)
+
+
 def _semantic_refs(text: str) -> Dict[Tuple[str, str], str]:
     """Maps each semantic reference in text to its first spelling, as written.
 
     The key is (kind in lowercase, target as written), so [METHOD foo] and
     [method foo] are the same reference and [method Foo] is a different one.
+    Text inside [code]...[/code] is a literal example, not a link, so it is skipped.
     """
     refs: Dict[Tuple[str, str], str] = {}
-    for match in RE_SEMANTIC_REF.finditer(text):
+    for match in RE_SEMANTIC_REF.finditer(RE_CODE_SPAN.sub("", text)):
         kind, ref = match.group(1), match.group(2)
         refs.setdefault((kind.lower(), ref), f"[{kind} {ref}]")
     return refs
