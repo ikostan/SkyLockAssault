@@ -1991,7 +1991,8 @@ def test_round_trip_drops_stale_local_reference_but_keeps_external_link(
 
 
 @pytest.mark.parametrize(
-    "script", ["scripts/core/settings.gd", "scripts/ui/components/input_remap_button.gd"]
+    "script",
+    ["scripts/core/settings.gd", "scripts/ui/components/input_remap_button.gd"],
 )
 def test_corrected_input_docstrings_pass_contract(validator, script):
     """The PR's corrections for invalid input tags pass the production validator."""
