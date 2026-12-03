@@ -146,14 +146,20 @@ jobs:
           BASE_SHA: "${{ github.event.pull_request.base.sha }}"
         run: |
           set -euo pipefail
+          : "${BASE_SHA:?BASE_SHA is empty: no pull request base to diff against}"
           allowed_re='^scripts/(core|entities|managers|resources|system|ui)/.*\.gd$'
+          diff_file="$(mktemp)"
+          matched_file="$(mktemp)"
           # HEAD is the PR merge commit. --diff-filter=d leaves out deleted files.
           # -z keeps paths as written: without it git quotes non-ASCII names
           # ("scripts/ui/caf\303\251.gd"), so the anchored filter would skip them.
-          mapfile -d '' -t changed_files < <(
-            git diff --name-only -z --diff-filter=d "${BASE_SHA}" HEAD -- scripts/ \
-              | grep -zE "${allowed_re}" || true
-          )
+          # Each command runs on its own line (not inside < <(...)), so set -e stops
+          # the step when git diff fails instead of reporting no changed files.
+          git diff --name-only -z --diff-filter=d "${BASE_SHA}" HEAD -- scripts/ \
+            > "${diff_file}"
+          # grep exits 1 when nothing matches (no files to check); 2 is a real error.
+          grep -zE "${allowed_re}" "${diff_file}" > "${matched_file}" || [[ $? -eq 1 ]]
+          mapfile -d '' -t changed_files < "${matched_file}"
           if [[ ${#changed_files[@]} -eq 0 ]]; then
             echo "No changed GDScript files in the documented subtrees."
             exit 0

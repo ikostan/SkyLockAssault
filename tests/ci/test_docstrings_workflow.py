@@ -403,6 +403,35 @@ def test_pr_docs_check_validates_unusual_file_names(
     assert "[InputMap]" in output
 
 
+@pytest.mark.parametrize(
+    "base_sha, message",
+    [
+        ("0" * 40, "bad object"),
+        ("not-a-revision", "bad revision"),
+        ("", "BASE_SHA is empty"),
+    ],
+    ids=["missing-commit", "bad-revision", "empty"],
+)
+def test_pr_docs_check_fails_when_the_diff_fails(
+    pr_repo, pr_docs_job, tmp_path, base_sha, message
+):
+    """Qodo (#1287): if git diff can't run (base commit missing, empty BASE_SHA), the
+    step must fail. It used to report "no changed files" and pass without checking.
+    """
+    repo, _ = pr_repo
+    with (repo / "scripts/core/settings.gd").open("a", encoding="utf-8") as stream:
+        stream.write(BROKEN_DOC)
+    commit_all(repo, "break docs")
+
+    result = run_pr_docs_check(repo, base_sha, pr_docs_job, tmp_path)
+
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert message in output
+    assert "No changed GDScript files" not in output
+    assert "Validating:" not in output
+
+
 def test_pr_docs_check_only_validates_changed_files(pr_repo, pr_docs_job, tmp_path):
     """An unchanged file is not validated, even one that would fail."""
     repo, _ = pr_repo
