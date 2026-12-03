@@ -989,6 +989,71 @@ def test_find_response_problems_reports_lost_copies(docs):
     assert "rebind: [method save_input_mappings] (kept 1 of 2)" in problems[0]
 
 
+def wrapped_reference_lines(docs):
+    """Doc lines from format_doc_lines() whose wrap splits [method save_input_mappings]
+    between the tag kind and its target, as the docs bot can write them.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    for pad in range(1, 40):
+        member = docs.MemberDoc.model_validate(
+            good_member(
+                name="rebind",
+                summary="Binds an event to an action for the event's device.",
+                description=" ".join(["word"] * pad)
+                + " then saves with [method save_input_mappings] later.",
+                parameters=[],
+            )
+        )
+        lines = docs.format_doc_lines(member, decl, "")
+        if any(line.rstrip().endswith("[method") for line in lines):
+            return lines
+    pytest.fail("No padding made format_doc_lines() wrap inside the reference.")
+
+
+def test_find_dropped_references_sees_references_wrapped_across_lines(docs):
+    """CodeRabbit (#1287): a reference the bot wrapped over two doc lines is still a
+    reference, so dropping it on the next regeneration is reported.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = wrapped_reference_lines(docs)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Then saves with save_input_mappings later.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_keeps_wrapped_reference_written_on_one_line(docs):
+    """The same reference on one line in the new text counts as kept."""
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = wrapped_reference_lines(docs)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Then saves with [method save_input_mappings] later.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+def test_wrapped_reference_is_valid_bbcode(docs):
+    """The validator's tokenizer already accepts the wrapped form, so the check must
+    treat it as a reference too.
+    """
+    payload = docs.normalize_doc_payload(wrapped_reference_lines(docs))
+    result = docs.validate_and_tokenize_bbcode(payload, "rebind")
+    assert result.errors == []
+    assert "method" in result.tags
+
+
 def test_find_dropped_references_requires_all_without_source(docs):
     """Without the file source every old reference must survive."""
     member = rebind_member(docs, "Emits [signal bindings_changed].")

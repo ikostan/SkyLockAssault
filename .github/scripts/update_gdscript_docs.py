@@ -1227,8 +1227,11 @@ def find_unexpected_parameters(
 
 # The tag kind matches in any case, like validate_and_tokenize_bbcode() (which
 # lowercases it); the target keeps its case, since GDScript names are case-sensitive.
+# Any whitespace may separate them, a line break included, as in RE_TOKEN_TAG:
+# format_doc_lines() wraps at spaces, so it can leave "[method" at the end of one
+# doc line and "name]" at the start of the next.
 RE_SEMANTIC_REF = re.compile(
-    r"\[(method|signal|member|constant|enum)[ \t]+([A-Za-z_][A-Za-z0-9_.]*)\]",
+    r"\[(method|signal|member|constant|enum)\s+([A-Za-z_][A-Za-z0-9_.]*)\]",
     re.IGNORECASE,
 )
 
