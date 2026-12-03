@@ -11,12 +11,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-import subprocess
-from pathlib import Path
-
-import pytest
-import yaml
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = PROJECT_ROOT / ".github/workflows/bi_weekly_gd_docstrings.yml"
 
@@ -190,7 +184,6 @@ def test_optional_app_authentication_has_fallback_and_limited_permissions(steps)
     assert steps["Create or Update Pull Request"]["with"]["token"] == (
         "${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}"
     )
-
 
 
 # --- PR check: the docs contract on changed files (#1286) ---
