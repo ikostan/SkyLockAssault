@@ -1331,11 +1331,14 @@ def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
     return refs
 
 
-def _member_doc_text(doc: MemberDoc) -> str:
-    """Joins every text field of a generated docstring."""
-    parts = [doc.summary, doc.description or "", doc.returns or ""]
-    parts.extend(p.description for p in doc.parameters)
-    return "\n".join(parts)
+def _member_doc_text(doc: MemberDoc, decl: MemberDeclaration) -> str:
+    """Returns the text of a generated docstring as it will be written.
+
+    Built from format_doc_lines(), so a field it leaves out doesn't count: returns
+    on a void function or on a non-function, and parameter entries on a member that
+    takes no parameters. A reference Gemini puts only there would be lost.
+    """
+    return normalize_doc_payload(format_doc_lines(doc, decl, ""))
 
 
 def find_dropped_references(
@@ -1378,7 +1381,7 @@ def find_dropped_references(
         if target is None or not target.existing_doc_lines:
             continue
         old_refs = _semantic_refs(normalize_doc_payload(target.existing_doc_lines))
-        new_refs = _semantic_refs(_member_doc_text(m))
+        new_refs = _semantic_refs(_member_doc_text(m, target))
         for key in sorted(old_refs):
             spelling, old_count = old_refs[key]
             new_count = new_refs.get(key, ("", 0))[1]

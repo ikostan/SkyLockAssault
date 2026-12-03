@@ -1054,6 +1054,55 @@ def test_wrapped_reference_is_valid_bbcode(docs):
     assert "method" in result.tags
 
 
+@pytest.mark.parametrize(
+    "kind, return_type",
+    [("function", "void"), ("signal", None), ("constant", None)],
+    ids=["void-function", "signal", "constant"],
+)
+def test_find_dropped_references_ignores_returns_that_is_not_written(
+    docs, kind, return_type
+):
+    """CodeRabbit (#1287): format_doc_lines() drops 'returns' for void functions and
+    non-functions, so a reference moved there is lost and must be reported.
+    """
+    decl = rebind_decl(docs)
+    decl.kind, decl.return_type = kind, return_type
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    member.returns = "nothing, but see [method save_input_mappings]."
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+@pytest.mark.parametrize("return_type", ["bool", None], ids=["typed", "untyped"])
+def test_find_dropped_references_counts_returns_that_is_written(docs, return_type):
+    """On a function that returns a value, a reference in 'returns' is written."""
+    decl = rebind_decl(docs)
+    decl.return_type = return_type
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    member.returns = "true once [method save_input_mappings] has run."
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+@pytest.mark.parametrize("kind", ["constant", "export", "enum"])
+def test_find_dropped_references_ignores_parameters_that_are_not_written(docs, kind):
+    """Parameter entries are only written for functions and signals."""
+    decl = make_decl(docs, name="MAX_SPEED", kind=kind, params=[], return_type=None)
+    decl.existing_doc_lines = ["## Top speed; see [method save_input_mappings].\n"]
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="MAX_SPEED",
+            summary="Top speed.",
+            parameters=[
+                {"name": "x", "description": "See [method save_input_mappings]."}
+            ],
+        )
+    )
+    assert docs.find_dropped_references(
+        [member], {"MAX_SPEED": decl}, REBIND_SOURCE
+    ) == ["MAX_SPEED: [method save_input_mappings]"]
+
+
 def test_find_dropped_references_requires_all_without_source(docs):
     """Without the file source every old reference must survive."""
     member = rebind_member(docs, "Emits [signal bindings_changed].")
