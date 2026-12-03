@@ -288,7 +288,7 @@ def test_member_doc_rejects_invalid_parameter_shapes(docs, parameters):
 
 
 def test_member_doc_keeps_case_distinct_parameter_names(docs):
-    """Uniqueness uses exact identifiers, since GDScript is case sensitive."""
+    """Uniqueness uses exact identifiers, since GDScript is case-sensitive."""
     member = docs.MemberDoc.model_validate(
         good_member(parameters=param_entries(["control", "Control"]))
     )
@@ -543,7 +543,8 @@ def test_find_dropped_references_ignores_names_only_in_inline_comments(docs):
 
 def test_find_dropped_references_allows_dropping_names_only_in_strings(docs):
     """Qodo (#1287): a name left only in a string is not a live target, so a
-    reference to it may be dropped (rewritten: strings used to count as code)."""
+    reference to it may be dropped (rewritten: strings used to count as code).
+    """
     member = rebind_member(docs, "Emits [signal bindings_changed].")
     source = REBIND_SOURCE.replace(
         "func save_input_mappings() -> void:\n\tpass\n",
@@ -555,7 +556,8 @@ def test_find_dropped_references_allows_dropping_names_only_in_strings(docs):
 
 def test_find_dropped_references_keeps_declared_targets_used_via_strings(docs):
     """A target still declared in the file stays live, even if code reaches it only
-    through a string such as connect("bindings_changed", ...)."""
+    through a string such as connect("bindings_changed", ...).
+    """
     member = rebind_member(docs, "Caller saves with [method save_input_mappings].")
     source = REBIND_SOURCE.replace(
         "\tbindings_changed.emit()\n", '\temit_signal("bindings_changed")\n'
@@ -621,7 +623,8 @@ def max_speed_decl(docs, doc_lines=None):
 
 def test_find_dropped_references_keeps_references_into_other_classes(docs):
     """Qodo (#1287): [method SpeedResource.set_speed_limits] can't be checked from
-    this file, so dropping it is reported even though the name isn't in the code."""
+    this file, so dropping it is reported even though the name isn't in the code.
+    """
     member = max_speed_member(docs, "Top speed, copied with [member min_speed].")
     targets = {"max_speed": max_speed_decl(docs)}
     assert docs.find_dropped_references([member], targets, MAX_SPEED_SOURCE) == [
@@ -670,7 +673,8 @@ def test_find_dropped_references_resolves_local_qualifiers(
 ):
     """A qualifier naming this file's class_name, enum or inner class points into the
     file: the reference may be dropped once its name is gone, like an unqualified
-    one. Any other qualifier keeps the reference."""
+    one. Any other qualifier keeps the reference.
+    """
     member = max_speed_member(docs, "Top speed.")
     targets = {"max_speed": max_speed_decl(docs, [f"## Top speed, see {ref}.\n"])}
     dropped = docs.find_dropped_references(
@@ -718,7 +722,8 @@ def test_code_names_in(docs, source, expected):
 @pytest.mark.parametrize("tag", ["code", "CODE", "Code"])
 def test_find_dropped_references_ignores_examples_in_code_spans(docs, tag):
     """Sourcery (#1287): a tag inside [code]...[/code] is a literal example, not a
-    link, so changing or removing the example is not a dropped reference."""
+    link, so changing or removing the example is not a dropped reference.
+    """
     decl = rebind_decl(docs)
     decl.existing_doc_lines = REBIND_DOC_LINES + [
         f"## Example: [{tag}][method rebind][/{tag}] in a script.\n"
