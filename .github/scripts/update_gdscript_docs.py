@@ -1331,14 +1331,27 @@ def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
     return refs
 
 
-def _member_doc_text(doc: MemberDoc, decl: MemberDeclaration) -> str:
+def declaration_indent(source_lines: List[str], decl: MemberDeclaration) -> str:
+    """Returns the indentation of decl's declaration line, which its docstring gets.
+
+    prepare_file_change() writes the docstring with it and _member_doc_text() checks
+    it with it, so both wrap the text the same way.
+    """
+    line = source_lines[decl.insert_line - 1]
+    return line[: len(line) - len(line.lstrip())]
+
+
+def _member_doc_text(doc: MemberDoc, decl: MemberDeclaration, indent: str = "") -> str:
     """Returns the text of a generated docstring as it will be written.
 
     Built from format_doc_lines(), so a field it leaves out doesn't count: returns
     on a void function or on a non-function, and parameter entries on a member that
     takes no parameters. A reference Gemini puts only there would be lost.
+    indent is the declaration's indentation (see declaration_indent()): it shortens
+    every doc line, so a word that fits at the top level can be split mid-word in an
+    inner class (Qodo, #1287), and a reference split that way is lost too.
     """
-    return normalize_doc_payload(format_doc_lines(doc, decl, ""))
+    return normalize_doc_payload(format_doc_lines(doc, decl, indent))
 
 
 def find_dropped_references(
@@ -1359,7 +1372,8 @@ def find_dropped_references(
     file is an unqualified one, or one qualified with the file's own class_name,
     inner class or enum. Any other qualified reference ([method Settings.save])
     points into another file this check can't see, so it must always survive.
-    Without file_source every reference must survive.
+    Without file_source every reference must survive. file_source also gives each
+    declaration's indentation, so the new docstring is wrapped as it will be written.
 
     The tag kind is compared in any case, as the validator accepts it ([METHOD x]
     survives as [method x]); the target must match exactly. A dropped reference is
@@ -1371,9 +1385,11 @@ def find_dropped_references(
     """
     code_names: Optional[Set[str]] = None
     local_scopes: Set[str] = set()
+    source_lines: List[str] = []
     if file_source is not None:
         code_names = code_names_in(file_source)
         local_scopes = local_scope_names(file_source)
+        source_lines = file_source.splitlines(keepends=True)
 
     dropped: List[str] = []
     for m in members:
@@ -1381,7 +1397,8 @@ def find_dropped_references(
         if target is None or not target.existing_doc_lines:
             continue
         old_refs = _semantic_refs(normalize_doc_payload(target.existing_doc_lines))
-        new_refs = _semantic_refs(_member_doc_text(m, target))
+        indent = declaration_indent(source_lines, target) if source_lines else ""
+        new_refs = _semantic_refs(_member_doc_text(m, target, indent))
         for key in sorted(old_refs):
             spelling, old_count = old_refs[key]
             new_count = new_refs.get(key, ("", 0))[1]
@@ -1735,9 +1752,7 @@ def prepare_file_change(
         else:
             insert_at = decl.insert_line - 1
 
-        decl_line_str = raw_lines[decl.insert_line - 1]
-        indent = decl_line_str[: len(decl_line_str) - len(decl_line_str.lstrip())]
-
+        indent = declaration_indent(raw_lines, decl)
         injected = format_doc_lines(generated_docs[decl.name], decl, indent)
         new_lines[insert_at:insert_at] = injected
 

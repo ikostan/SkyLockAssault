@@ -593,6 +593,56 @@ def test_find_dropped_references_counts_self_and_super_access(docs, prefix):
     ]
 
 
+# 91 characters: with "]" the word is 92, which fits a top-level doc line ("## " is 3 of
+# the 95 columns) but not one in an inner class ("\t## " is 4), where textwrap splits it.
+LONG_TARGET = "refresh_" + "x" * 83
+LONG_REF_SOURCE = (
+    "extends Node\n"
+    "class Inner:\n"
+    "\tfunc step() -> void:\n"
+    f"\t\t{LONG_TARGET}()\n"
+    f"\tfunc {LONG_TARGET}() -> void:\n"
+    "\t\tpass\n"
+)
+
+
+def long_ref_decl(docs):
+    """Inner.step(), indented one tab, whose old docstring links LONG_TARGET."""
+    decl = make_decl(docs, name="step", params=[])
+    decl.insert_line = 3
+    decl.existing_doc_lines = [f"\t## Calls [method {LONG_TARGET}] first.\n"]
+    return decl
+
+
+def test_declaration_indent_is_the_declaration_lines_indentation(docs):
+    """The docstring gets the indentation of its declaration line, none at the top."""
+    lines = LONG_REF_SOURCE.splitlines(keepends=True)
+    inner_decl = long_ref_decl(docs)
+    top_decl = make_decl(docs, name="step", params=[])
+    assert docs.declaration_indent(lines, inner_decl) == "\t"
+    assert docs.declaration_indent(lines, top_decl) == ""
+
+
+def test_find_dropped_references_wraps_with_the_declaration_indent(docs):
+    """Qodo (#1287): the check wraps the docstring as it will be written. In an inner
+    class the indentation splits LONG_TARGET's reference, so the written docstring
+    loses it; the check must report that instead of passing an unindented copy.
+    """
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="step", summary=f"Calls [method {LONG_TARGET}] first.", parameters=[]
+        )
+    )
+    decl = long_ref_decl(docs)
+    written = docs.format_doc_lines(member, decl, "\t")
+    assert f"[method {LONG_TARGET}]" not in docs.normalize_doc_payload(written)
+    targets = {"step": decl}
+    assert docs.find_dropped_references([member], targets, LONG_REF_SOURCE) == [
+        f"step: [method {LONG_TARGET}]"
+    ]
+    assert docs.find_dropped_references([member], targets) == []
+
+
 # Old docstring of GameSettingsResource.max_speed: a reference into another class.
 MAX_SPEED_DOC_LINES = [
     "## Top speed, copied with [member min_speed] through "
