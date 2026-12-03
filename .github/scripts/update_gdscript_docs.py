@@ -115,6 +115,8 @@ class DocumentationPayload:
     errors: List[str]
     param_names: List[str]
     tags: List[str]
+    # Each valid [method|signal|member|constant|enum] link as (kind as written, target).
+    references: List[Tuple[str, str]] = field(default_factory=list)
 
 
 # -----------------------------------------------------------------------------
@@ -135,6 +137,7 @@ def validate_and_tokenize_bbcode(text: str, location_desc: str) -> Documentation
     errors: List[str] = []
     param_names: List[str] = []
     found_tags: List[str] = []
+    references: List[Tuple[str, str]] = []
     idx = 0
     length = len(text)
     tag_stack: List[str] = []
@@ -232,9 +235,10 @@ def validate_and_tokenize_bbcode(text: str, location_desc: str) -> Documentation
                 errors.append(
                     f"{location_desc}: Argument '{tag_args}' in '[{tag_name}]' violates {tag_name} grammar."
                 )
+            elif tag_name == "param":
+                param_names.append(tag_args)
             else:
-                if tag_name == "param":
-                    param_names.append(tag_args)
+                references.append((match.group(1), tag_args))
             continue
 
         errors.append(
@@ -247,7 +251,9 @@ def validate_and_tokenize_bbcode(text: str, location_desc: str) -> Documentation
             f"{location_desc}: Unclosed formatting tag '[{unclosed}]' at end of documentation."
         )
 
-    return DocumentationPayload(errors=errors, param_names=param_names, tags=found_tags)
+    return DocumentationPayload(
+        errors=errors, param_names=param_names, tags=found_tags, references=references
+    )
 
 
 def validate_docstring_text(text: Optional[str], field_name: str) -> Optional[str]:
@@ -1225,10 +1231,209 @@ def find_unexpected_parameters(
     return unexpected
 
 
+def strip_gdscript_comments(source: str, keep_strings: bool = True) -> str:
+    """Returns GDScript source with every '#' comment removed.
+
+    A '#' starts a comment only outside a string literal, so a color such as
+    "#ff0000" stays code, while an inline comment after code is removed with the
+    rest of its line. Handles single, double and triple quotes and backslash
+    escapes. The &"..." (StringName) and ^"..." (NodePath) prefixes need no case:
+    they are ordinary characters before an ordinary quote. With keep_strings False,
+    string contents are removed too (the quotes and newlines stay).
+    """
+    out: List[str] = []
+    quote = ""  # Delimiter of the open string: ', ", ''' or """; "" outside one.
+    i, n = 0, len(source)
+    while i < n:
+        ch = source[i]
+        if quote:
+            if ch == "\\":
+                if keep_strings:
+                    out.append(source[i : i + 2])
+                i += 2
+            elif source.startswith(quote, i):
+                out.append(quote)
+                i += len(quote)
+                quote = ""
+            else:
+                if ch == "\n" and len(quote) == 1:
+                    quote = ""  # Unterminated one-line string: stop at the line end.
+                if keep_strings or ch == "\n":
+                    out.append(ch)
+                i += 1
+        elif ch == "#":
+            end = source.find("\n", i)
+            if end == -1:
+                break
+            i = end  # Keep the newline itself.
+        elif ch in "\"'":
+            quote = ch * 3 if source.startswith(ch * 3, i) else ch
+            out.append(quote)
+            i += len(quote)
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+# A name used in this file's code: not after a '.', except after self. or super.
+# (other.name is a member of another object). The lookbehind also skips the
+# exponent of a float such as 1.5e3.
+RE_SELF_ACCESS = re.compile(r"\b(?:self|super)[ \t]*\.[ \t]*")
+RE_LOCAL_NAME = re.compile(r"(?<![\w.])[A-Za-z_][A-Za-z0-9_]*")
+RE_LOCAL_SCOPE_DECL = re.compile(
+    r"^[ \t]*(?:class_name|class|enum)[ \t]+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE
+)
+
+
+def code_names_in(source: str) -> Set[str]:
+    """Names this file's own code uses or declares, for the stale-reference check.
+
+    Comments and string contents are left out, and so is a name after a '.'
+    (another object's member) unless it follows self. or super.
+    """
+    code = strip_gdscript_comments(source, keep_strings=False)
+    return set(RE_LOCAL_NAME.findall(RE_SELF_ACCESS.sub("", code)))
+
+
+def local_scope_names(source: str) -> Set[str]:
+    """The file's own class_name and its inner class and named enum names.
+
+    A reference qualified with one of these ([constant MyEnum.VALUE]) points into
+    this file, so it can be checked like an unqualified one.
+    """
+    code = strip_gdscript_comments(source, keep_strings=False)
+    return set(RE_LOCAL_SCOPE_DECL.findall(code))
+
+
+def _semantic_refs(text: str) -> Dict[Tuple[str, str], Tuple[str, int]]:
+    """Maps each semantic reference in text to its first spelling and its count.
+
+    The references are the ones validate_and_tokenize_bbcode() accepts, read at its
+    own token boundaries (CodeRabbit, #1287), so this check and the validator never
+    disagree on what is a link:
+    - The tag kind matches in any case; the target keeps its case, since GDScript
+      names are case-sensitive.
+    - Any whitespace may separate them or come before the "]", a line break
+      included: format_doc_lines() wraps at spaces, and the target is stripped.
+    - Text inside [code]...[/code] is a literal example, not a link. An unclosed
+      [code] hides the rest of the text, as the tokenizer stops there.
+    - A target that breaks its tag's grammar in SEMANTIC_TAG_RULES, such as
+      [method OtherResource..save], is not a link, so a docstring may fix or drop it.
+    - Text is never joined across a code span or another token: in
+      [method save_input_[code]x[/code]mappings], the method target is
+      "save_input_[code", which is not valid, so there is no link at all.
+
+    The key is (kind in lowercase, target as written), so [METHOD foo] and
+    [method foo] are the same reference and [method Foo] is a different one.
+    """
+    refs: Dict[Tuple[str, str], Tuple[str, int]] = {}
+    for kind, ref in validate_and_tokenize_bbcode(text, "references").references:
+        key = (kind.lower(), ref)
+        spelling, count = refs.get(key, (f"[{kind} {ref}]", 0))
+        refs[key] = (spelling, count + 1)
+    return refs
+
+
+def declaration_indent(source_lines: List[str], decl: MemberDeclaration) -> str:
+    """Returns the indentation of decl's declaration line, which its docstring gets.
+
+    prepare_file_change() writes the docstring with it and _member_doc_text() checks
+    it with it, so both wrap the text the same way.
+    """
+    line = source_lines[decl.insert_line - 1]
+    return line[: len(line) - len(line.lstrip())]
+
+
+def _member_doc_text(doc: MemberDoc, decl: MemberDeclaration, indent: str = "") -> str:
+    """Returns the text of a generated docstring as it will be written.
+
+    Built from format_doc_lines(), so a field it leaves out doesn't count: returns
+    on a void function or on a non-function, and parameter entries on a member that
+    takes no parameters. A reference Gemini puts only there would be lost.
+    indent is the declaration's indentation (see declaration_indent()): it shortens
+    every doc line, so a word that fits at the top level can be split mid-word in an
+    inner class (Qodo, #1287), and a reference split that way is lost too.
+    """
+    return normalize_doc_payload(format_doc_lines(doc, decl, indent))
+
+
+def find_dropped_references(
+    members: List[MemberDoc],
+    target_by_name: Dict[str, MemberDeclaration],
+    file_source: Optional[str] = None,
+) -> List[str]:
+    """Lists valid BBCode references that a regenerated docstring dropped.
+
+    A member is regenerated as a whole even when only one tag breaks the contract,
+    and Gemini then tends to rewrite every reference as plain text (PR #1285 turned
+    [method save_input_mappings] and [signal bindings_changed] into plain words).
+    Every [method], [signal], [member], [constant] and [enum] reference in the old
+    docstring must survive, with one exception (prompt rule 10: stale comments):
+    when file_source is given, a reference into this file may be dropped once its
+    target name no longer appears in the file's code (see code_names_in(); names in
+    comments, strings and other objects' members don't count). A reference into this
+    file is an unqualified one, or one qualified with the file's own class_name,
+    inner class or enum. Any other qualified reference ([method Settings.save])
+    points into another file this check can't see, so it must always survive.
+    Without file_source every reference must survive. file_source also gives each
+    declaration's indentation, so the new docstring is wrapped as it will be written.
+
+    The tag kind is compared in any case, as the validator accepts it ([METHOD x]
+    survives as [method x]); the target must match exactly. A dropped reference is
+    reported as it was written in the old docstring.
+
+    Each copy counts: a docstring that links the same target twice (once in the
+    description, once in a parameter line) must keep both. Losing some copies is
+    reported as "[member x] (kept 1 of 2)".
+    """
+    code_names: Optional[Set[str]] = None
+    local_scopes: Set[str] = set()
+    source_lines: List[str] = []
+    if file_source is not None:
+        code_names = code_names_in(file_source)
+        local_scopes = local_scope_names(file_source)
+        source_lines = file_source.splitlines(keepends=True)
+
+    dropped: List[str] = []
+    for m in members:
+        target = target_by_name.get(m.name)
+        if target is None or not target.existing_doc_lines:
+            continue
+        old_refs = _semantic_refs(normalize_doc_payload(target.existing_doc_lines))
+        indent = declaration_indent(source_lines, target) if source_lines else ""
+        new_refs = _semantic_refs(_member_doc_text(m, target, indent))
+        for key in sorted(old_refs):
+            spelling, old_count = old_refs[key]
+            new_count = new_refs.get(key, ("", 0))[1]
+            if new_count >= old_count:
+                continue
+            if code_names is not None and _is_stale_local_ref(
+                key[1], code_names, local_scopes
+            ):
+                continue
+            kept = f" (kept {new_count} of {old_count})" if new_count else ""
+            dropped.append(f"{m.name}: {spelling}{kept}")
+    return dropped
+
+
+def _is_stale_local_ref(ref: str, code_names: Set[str], local_scopes: Set[str]) -> bool:
+    """True when ref points into this file and its target is gone from the code.
+
+    A reference qualified with anything but a local scope points into another
+    file and is never stale here.
+    """
+    qualifier, _, name = ref.rpartition(".")
+    if qualifier and qualifier.split(".", 1)[0] not in local_scopes:
+        return False
+    return name not in code_names
+
+
 def find_response_problems(
     members: List[MemberDoc],
     requested_names: Set[str],
     target_by_name: Dict[str, MemberDeclaration],
+    file_source: Optional[str] = None,
 ) -> List[str]:
     """Describes everything wrong with a schema-valid response, for retry feedback.
 
@@ -1251,11 +1456,20 @@ def find_response_problems(
         problems.append(
             f"Parameters not declared in the signature (remove them): {unexpected}"
         )
+    dropped = find_dropped_references(relevant, target_by_name, file_source)
+    if dropped:
+        problems.append(
+            "Existing BBCode references were dropped (keep each one exactly as "
+            f"written): {dropped}"
+        )
     return problems
 
 
 def query_gemini_for_docs(
-    client: genai.Client, file_path: Path, targets: List[MemberDeclaration]
+    client: genai.Client,
+    file_path: Path,
+    targets: List[MemberDeclaration],
+    file_source: Optional[str] = None,
 ) -> Dict[str, MemberDoc]:
     target_names = [t.name for t in targets]
     if len(target_names) != len(set(target_names)):
@@ -1313,7 +1527,8 @@ def query_gemini_for_docs(
             "9. CRITICAL CONTEXT PRESERVATION: If 'existing_developer_comments' is provided, preserve its specific technical details, warnings, accepted values, formats and examples (e.g. 'key:code', '\"keyboard\" or \"gamepad\"') in your summary, description, and parameter fields.\n"
             "10. CODE IS THE SOURCE OF TRUTH: 'code_context' contains the whole function body. Existing comments can be stale. If a comment claims something the code does not do (e.g. 'pure' or 'no side effects' while the body changes global state, or support for a feature with no matching branch), drop or correct the claim. Never broaden a claim: 'every other action' must not become 'all actions', 'Xbox/PS' must not become 'Xbox and PlayStation' unless the code handles both.\n"
             "11. RETURN VALUES: If 'declared_return_type' is 'void', set 'returns' to null. Otherwise describe what is returned, including special values such as null, empty arrays or fallback strings. The 'returns' text is printed after the word 'Returns', so it MUST NOT start with 'Returns', 'Return' or 'Returns:' (write 'true if ...', not 'Returns true if ...').\n"
-            "12. PARAMETERS: Each parameter description must say what the value means or which values are accepted. Never write filler such as 'The x parameter.'"
+            "12. PARAMETERS: Each parameter description must say what the value means or which values are accepted. Never write filler such as 'The x parameter.'\n"
+            "13. KEEP EXISTING REFERENCES: Copy every [method], [signal], [member], [constant] and [enum] reference from 'existing_developer_comments' unchanged, unless rule 10 shows its target no longer exists. Always keep a reference to another class, such as [method Settings.save]. Fix only the parts that break the rules above: write a bracketed class such as [InputMap] as [code]InputMap[/code], and a [param name] used in the summary or description as [code]name[/code]."
         )
 
         chunk_requested_names = {t.name for t in chunk_targets}
@@ -1345,7 +1560,10 @@ def query_gemini_for_docs(
                     response.text or ""
                 )
                 problems = find_response_problems(
-                    validated.members, chunk_requested_names, target_by_name
+                    validated.members,
+                    chunk_requested_names,
+                    target_by_name,
+                    file_source,
                 )
                 if problems:
                     raise ValueError("; ".join(problems))
@@ -1518,7 +1736,9 @@ def prepare_file_change(
         print("[FAIL-CLOSED] API client required in write mode.")
         sys.exit(1)
 
-    generated_docs = query_gemini_for_docs(client, file_path, actionable)
+    generated_docs = query_gemini_for_docs(
+        client, file_path, actionable, original_source
+    )
 
     raw_lines = original_source.splitlines(keepends=True)
     new_lines = list(raw_lines)
@@ -1536,9 +1756,7 @@ def prepare_file_change(
         else:
             insert_at = decl.insert_line - 1
 
-        decl_line_str = raw_lines[decl.insert_line - 1]
-        indent = decl_line_str[: len(decl_line_str) - len(decl_line_str.lstrip())]
-
+        indent = declaration_indent(raw_lines, decl)
         injected = format_doc_lines(generated_docs[decl.name], decl, indent)
         new_lines[insert_at:insert_at] = injected
 

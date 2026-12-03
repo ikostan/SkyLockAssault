@@ -3,5 +3,5 @@
 # Pinned dependencies for update_gdscript_docs.py and validate_gdscript_docs.py.
 # Installed by bi_weekly_gd_docstrings.yml and test_ci_scripts.yml (#1055).
 google-genai==0.8.0
-pydantic==2.10.6
+pydantic==2.14.4
 gdtoolkit==4.5.0

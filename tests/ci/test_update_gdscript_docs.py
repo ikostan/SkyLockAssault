@@ -288,7 +288,7 @@ def test_member_doc_rejects_invalid_parameter_shapes(docs, parameters):
 
 
 def test_member_doc_keeps_case_distinct_parameter_names(docs):
-    """Uniqueness uses exact identifiers, since GDScript is case sensitive."""
+    """Uniqueness uses exact identifiers, since GDScript is case-sensitive."""
     member = docs.MemberDoc.model_validate(
         good_member(parameters=param_entries(["control", "Control"]))
     )
@@ -446,6 +446,990 @@ def test_signal_parameters_are_checked_in_both_directions(docs):
     assert docs.find_unexpected_parameters([member], targets) == ["value_changed.bogus"]
 
 
+# Old docstring of Settings.rebind() from PR #1285: valid references plus two
+# contract breaks ([InputMap] and a second [param unbind_from]).
+REBIND_DOC_LINES = [
+    "## Binds an event to an action, replacing the action's binding for the same device.\n",
+    "##\n",
+    "## Removes the input from each action in [param unbind_from] first. Does not save;\n",
+    "## caller saves with [method save_input_mappings]. Emits [signal bindings_changed].\n",
+    "##\n",
+    '## [param action]: Action to bind, e.g. "fire". Must exist in [InputMap].\n',
+    "## [param unbind_from]: Actions that lose this exact input first.\n",
+]
+REBIND_SOURCE = (
+    "signal bindings_changed\n"
+    "func save_input_mappings() -> void:\n"
+    "\tpass\n"
+    "func rebind(action: String, unbind_from: Array[String] = []) -> void:\n"
+    "\tbindings_changed.emit()\n"
+)
+
+
+def rebind_decl(docs):
+    """rebind() as the generator sees it: the old #1285 docstring, two parameters."""
+    decl = make_decl(docs, name="rebind", params=["action", "unbind_from"])
+    decl.existing_doc_lines = list(REBIND_DOC_LINES)
+    return decl
+
+
+def rebind_member(docs, description):
+    """A valid regenerated rebind() docstring with the given description."""
+    return docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description=description,
+            parameters=param_entries(["action", "unbind_from"]),
+        )
+    )
+
+
+def test_find_dropped_references_flags_plain_text_rewrite(docs):
+    """PR #1285: references rewritten as plain words are reported."""
+    member = rebind_member(
+        docs, "Caller saves with save_input_mappings. Emits bindings_changed."
+    )
+    dropped = docs.find_dropped_references(
+        [member], {"rebind": rebind_decl(docs)}, REBIND_SOURCE
+    )
+    assert dropped == [
+        "rebind: [method save_input_mappings]",
+        "rebind: [signal bindings_changed]",
+    ]
+
+
+def test_find_dropped_references_passes_kept_references(docs):
+    """Kept references pass; dropping [param] and the class bracket is allowed."""
+    member = rebind_member(
+        docs,
+        "Removes the input from each action in [code]unbind_from[/code] first. "
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_allows_dropping_stale_targets(docs):
+    """A reference whose target is gone from the code may be dropped (rule 10)."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace("func save_input_mappings", "func save_all")
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_ignores_names_only_in_comments(docs):
+    """A name that survives only in comments counts as gone from the code."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        "# save_input_mappings was removed\n## See save_input_mappings.\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_ignores_names_only_in_inline_comments(docs):
+    """A name left only in an inline comment after code counts as gone too."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        "func save_all() -> void:\n\tpass  # was save_input_mappings\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_allows_dropping_names_only_in_strings(docs):
+    """Qodo (#1287): a name left only in a string is not a live target, so a
+    reference to it may be dropped (rewritten: strings used to count as code).
+    """
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        'func save_all() -> void:\n\tcall("save_input_mappings")\n',
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_dropped_references_keeps_declared_targets_used_via_strings(docs):
+    """A target still declared in the file stays live, even if code reaches it only
+    through a string such as connect("bindings_changed", ...).
+    """
+    member = rebind_member(docs, "Caller saves with [method save_input_mappings].")
+    source = REBIND_SOURCE.replace(
+        "\tbindings_changed.emit()\n", '\temit_signal("bindings_changed")\n'
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == [
+        "rebind: [signal bindings_changed]"
+    ]
+
+
+def test_find_dropped_references_ignores_other_objects_members(docs):
+    """Qodo (#1287): other.name is another object's member, not this file's target."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        "func save_all() -> void:\n\tstore.save_input_mappings()\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+@pytest.mark.parametrize("prefix", ["self.", "super.", "self . "])
+def test_find_dropped_references_counts_self_and_super_access(docs, prefix):
+    """self.name and super.name are this file's (or its base class's) members."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        f"func save_all() -> void:\n\t{prefix}save_input_mappings()\n",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+# 91 characters: with "]" the word is 92, which fits a top-level doc line ("## " is 3 of
+# the 95 columns) but not one in an inner class ("\t## " is 4), where textwrap splits it.
+LONG_TARGET = "refresh_" + "x" * 83
+LONG_REF_SOURCE = (
+    "extends Node\n"
+    "class Inner:\n"
+    "\tfunc step() -> void:\n"
+    f"\t\t{LONG_TARGET}()\n"
+    f"\tfunc {LONG_TARGET}() -> void:\n"
+    "\t\tpass\n"
+)
+
+
+def long_ref_decl(docs):
+    """Inner.step(), indented one tab, whose old docstring links LONG_TARGET."""
+    decl = make_decl(docs, name="step", params=[])
+    decl.insert_line = 3
+    decl.existing_doc_lines = [f"\t## Calls [method {LONG_TARGET}] first.\n"]
+    return decl
+
+
+def test_declaration_indent_is_the_declaration_lines_indentation(docs):
+    """The docstring gets the indentation of its declaration line, none at the top."""
+    lines = LONG_REF_SOURCE.splitlines(keepends=True)
+    inner_decl = long_ref_decl(docs)
+    top_decl = make_decl(docs, name="step", params=[])
+    assert docs.declaration_indent(lines, inner_decl) == "\t"
+    assert docs.declaration_indent(lines, top_decl) == ""
+
+
+def test_find_dropped_references_wraps_with_the_declaration_indent(docs):
+    """Qodo (#1287): the check wraps the docstring as it will be written. In an inner
+    class the indentation splits LONG_TARGET's reference, so the written docstring
+    loses it; the check must report that instead of passing an unindented copy.
+    """
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="step", summary=f"Calls [method {LONG_TARGET}] first.", parameters=[]
+        )
+    )
+    decl = long_ref_decl(docs)
+    written = docs.format_doc_lines(member, decl, "\t")
+    assert f"[method {LONG_TARGET}]" not in docs.normalize_doc_payload(written)
+    targets = {"step": decl}
+    assert docs.find_dropped_references([member], targets, LONG_REF_SOURCE) == [
+        f"step: [method {LONG_TARGET}]"
+    ]
+    assert docs.find_dropped_references([member], targets) == []
+
+
+# Old docstring of GameSettingsResource.max_speed: a reference into another class.
+MAX_SPEED_DOC_LINES = [
+    "## Top speed, copied with [member min_speed] through "
+    "[method SpeedResource.set_speed_limits].\n",
+]
+MAX_SPEED_SOURCE = (
+    "class_name GameSettingsResource\n"
+    "extends Resource\n"
+    "@export var min_speed: float = 0.0\n"
+    "@export var max_speed: float = 1.0\n"
+)
+
+
+def max_speed_member(docs, summary):
+    """A valid regenerated max_speed docstring with the given summary."""
+    return docs.MemberDoc.model_validate(
+        good_member(name="max_speed", summary=summary, parameters=[])
+    )
+
+
+def max_speed_decl(docs, doc_lines=None):
+    """max_speed as an export, with MAX_SPEED_DOC_LINES as its old docstring."""
+    decl = make_decl(docs, name="max_speed", params=[])
+    decl.kind = "export"
+    decl.existing_doc_lines = list(doc_lines or MAX_SPEED_DOC_LINES)
+    return decl
+
+
+def test_find_dropped_references_keeps_references_into_other_classes(docs):
+    """Qodo (#1287): [method SpeedResource.set_speed_limits] can't be checked from
+    this file, so dropping it is reported even though the name isn't in the code.
+    """
+    member = max_speed_member(docs, "Top speed, copied with [member min_speed].")
+    targets = {"max_speed": max_speed_decl(docs)}
+    assert docs.find_dropped_references([member], targets, MAX_SPEED_SOURCE) == [
+        "max_speed: [method SpeedResource.set_speed_limits]"
+    ]
+
+
+def test_find_dropped_references_passes_kept_references_into_other_classes(docs):
+    """Keeping the external reference passes."""
+    member = max_speed_member(
+        docs,
+        "Top speed, copied with [member min_speed] through "
+        "[method SpeedResource.set_speed_limits].",
+    )
+    targets = {"max_speed": max_speed_decl(docs)}
+    assert docs.find_dropped_references([member], targets, MAX_SPEED_SOURCE) == []
+
+
+@pytest.mark.parametrize(
+    "ref, source_extra, stale",
+    [
+        # Qualified with the file's own class_name: checked against this file.
+        ("[member GameSettingsResource.min_speed]", "", False),
+        ("[member GameSettingsResource.old_speed]", "", True),
+        # Qualified with a local enum: its values are this file's names.
+        ("[constant Mode.FAST]", "enum Mode { SLOW, FAST }\n", False),
+        ("[constant Mode.TURBO]", "enum Mode { SLOW, FAST }\n", True),
+        # Qualified with a local inner class.
+        (
+            "[method Limits.clamp_speed]",
+            "class Limits:\n\tfunc clamp_speed():\n\t\tpass\n",
+            False,
+        ),
+        (
+            "[method Limits.gone]",
+            "class Limits:\n\tfunc clamp_speed():\n\t\tpass\n",
+            True,
+        ),
+        # The same names behind another class's qualifier are never stale here.
+        ("[member OtherResource.old_speed]", "", False),
+        ("[constant OtherEnum.TURBO]", "enum Mode { SLOW, FAST }\n", False),
+    ],
+)
+def test_find_dropped_references_resolves_local_qualifiers(
+    docs, ref, source_extra, stale
+):
+    """A qualifier naming this file's class_name, enum or inner class points into the
+    file: the reference may be dropped once its name is gone, like an unqualified
+    one. Any other qualifier keeps the reference.
+    """
+    member = max_speed_member(docs, "Top speed.")
+    targets = {"max_speed": max_speed_decl(docs, [f"## Top speed, see {ref}.\n"])}
+    dropped = docs.find_dropped_references(
+        [member], targets, MAX_SPEED_SOURCE + source_extra
+    )
+    assert dropped == ([] if stale else [f"max_speed: {ref}"])
+
+
+def test_find_dropped_references_keeps_external_references_without_source(docs):
+    """Without the file source every reference, external ones included, must survive."""
+    member = max_speed_member(docs, "Top speed.")
+    targets = {"max_speed": max_speed_decl(docs)}
+    assert docs.find_dropped_references([member], targets) == [
+        "max_speed: [member min_speed]",
+        "max_speed: [method SpeedResource.set_speed_limits]",
+    ]
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ('call("save")  # note\n', {"call"}),
+        ("var c = '#fff' + name\n", {"var", "c", "name"}),
+        ('var t = """a\nhidden\n"""\n', {"var", "t"}),
+        ('var s = "a \\" hidden"\n', {"var", "s"}),
+        ("other.hidden()\nself.mine()\nsuper.base()\n", {"other", "mine", "base"}),
+        ("var f = 1.5e3\n", {"var", "f"}),
+        ('emit_signal(&"changed")\n', {"emit_signal"}),
+    ],
+    ids=[
+        "string-and-comment",
+        "single-quoted-string",
+        "triple-quoted-string",
+        "escaped-quote",
+        "member-access",
+        "float-exponent",
+        "stringname",
+    ],
+)
+def test_code_names_in(docs, source, expected):
+    """Only names this file's code uses: no comments, strings or other.member."""
+    assert docs.code_names_in(source) == expected
+
+
+@pytest.mark.parametrize("tag", ["code", "CODE", "Code"])
+def test_find_dropped_references_ignores_examples_in_code_spans(docs, tag):
+    """Sourcery (#1287): a tag inside [code]...[/code] is a literal example, not a
+    link, so changing or removing the example is not a dropped reference.
+    """
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = REBIND_DOC_LINES + [
+        f"## Example: [{tag}][method rebind][/{tag}] in a script.\n"
+    ]
+    member = rebind_member(
+        docs,
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_code_span_is_not_a_kept_link(docs):
+    """A reference the new text only quotes inside [code] is no longer a link."""
+    member = rebind_member(
+        docs,
+        "Caller saves with [code][method save_input_mappings][/code]. "
+        "Emits [signal bindings_changed].",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_spans_code_across_lines(docs):
+    """A [code] span wrapped over two doc lines is still skipped."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = REBIND_DOC_LINES + [
+        "## Example: [code]call_deferred(\n",
+        "## [method rebind])[/code].\n",
+    ]
+    member = rebind_member(
+        docs,
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+def test_strip_gdscript_comments_can_drop_strings(docs):
+    """keep_strings=False empties strings but keeps quotes and newlines."""
+    source = 'var a = "x # y"  # z\nvar t = """1\n2"""\n'
+    assert (
+        docs.strip_gdscript_comments(source, keep_strings=False)
+        == 'var a = ""  \nvar t = """\n"""\n'
+    )
+
+
+def test_find_dropped_references_hash_in_string_is_not_a_comment(docs):
+    """A '#' inside a string doesn't hide the code after it on the same line."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace(
+        "func save_input_mappings() -> void:\n\tpass\n",
+        'func save_all() -> void:\n\tprint("#ff0000", save_input_mappings)\n',
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def uppercase_rebind_decl(docs):
+    """rebind() whose old docstring spells the tag kinds in upper or mixed case."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = [
+        line.replace(
+            "[method save_input_mappings]", "[METHOD save_input_mappings]"
+        ).replace("[signal bindings_changed]", "[Signal bindings_changed]")
+        for line in REBIND_DOC_LINES
+    ]
+    return decl
+
+
+def test_find_dropped_references_flags_dropped_uppercase_references(docs):
+    """Qodo (#1287): [METHOD x] passes the validator, so dropping it is reported too,
+    in the spelling the old docstring used.
+    """
+    member = rebind_member(
+        docs, "Caller saves with save_input_mappings. Emits bindings_changed."
+    )
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [METHOD save_input_mappings]",
+        "rebind: [Signal bindings_changed]",
+    ]
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Caller saves with [METHOD save_input_mappings]. "
+        "Emits [Signal bindings_changed].",
+        "Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    ],
+    ids=["kept-as-written", "kind-lowercased"],
+)
+def test_find_dropped_references_keeps_uppercase_references_in_any_case(
+    docs, description
+):
+    """An uppercase reference counts as kept as written or with the kind lowercased."""
+    member = rebind_member(docs, description)
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_target_case_must_match(docs):
+    """Only the tag kind is case-insensitive: a recased target is a different name."""
+    member = rebind_member(
+        docs,
+        "Caller saves with [method Save_Input_Mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_allows_dropping_stale_uppercase_references(docs):
+    """An uppercase reference whose target is gone from the code may be dropped."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    source = REBIND_SOURCE.replace("func save_input_mappings", "func save_all")
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_response_problems_reports_dropped_uppercase_references(docs):
+    """The retry feedback names the dropped uppercase reference as written."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    targets = {"rebind": uppercase_rebind_decl(docs)}
+    problems = docs.find_response_problems([member], {"rebind"}, targets, REBIND_SOURCE)
+    assert any("[METHOD save_input_mappings]" in p for p in problems), problems
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("var a = 1  # note\n", "var a = 1  \n"),
+        ("# whole line\nvar a = 1\n", "\nvar a = 1\n"),
+        ('var c = "#fff"  # color\n', 'var c = "#fff"  \n'),
+        ("var c = '#fff'\n", "var c = '#fff'\n"),
+        ('var s = "a \\" # b"  # c\n', 'var s = "a \\" # b"  \n'),
+        ('var t = """x\n# y\n"""  # z\n', 'var t = """x\n# y\n"""  \n'),
+        ('var n = &"x#y" + ^"p#q"  # z\n', 'var n = &"x#y" + ^"p#q"  \n'),
+        ('var u = "open\nvar b = 2  # z\n', 'var u = "open\nvar b = 2  \n'),
+        ("var a = 1  # no newline at end", "var a = 1  "),
+    ],
+    ids=[
+        "inline",
+        "full-line",
+        "hash-in-double-quotes",
+        "hash-in-single-quotes",
+        "escaped-quote",
+        "triple-quoted",
+        "stringname-nodepath",
+        "unterminated-string",
+        "no-trailing-newline",
+    ],
+)
+def test_strip_gdscript_comments(docs, source, expected):
+    """Comments go, string contents stay, and newlines are kept."""
+    assert docs.strip_gdscript_comments(source) == expected
+
+
+def repeated_rebind_decl(docs, extra_line):
+    """rebind() whose old docstring also links a target again in a parameter line."""
+    decl = rebind_decl(docs)
+    decl.existing_doc_lines = [
+        line
+        for line in REBIND_DOC_LINES
+        if not line.startswith("## [param unbind_from]")
+    ] + [extra_line]
+    return decl
+
+
+REPEATED_PARAM_LINE = (
+    "## [param unbind_from]: Actions to clear; caller saves with "
+    "[method save_input_mappings].\n"
+)
+KEPT_DESCRIPTION = (
+    "Caller saves with [method save_input_mappings]. Emits [signal bindings_changed]."
+)
+
+
+def repeated_member(docs, param_description):
+    """A rebind() docstring that keeps the description links and sets unbind_from."""
+    return docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description=KEPT_DESCRIPTION,
+            parameters=[
+                {"name": "action", "description": 'Action to bind, e.g. "fire".'},
+                {"name": "unbind_from", "description": param_description},
+            ],
+        )
+    )
+
+
+def test_find_dropped_references_flags_a_lost_repeated_copy(docs):
+    """Sourcery (#1287): a target linked twice keeps both links. Dropping the copy in
+    the parameter line is reported, even though the description still links it.
+    """
+    member = repeated_member(docs, "Actions to clear; caller saves the mappings.")
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings] (kept 1 of 2)"
+    ]
+
+
+@pytest.mark.parametrize(
+    "param_description",
+    [
+        "Actions to clear; caller saves with [method save_input_mappings].",
+        "Actions to clear; see [method save_input_mappings] and "
+        "[method save_input_mappings].",
+    ],
+    ids=["same-count", "more-copies"],
+)
+def test_find_dropped_references_passes_all_copies_kept(docs, param_description):
+    """Keeping every copy (or adding more) passes."""
+    member = repeated_member(docs, param_description)
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_counts_copies_in_any_case(docs):
+    """[METHOD x] and [method x] are copies of one reference, counted together."""
+    line = REPEATED_PARAM_LINE.replace("[method", "[METHOD")
+    member = repeated_member(
+        docs, "Actions to clear; see [method save_input_mappings]."
+    )
+    targets = {"rebind": repeated_rebind_decl(docs, line)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_ignores_copies_in_code_spans(docs):
+    """A copy inside [code] is an example, not a link, so it isn't counted."""
+    line = (
+        "## [param unbind_from]: Actions to clear, as in "
+        "[code][method save_input_mappings][/code].\n"
+    )
+    member = repeated_member(docs, "Actions to clear.")
+    targets = {"rebind": repeated_rebind_decl(docs, line)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_allows_dropping_copies_of_stale_targets(docs):
+    """A target gone from the code may lose some or all of its copies (rule 10)."""
+    source = REBIND_SOURCE.replace("func save_input_mappings", "func save_all")
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    member = repeated_member(docs, "Actions to clear.")
+    assert docs.find_dropped_references([member], targets, source) == []
+
+
+def test_find_response_problems_reports_lost_copies(docs):
+    """The retry feedback says how many copies were kept."""
+    member = repeated_member(docs, "Actions to clear; caller saves the mappings.")
+    targets = {"rebind": repeated_rebind_decl(docs, REPEATED_PARAM_LINE)}
+    problems = docs.find_response_problems([member], {"rebind"}, targets, REBIND_SOURCE)
+    assert len(problems) == 1
+    assert "rebind: [method save_input_mappings] (kept 1 of 2)" in problems[0]
+
+
+def wrapped_reference_lines(docs):
+    """Doc lines from format_doc_lines() whose wrap splits [method save_input_mappings]
+    between the tag kind and its target, as the docs bot can write them.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    for pad in range(1, 40):
+        member = docs.MemberDoc.model_validate(
+            good_member(
+                name="rebind",
+                summary="Binds an event to an action for the event's device.",
+                description=" ".join(["word"] * pad)
+                + " then saves with [method save_input_mappings] later.",
+                parameters=[],
+            )
+        )
+        lines = docs.format_doc_lines(member, decl, "")
+        if any(line.rstrip().endswith("[method") for line in lines):
+            return lines
+    pytest.fail("No padding made format_doc_lines() wrap inside the reference.")
+
+
+def test_find_dropped_references_sees_references_wrapped_across_lines(docs):
+    """CodeRabbit (#1287): a reference the bot wrapped over two doc lines is still a
+    reference, so dropping it on the next regeneration is reported.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = wrapped_reference_lines(docs)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Then saves with save_input_mappings later.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_keeps_wrapped_reference_written_on_one_line(docs):
+    """The same reference on one line in the new text counts as kept."""
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = wrapped_reference_lines(docs)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Then saves with [method save_input_mappings] later.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+def test_wrapped_reference_is_valid_bbcode(docs):
+    """The validator's tokenizer already accepts the wrapped form, so the check must
+    treat it as a reference too.
+    """
+    payload = docs.normalize_doc_payload(wrapped_reference_lines(docs))
+    result = docs.validate_and_tokenize_bbcode(payload, "rebind")
+    assert result.errors == []
+    assert "method" in result.tags
+
+
+# Whitespace before "]": a space, a tab, several spaces, and "]" wrapped to the next line.
+CLOSING_GAPS = [" ", "\t", "   ", "\n## "]
+
+
+def closing_gap_doc_lines(gap):
+    """An old rebind() docstring whose reference has gap before its closing bracket."""
+    text = f"## Caller saves with [method save_input_mappings{gap}] afterwards.\n"
+    return text.splitlines(keepends=True)
+
+
+@pytest.mark.parametrize("gap", CLOSING_GAPS)
+def test_reference_with_whitespace_before_bracket_is_valid_bbcode(docs, gap):
+    """The validator strips the target, so whitespace before the "]" is valid."""
+    payload = docs.normalize_doc_payload(closing_gap_doc_lines(gap))
+    result = docs.validate_and_tokenize_bbcode(payload, "rebind")
+    assert result.errors == []
+    assert "method" in result.tags
+
+
+@pytest.mark.parametrize("gap", CLOSING_GAPS)
+def test_find_dropped_references_sees_whitespace_before_bracket(docs, gap):
+    """CodeRabbit (#1287): [method save_input_mappings ] is a valid reference, so
+    rewriting it as plain text is reported, as written but with the space dropped.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = closing_gap_doc_lines(gap)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with save_input_mappings afterwards.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+@pytest.mark.parametrize("gap", CLOSING_GAPS)
+def test_find_dropped_references_keeps_reference_without_the_whitespace(docs, gap):
+    """The same reference written without the space before "]" counts as kept."""
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = closing_gap_doc_lines(gap)
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with [method save_input_mappings] afterwards.",
+            parameters=[],
+        )
+    )
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+# An old docstring that opens a [code] span and never closes it: everything after it,
+# [method rebind] included, is code to the validator. The reference before it is real.
+UNCLOSED_CODE_DOC_LINES = [
+    "## Caller saves with [method save_input_mappings]. Example:\n",
+    "## [code][method rebind]\n",
+]
+
+
+@pytest.mark.parametrize("tag", ["[code]", "[CODE]"])
+def test_unclosed_code_span_hides_the_rest_from_the_tokenizer(docs, tag):
+    """The tokenizer reports the unclosed span and stops, so no tag after it counts."""
+    lines = [line.replace("[code]", tag) for line in UNCLOSED_CODE_DOC_LINES]
+    result = docs.validate_and_tokenize_bbcode(
+        docs.normalize_doc_payload(lines), "rebind"
+    )
+    assert any("Unclosed '[code]'" in e for e in result.errors)
+    assert result.tags == ["method", "code"]
+
+
+@pytest.mark.parametrize("tag", ["[code]", "[CODE]"])
+def test_find_dropped_references_skips_unclosed_code_span(docs, tag):
+    """CodeRabbit (#1287): [method rebind] after an unclosed [code] is code, not a
+    reference, so a fixed docstring may drop it. The reference before the span is
+    still a reference and must survive.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = [
+        line.replace("[code]", tag) for line in UNCLOSED_CODE_DOC_LINES
+    ]
+    kept = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with [method save_input_mappings].",
+            parameters=[],
+        )
+    )
+    dropped = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Caller saves with save_input_mappings.",
+            parameters=[],
+        )
+    )
+    targets = {"rebind": decl}
+    assert docs.find_dropped_references([kept], targets, REBIND_SOURCE) == []
+    assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+# Targets the tag grammar rejects: an empty qualifier part, a trailing dot, a leading dot
+# and two qualifiers.
+INVALID_TARGETS = [
+    "OtherResource..save",
+    "save_input_mappings.",
+    ".save_input_mappings",
+    "Settings.Inner.save",
+]
+
+
+@pytest.mark.parametrize("target", INVALID_TARGETS)
+def test_invalid_reference_target_is_a_grammar_error(docs, target):
+    """The validator already rejects these targets, so they are not references."""
+    result = docs.validate_and_tokenize_bbcode(
+        f"Saves with [method {target}].", "rebind"
+    )
+    assert result.errors == [
+        f"rebind: Argument '{target}' in '[method]' violates method grammar."
+    ]
+
+
+@pytest.mark.parametrize("target", INVALID_TARGETS)
+def test_find_dropped_references_ignores_invalid_targets(docs, target):
+    """CodeRabbit (#1287): an old reference whose target breaks the tag grammar is not
+    a reference, so the regenerated docstring may correct or drop it. A valid
+    reference next to it must still survive.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = [
+        f"## Saves with [method {target}], then emits [signal bindings_changed].\n"
+    ]
+    corrected = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description=(
+                "Saves with [method OtherResource.save], then emits "
+                "[signal bindings_changed]."
+            ),
+            parameters=[],
+        )
+    )
+    dropped = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Saves the mappings, then emits bindings_changed.",
+            parameters=[],
+        )
+    )
+    targets = {"rebind": decl}
+    assert docs.find_dropped_references([corrected], targets, REBIND_SOURCE) == []
+    assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
+        "rebind: [signal bindings_changed]"
+    ]
+
+
+# Old docstrings where text around a code span or inside another token only looks like a
+# link once that span is cut out. The tokenizer sees no valid reference in any of them.
+SPLIT_BY_TOKEN_DOCS = [
+    "Saves with [method save_input_[code]example[/code]mappings].",
+    "Saves with [method [code]x[/code]save_input_mappings].",
+    "Saves with [i [method save_input_mappings]] first.",
+]
+
+
+@pytest.mark.parametrize("text", SPLIT_BY_TOKEN_DOCS)
+def test_tokenizer_sees_no_reference_across_tokens(docs, text):
+    """The validator reads these at its own token boundaries: no valid link."""
+    result = docs.validate_and_tokenize_bbcode(text, "rebind")
+    assert result.errors
+    assert result.references == []
+
+
+@pytest.mark.parametrize("text", SPLIT_BY_TOKEN_DOCS)
+def test_find_dropped_references_does_not_join_text_across_tokens(docs, text):
+    """CodeRabbit (#1287): cutting a code span out must not make a reference that the
+    validator never saw, so a docstring that fixes the text to plain words passes.
+    A real reference after it must still survive.
+    """
+    decl = make_decl(docs, name="rebind", params=[])
+    decl.existing_doc_lines = [f"## {text} Emits [signal bindings_changed].\n"]
+    fixed = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Saves with save_input_mappings. Emits [signal bindings_changed].",
+            parameters=[],
+        )
+    )
+    dropped = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Saves with save_input_mappings. Emits bindings_changed.",
+            parameters=[],
+        )
+    )
+    targets = {"rebind": decl}
+    assert docs.find_dropped_references([fixed], targets, REBIND_SOURCE) == []
+    assert docs.find_dropped_references([dropped], targets, REBIND_SOURCE) == [
+        "rebind: [signal bindings_changed]"
+    ]
+
+
+def test_tokenizer_records_references_as_written(docs):
+    """The tokenizer lists each valid link with its kind as written and its target
+    stripped, in order and with repeats; [param] is not a link.
+    """
+    text = (
+        "[METHOD save_input_mappings ] and [param action], then [signal\n"
+        "bindings_changed]; [code][method rebind][/code] [method save_input_mappings]."
+    )
+    result = docs.validate_and_tokenize_bbcode(text, "rebind")
+    assert result.errors == []
+    assert result.references == [
+        ("METHOD", "save_input_mappings"),
+        ("signal", "bindings_changed"),
+        ("method", "save_input_mappings"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind, return_type",
+    [("function", "void"), ("signal", None), ("constant", None)],
+    ids=["void-function", "signal", "constant"],
+)
+def test_find_dropped_references_ignores_returns_that_is_not_written(
+    docs, kind, return_type
+):
+    """CodeRabbit (#1287): format_doc_lines() drops 'returns' for void functions and
+    non-functions, so a reference moved there is lost and must be reported.
+    """
+    decl = rebind_decl(docs)
+    decl.kind, decl.return_type = kind, return_type
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    member.returns = "nothing, but see [method save_input_mappings]."
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+@pytest.mark.parametrize("return_type", ["bool", None], ids=["typed", "untyped"])
+def test_find_dropped_references_counts_returns_that_is_written(docs, return_type):
+    """On a function that returns a value, a reference in 'returns' is written."""
+    decl = rebind_decl(docs)
+    decl.return_type = return_type
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    member.returns = "true once [method save_input_mappings] has run."
+    assert docs.find_dropped_references([member], {"rebind": decl}, REBIND_SOURCE) == []
+
+
+@pytest.mark.parametrize("kind", ["constant", "export", "enum"])
+def test_find_dropped_references_ignores_parameters_that_are_not_written(docs, kind):
+    """Parameter entries are only written for functions and signals."""
+    decl = make_decl(docs, name="MAX_SPEED", kind=kind, params=[], return_type=None)
+    decl.existing_doc_lines = ["## Top speed; see [method save_input_mappings].\n"]
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="MAX_SPEED",
+            summary="Top speed.",
+            parameters=[
+                {"name": "x", "description": "See [method save_input_mappings]."}
+            ],
+        )
+    )
+    assert docs.find_dropped_references(
+        [member], {"MAX_SPEED": decl}, REBIND_SOURCE
+    ) == ["MAX_SPEED: [method save_input_mappings]"]
+
+
+def test_find_dropped_references_requires_all_without_source(docs):
+    """Without the file source every old reference must survive."""
+    member = rebind_member(docs, "Emits [signal bindings_changed].")
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets) == [
+        "rebind: [method save_input_mappings]"
+    ]
+
+
+def test_find_dropped_references_checks_every_text_field(docs):
+    """References may move to the summary, returns or a parameter description."""
+    member = docs.MemberDoc.model_validate(
+        good_member(
+            name="rebind",
+            summary="Binds an event and emits [signal bindings_changed].",
+            parameters=[
+                {"name": "action", "description": 'Action to bind, e.g. "fire".'},
+                {
+                    "name": "unbind_from",
+                    "description": "Actions to clear; see [method save_input_mappings].",
+                },
+            ],
+        )
+    )
+    targets = {"rebind": rebind_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_dropped_references_skips_members_without_old_docs(docs):
+    """Missing docstrings have nothing to preserve."""
+    member = docs.MemberDoc.model_validate(good_member())
+    targets = {"ensure_initial_focus": make_decl(docs)}
+    assert docs.find_dropped_references([member], targets, REBIND_SOURCE) == []
+
+
+def test_find_response_problems_reports_dropped_references(docs):
+    """Dropped references are fed back like the other response problems."""
+    member = rebind_member(docs, "Caller saves with save_input_mappings.")
+    problems = docs.find_response_problems(
+        [member], {"rebind"}, {"rebind": rebind_decl(docs)}, REBIND_SOURCE
+    )
+    assert len(problems) == 1
+    assert "Existing BBCode references were dropped" in problems[0]
+    assert "rebind: [method save_input_mappings]" in problems[0]
+    assert "rebind: [signal bindings_changed]" in problems[0]
+
+
 # -----------------------------------------------------------------------------
 # 5. format_doc_lines
 # -----------------------------------------------------------------------------
@@ -568,6 +1552,53 @@ def test_query_backs_off_on_api_errors_without_feedback(docs, sleeps):
     query(docs, client)
     assert sleeps == [35, 70]
     assert not any(REJECTED_MARKER in p for p in sent_prompts(client))
+
+
+def test_query_retries_dropped_references_with_feedback(docs, sleeps):
+    """PR #1285: a rewrite that drops references is sent back once with the list."""
+    plain = good_member(
+        name="rebind",
+        summary="Binds an event to an action for the event's device.",
+        description="Caller saves with save_input_mappings. Emits bindings_changed.",
+        parameters=param_entries(["action", "unbind_from"]),
+    )
+    kept = dict(
+        plain,
+        description="Caller saves with [method save_input_mappings]. "
+        "Emits [signal bindings_changed].",
+    )
+    client = fake_client(gemini_reply(plain), gemini_reply(kept))
+
+    result = docs.query_gemini_for_docs(
+        client, Path("settings.gd"), [rebind_decl(docs)], REBIND_SOURCE
+    )
+
+    assert "[method save_input_mappings]" in result["rebind"].description
+    first, second = sent_prompts(client)
+    assert "13. KEEP EXISTING REFERENCES" in first
+    assert "Always keep a reference to another class" in first
+    assert REJECTED_MARKER in second
+    assert "rebind: [signal bindings_changed]" in second
+    assert sleeps == [5]
+
+
+def test_query_exits_when_references_stay_dropped(docs, sleeps):
+    """Dropping references on every attempt fails closed like other problems."""
+    plain = gemini_reply(
+        good_member(
+            name="rebind",
+            summary="Binds an event to an action for the event's device.",
+            description="Emits bindings_changed.",
+            parameters=param_entries(["action", "unbind_from"]),
+        )
+    )
+    client = fake_client(plain, plain, plain)
+    with pytest.raises(SystemExit) as exc:
+        docs.query_gemini_for_docs(
+            client, Path("settings.gd"), [rebind_decl(docs)], REBIND_SOURCE
+        )
+    assert exc.value.code == 1
+    assert sleeps == [5, 5]
 
 
 def test_query_exits_when_parameters_stay_missing(docs, sleeps):
@@ -991,6 +2022,46 @@ def test_round_trip_injection_is_compliant_and_preserves_code(docs, tmp_path, sl
     assert docs.compute_non_doc_bytes_sha256(
         FIXTURE_GD
     ) == docs.compute_non_doc_bytes_sha256(change.proposed_source)
+
+
+def test_round_trip_drops_stale_local_reference_but_keeps_external_link(
+    docs, validator, tmp_path, sleeps
+):
+    """A rewrite can remove a dead local link, but must retry for an external one."""
+    source = (
+        "extends Node\n\n\n"
+        "## Moves keyboard focus using [InputMap].\n"
+        "## Supersedes [method old_focus]; see [method Settings.save].\n"
+        "func ensure_initial_focus() -> void:\n"
+        "\tpass\n"
+    )
+    gd_file = tmp_path / "focus.gd"
+    gd_file.write_text(source, encoding="utf-8")
+    plain = good_member(parameters=[], description="See Settings.save.")
+    kept = dict(plain, description="See [method Settings.save].")
+    client = fake_client(gemini_reply(plain), gemini_reply(kept))
+
+    change = docs.prepare_file_change(client, gd_file, check_mode=False)
+
+    assert change is not None
+    _, retry = sent_prompts(client)
+    feedback = retry.split(REJECTED_MARKER, 1)[1]
+    assert "ensure_initial_focus: [method Settings.save]" in feedback
+    assert "[method old_focus]" not in feedback
+    assert "[method Settings.save]" in change.proposed_source
+    assert "[method old_focus]" not in change.proposed_source
+    assert docs.verify_modification_allowlist(source, change.proposed_source)
+    gd_file.write_text(change.proposed_source, encoding="utf-8")
+    assert validator.validate_file(gd_file) == []
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["scripts/core/settings.gd", "scripts/ui/components/input_remap_button.gd"],
+)
+def test_corrected_input_docstrings_pass_contract(validator, script):
+    """The PR's corrections for invalid input tags pass the production validator."""
+    assert validator.validate_file(PROJECT_ROOT / script) == []
 
 
 # -----------------------------------------------------------------------------

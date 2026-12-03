@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3 uid="uid://bafpwe0qf0vm0"]
+[gd_scene format=3 uid="uid://bafpwe0qf0vm0"]
 
 [ext_resource type="Script" uid="uid://dcr6gx3oaboj8" path="res://scripts/entities/weapon.gd" id="1_xasec"]
 
-[node name="WeaponManager" type="Node2D"]
+[node name="WeaponManager" type="Node2D" unique_id=1538990208]
 script = ExtResource("1_xasec")
