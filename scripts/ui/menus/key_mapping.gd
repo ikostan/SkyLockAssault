@@ -1,18 +1,33 @@
 ## Copyright (C) 2026 Egor Kostan
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## res://scripts/ui/menus/key_mapping.gd
+##
+## Key Mapping menu: device toggles, remap buttons, the conflict dialog and Reset.
+## Signal cleanup, Back / unexpected-exit handling, menu-stack navigation, the web overlay
+## swap on exit and focus are inherited from SettingsMenuBase (settings_menu_base.gd) (#1181).
+##
+## The scene root stays a CanvasLayer so the menu draws above the HUD; this script sits on its
+## full-screen Control child (KeyMapping), and Back frees the root (_get_node_to_free()).
+##
+## Key Mapping opens two ways:
+##   * From Options (options_menu._open_sub_menu()): Back returns to Options and shows its
+##     DOM buttons.
+##   * From the main menu's "Unbound Controls" dialog (Globals.load_key_mapping()): Back
+##     returns to the main menu and shows no Options buttons (#1165).
 
-extends CanvasLayer
+extends SettingsMenuBase
+
+## DOM overlay control owned by this menu (shown on open, hidden on both exit paths).
+const KEY_MAPPING_OVERLAY_IDS: Array[String] = ["controls-back-button"]
+## The main menu's Start button, relative to the main menu Panel restored by Back.
+## The path lookup is replaced by the menu stack in #1100.
+const MAIN_MENU_START_BUTTON_PATH: NodePath = "VBoxContainer/StartButton"
 
 ## Instance ID of the Key Mapping whose callback is in `window.controlsBackPressed`, or 0
 ## (#1166). Reading the slot back returns a new JavaScriptObject wrapper, so ownership is tracked
 ## here instead of by comparing callbacks.
 static var _window_callback_owner_id: int = 0
 
-# global
-var js_window: Variant
-var os_wrapper: OSWrapper = OSWrapper.new()
-var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
 # ── Conflict dialog (created in code – no scene edit needed) ─────
 var conflict_dialog: ConfirmationDialog
 var current_remap_button: InputRemapButton = null
@@ -20,7 +35,9 @@ var current_pending_event: InputEvent = null
 var current_conflicts: Array[String] = []
 # local
 var _controls_back_button_pressed_cb: Variant
-var _intentional_exit: bool = false
+## True once an exit path restored the Options menu (not the main menu), so the Options DOM
+## buttons are shown again. Set by _restore_previous_menu() on both exit paths.
+var _restored_options_menu: bool = false
 
 @onready var controls_back_button: Button = $Panel/Options/BtnContainer/ControlsBackButton
 @onready var controls_reset_button: Button = $Panel/Options/BtnContainer/ControlResetButton
@@ -32,17 +49,14 @@ var _intentional_exit: bool = false
 
 ## Initializes the controls menu.
 ##
-## Connects signals, configures process mode, and sets the initial device
-## selection using `set_pressed_no_signal` to prevent triggering audio
-## playback during initialization.
+## Connects signals (tracked: the base disconnects them on teardown) and sets the initial
+## device selection using `set_pressed_no_signal` to prevent triggering audio playback during
+## initialization.
 func _ready() -> void:
-	# Back button connection
-	if not controls_back_button.pressed.is_connected(_on_controls_back_button_pressed):
-		controls_back_button.pressed.connect(_on_controls_back_button_pressed)
+	super()  # process_mode = ALWAYS (usable while paused) + tree_exited -> teardown
 
-	# Reset button connection
-	if not controls_reset_button.pressed.is_connected(_on_reset_pressed):
-		controls_reset_button.pressed.connect(_on_reset_pressed)
+	safe_connect(controls_back_button.pressed, _on_controls_back_button_pressed)
+	safe_connect(controls_reset_button.pressed, _on_reset_pressed)
 
 	# Assign ButtonGroup for mutual exclusivity
 	keyboard.button_group = device_group
@@ -53,7 +67,6 @@ func _ready() -> void:
 	keyboard.set_pressed_no_signal(Settings.get_input_device() == "keyboard")
 	gamepad.set_pressed_no_signal(Settings.get_input_device() == "gamepad")
 
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	_grab_initial_focus()
 
 	# Conflicting key remap functionality/setup
@@ -67,17 +80,15 @@ func _ready() -> void:
 	conflict_dialog.get_cancel_button().text = "Cancel"
 	add_child(conflict_dialog)
 
-	conflict_dialog.confirmed.connect(_on_conflict_confirmed)
-	conflict_dialog.canceled.connect(_on_conflict_canceled)
+	safe_connect(conflict_dialog.confirmed, _on_conflict_confirmed)
+	safe_connect(conflict_dialog.canceled, _on_conflict_canceled)
 
 	Globals.log_message("Controls menu loaded.", Globals.LogLevel.DEBUG)
 
-	if os_wrapper.has_feature("web"):
+	if _is_web():
 		js_window = js_bridge_wrapper.get_interface("window")
 		if js_window:
-			js_bridge_wrapper.eval(
-				"document.getElementById('controls-back-button').style.display = 'block';", true
-			)
+			update_web_overlays(KEY_MAPPING_OVERLAY_IDS, [])
 			_controls_back_button_pressed_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_controls_back_button_pressed_js")
 			)
@@ -85,6 +96,100 @@ func _ready() -> void:
 			_window_callback_owner_id = get_instance_id()
 
 	update_all_remap_buttons()
+
+
+# ==============================================================================
+# SettingsMenuBase HOOKS
+# ==============================================================================
+
+
+func _get_menu_name() -> String:
+	return "Key Mapping Menu"
+
+
+## controls-back-button is shared by every Key Mapping: it belongs to this menu only while
+## this instance owns the `window` callback, or no instance does. A newer Key Mapping that took
+## over still needs it, so it is not hidden then (#1166).
+func _get_overlay_ids() -> Array[String]:
+	if _owns_web_back_button():
+		return KEY_MAPPING_OVERLAY_IDS
+	return []
+
+
+## The five Options buttons, only when an exit path restored the Options menu. When the
+## "Unbound Controls" dialog opened Key Mapping, the main menu comes back instead and owns
+## none of them (#1165). Not while a newer Key Mapping still owns the Back button: it is
+## open over Options.
+func _get_previous_menu_overlay_ids() -> Array[String]:
+	if _restored_options_menu and _owns_web_back_button():
+		return OPTIONS_MENU_OVERLAY_IDS
+	return []
+
+
+func _get_initial_focus_control() -> Control:
+	return keyboard
+
+
+## Device toggles, Back, Reset and every remap button count as "focus already inside".
+func _get_focus_controls() -> Array[Control]:
+	var controls: Array[Control] = [keyboard, gamepad, controls_back_button, controls_reset_button]
+	if not is_inside_tree():
+		return controls
+	for btn: Node in get_tree().get_nodes_in_group("remap_buttons"):
+		if btn is Control:
+			controls.append(btn)
+	return controls
+
+
+## Records which menu an exit path restored, for _get_previous_menu_overlay_ids().
+##
+## Recorded here, on both exit paths, rather than in _ready(): Options opens Key Mapping before
+## it pushes itself onto Globals.hidden_menus, so in _ready() the top of the stack is still the
+## menu below Options.
+## :rtype: Node
+func _restore_previous_menu() -> Node:
+	var prev_menu: Node = super()
+	_restored_options_menu = prev_menu is OptionsMenu
+	return prev_menu
+
+
+## Back path only: return focus to Options' Key Mapping button, or to Start when the main
+## menu comes back. The name and path checks are replaced by the menu stack in #1100.
+## :param prev_menu: The menu that was just restored.
+## :type prev_menu: Node
+## :rtype: void
+func _on_previous_menu_restored(prev_menu: Node) -> void:
+	if prev_menu is OptionsMenu:
+		(prev_menu as OptionsMenu).grab_focus_on_key_mapping_button()
+	elif prev_menu.name == "Panel" or prev_menu is Panel:
+		var start_button: Button = prev_menu.get_node_or_null(MAIN_MENU_START_BUTTON_PATH) as Button
+		if is_instance_valid(start_button):
+			# Deferred so the focus grab runs after the main menu is visible again.
+			start_button.call_deferred("grab_focus")
+			_log("Focus restored to Start Game button (deferred)", Globals.LogLevel.DEBUG)
+
+
+## Teardown hook (runs once, when the menu leaves the tree, before the base disconnects the
+## tracked signals): detaches the JS entry point from `window` if this menu still owns it.
+## On Back the slot was already cleared by the Back handler.
+## :rtype: void
+func _cleanup() -> void:
+	_unset_key_mapping_window_callbacks()
+	Globals.log_message("Key Mapping menu exited (left the tree).", Globals.LogLevel.DEBUG)
+
+
+## Back frees the CanvasLayer scene root, not just this Control, so no empty layer is left in
+## the tree. Falls back to this node when it was not instanced from the scene.
+## :rtype: Node
+func _get_node_to_free() -> Node:
+	if owner is CanvasLayer and is_instance_valid(owner):
+		return owner
+	return self
+
+
+# ==============================================================================
+# CONFLICT DIALOG
+# ==============================================================================
 
 
 ## Display a confirmation dialog when a duplicate input binding is detected.
@@ -154,6 +259,11 @@ func _clear_conflict_state() -> void:
 	current_conflicts.clear()
 
 
+# ==============================================================================
+# REMAP BUTTONS & RESET
+# ==============================================================================
+
+
 ## Updates all remap buttons.
 ## :rtype: void
 func update_all_remap_buttons() -> void:
@@ -179,97 +289,50 @@ func _on_reset_pressed() -> void:
 	Globals.log_message("Resetting " + device_type + " controls.", Globals.LogLevel.DEBUG)
 
 
+# ==============================================================================
+# BACK BUTTON & JS ENTRY POINT
+# ==============================================================================
+
+
+## Back button (Godot and JS overlay).
+##
+## Delegates to SettingsMenuBase._go_back(): restores exactly one previous menu, returns
+## focus there (_on_previous_menu_restored()), swaps the web overlays and frees this menu. A
+## second press before the free is ignored.
+## The `window` callback is cleared first, not at the deferred free: on web a second JS press
+## can arrive in between and must not reach the closing menu.
+## :rtype: void
 func _on_controls_back_button_pressed() -> void:
-	## Handles Back button press.
+	_unset_key_mapping_window_callbacks()
+	_go_back()
+
+
+func _on_controls_back_button_pressed_js(args: Array) -> void:
+	## JS callback for back press.
 	##
-	## Shows previous menu from stack, removes controls menu.
+	## Routes to signal handler.
 	##
-	## Restores focus to the "Key Mapping" button in OptionsMenu when returning.
-	##
-	## Hides web overlays if on web.
-	##
+	## :param args: Unused array from JS.
+	## :type args: Array
 	## :rtype: void
 	Globals.log_message(
-		"Back (controls_back_button) button pressed in controls.", Globals.LogLevel.DEBUG
+		"JS _controls_back_button_pressed_cb callback called with args: " + str(args),
+		Globals.LogLevel.DEBUG
 	)
-	# queue_free() frees the menu only at the end of the frame. A second Back before then (a
-	# double press or a JS burst) must not pop the menu stack or change the overlays again.
-	if _intentional_exit:
-		Globals.log_message(
-			"Back ignored: controls menu is already closing.", Globals.LogLevel.DEBUG
-		)
-		return
-	_intentional_exit = true
-	var hidden_menu_found: bool = false
-	# Only the Options menu owns the Options DOM buttons. When the main menu's "Unbound
-	# Controls" dialog opened Key Mapping, Back returns to the main menu instead (#1165).
-	var returned_to_options: bool = false
-	# Freed entries on the stack are skipped and the next valid menu is shown (#1211).
-	var prev_menu: Node = Globals.pop_hidden_menu()
-	if prev_menu != null:
-		prev_menu.visible = true
-		Globals.log_message("Showing menu: " + prev_menu.name, Globals.LogLevel.DEBUG)
-		hidden_menu_found = true
-		# NEW: When returning from Key Mapping menu → focus the Key Mapping button in Options
-		if prev_menu is OptionsMenu:
-			returned_to_options = true
-			(prev_menu as OptionsMenu).grab_focus_on_key_mapping_button()
-		# NEW: When returning to Main Menu → focus Start Game button
-		elif prev_menu.name == "Panel" or prev_menu is Panel:  # ← this is the fix
-			var start_button: Button = prev_menu.get_node_or_null("VBoxContainer/StartButton")
-			if is_instance_valid(start_button):
-				# Triple-deferred to be 100% sure after visibility change
-				start_button.call_deferred("call_deferred", "call_deferred", "grab_focus")
-				Globals.log_message(
-					"Focus restored to Start Game button (triple deferred)", Globals.LogLevel.DEBUG
-				)
-
-	# Decoupled cleanup: Run if web and js_window available, but gate eval on js_bridge_wrapper
-	if os_wrapper.has_feature("web") and js_window:
-		# controls-back-button is shared by every Key Mapping: hide it only if this instance owns
-		# it, or no instance does. A newer Key Mapping that took over still needs it (#1166).
-		var owns_back_button: bool = (
-			_window_callback_owner_id == get_instance_id() or _window_callback_owner_id == 0
-		)
-		_unset_key_mapping_window_callbacks()
-		# Hide controls-back-button even when no hidden menu is found. Show the Options buttons
-		# only when Back returns to the Options menu.
-		if js_bridge_wrapper:
-			var visible_ids: Array[String] = []
-			# Not while a newer Key Mapping still owns the Back button: it is open over Options.
-			if returned_to_options and owns_back_button:
-				visible_ids = SettingsMenuBase.OPTIONS_MENU_OVERLAY_IDS
-			var hidden_ids: Array[String] = []
-			if owns_back_button:
-				hidden_ids = ["controls-back-button"]
-			if not visible_ids.is_empty() or not hidden_ids.is_empty():
-				js_bridge_wrapper.eval(
-					SettingsMenuBase._build_overlay_js(visible_ids, hidden_ids), true
-				)
-	if not hidden_menu_found:
-		Globals.log_message("No hidden menu to show.", Globals.LogLevel.INFO)
-	queue_free()
+	_on_controls_back_button_pressed()
 
 
-## Unexpected exits (scene change, parent freed) skip the Back path, so clear the JS entry
-## point here too, and hide its overlay button so no shown control is left without a
-## callback (#1166).
-func _exit_tree() -> void:
-	# Only while this instance owns the slot: after Back (which already hid the button and reset
-	# the owner) or once a newer Key Mapping took over, the button belongs to someone else.
-	var owned_slot: bool = _window_callback_owner_id == get_instance_id()
-	_unset_key_mapping_window_callbacks()
-	if owned_slot and js_bridge_wrapper:
-		js_bridge_wrapper.eval(
-			SettingsMenuBase._build_overlay_js([], ["controls-back-button"]), true
-		)
-	Globals.log_message("Key Mapping menu exited (left the tree).", Globals.LogLevel.DEBUG)
+## True while controls-back-button belongs to this instance: it owns the `window` callback, or
+## no instance does (#1166).
+## :rtype: bool
+func _owns_web_back_button() -> bool:
+	return _window_callback_owner_id == 0 or _window_callback_owner_id == get_instance_id()
 
 
 ## Detaches the Key Mapping JS entry point from `window` (web only) and drops the callback ref.
 ##
 ## Clears the slot only while this instance owns it. Another Key Mapping can take it over before
-## this one exits: one reopened in the same frame as Back (this instance's _exit_tree() runs at
+## this one exits: one reopened in the same frame as Back (this instance's teardown runs at
 ## the end of the frame), or a second one opened while this one is still open. That instance's
 ## callback must stay (#1166). Idempotent.
 func _unset_key_mapping_window_callbacks() -> void:
@@ -288,35 +351,9 @@ func _drop_key_mapping_callback_refs() -> void:
 	_controls_back_button_pressed_cb = null
 
 
-func _on_controls_back_button_pressed_js(args: Array) -> void:
-	## JS callback for back press.
-	##
-	## Routes to signal handler.
-	##
-	## :param args: Unused array from JS.
-	## :type args: Array
-	## :rtype: void
-	Globals.log_message(
-		"JS _controls_back_button_pressed_cb callback called with args: " + str(args),
-		Globals.LogLevel.DEBUG
-	)
-	_on_controls_back_button_pressed()
-
-
-## Ensures "Keyboard" gets focus by default when the menu opens.
-## Uses the same safe logic as OptionsMenu so we don't fight controller navigation.
-func _grab_initial_focus() -> void:
-	var allowed_controls: Array[Control] = [
-		keyboard, gamepad, controls_back_button, controls_reset_button
-	]
-
-	# Add every remap button so the helper knows what's "inside" the menu
-	var remap_buttons: Array[Node] = get_tree().get_nodes_in_group("remap_buttons")
-	for btn: Node in remap_buttons:
-		if btn is Control:
-			allowed_controls.append(btn)
-
-	Globals.ensure_initial_focus(keyboard, allowed_controls, "Key Mapping Menu")  # candidate
+# ==============================================================================
+# DEVICE TOGGLES
+# ==============================================================================
 
 
 ## Callback triggered when the keyboard device toggle is interacted with.

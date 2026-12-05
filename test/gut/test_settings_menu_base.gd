@@ -17,6 +17,8 @@ signal ping
 var cleanup_calls: int = 0
 var connected_during_cleanup: bool = false
 var restored_menus: Array = []
+## Optional _get_node_to_free() override (SMB-17); null keeps the base default.
+var free_target: Node = null
 
 
 func _ready() -> void:
@@ -43,6 +45,10 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 func _cleanup() -> void:
 	cleanup_calls += 1
 	connected_during_cleanup = ping.is_connected(_on_ping)
+
+
+func _get_node_to_free() -> Node:
+	return free_target if free_target != null else super()
 """
 
 var _probe_script: GDScript
@@ -227,6 +233,27 @@ func test_smb_08_go_back_with_empty_stack() -> void:
 	var code := _last_eval_code()
 	assert_true(code.contains("'none'"), "Own overlays hidden")
 	assert_false(code.contains("controls-button"), "Options overlays untouched")
+
+
+## SMB-17 | Back frees _get_node_to_free(): the menu itself by default, or the node a subclass
+## returns (Key Mapping returns its CanvasLayer scene root, #1181).
+func test_smb_17_go_back_frees_node_to_free() -> void:
+	var probe := await _spawn_probe()
+	assert_same(probe._get_node_to_free(), probe, "Default: the menu itself")
+
+	var holder := Node.new()
+	add_child_autofree(holder)
+	var wrapped: Control = _probe_script.new()
+	wrapped.os_wrapper = OSWrapper.new()
+	holder.add_child(wrapped)
+	wrapped.free_target = holder
+	await get_tree().process_frame
+
+	wrapped._go_back()
+
+	assert_true(holder.is_queued_for_deletion(), "The returned node is queued for deletion")
+	await get_tree().process_frame
+	assert_false(is_instance_valid(wrapped), "The menu is freed with it")
 
 
 ## SMB-16 | Back, then the menu's own tree exit: the overlay swap happens once, in _go_back();

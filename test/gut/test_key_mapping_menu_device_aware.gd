@@ -14,7 +14,7 @@ const TEST_CONFIG_PATH: String = "user://test_key_mapping_device_aware.cfg"
 const TEST_BACKUP_PATH: String = "user://test_backup_device_aware.cfg"
 const DEFAULT_CONFIG_BACKUP: String = "user://settings_backup.cfg"
 
-var menu: CanvasLayer = null
+var menu: Control = null  # key_mapping.gd node; its CanvasLayer root is menu.owner
 var keyboard_btn: CheckButton = null
 var gamepad_btn: CheckButton = null
 var reset_btn: Button = null
@@ -75,8 +75,8 @@ func before_each() -> void:
 			if ev_gp:
 				InputMap.action_add_event(action, ev_gp)
 
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 
 	keyboard_btn = menu.get_node("Panel/Options/DeviceTypeContainer/Keyboard")
 	gamepad_btn = menu.get_node("Panel/Options/DeviceTypeContainer/Gamepad")
@@ -98,7 +98,7 @@ func before_each() -> void:
 ## Per-test cleanup.
 func after_each() -> void:
 	if is_instance_valid(menu):
-		menu.queue_free()
+		menu.owner.queue_free()
 	if FileAccess.file_exists(TEST_CONFIG_PATH):
 		DirAccess.remove_absolute(TEST_CONFIG_PATH)
 	await get_tree().process_frame

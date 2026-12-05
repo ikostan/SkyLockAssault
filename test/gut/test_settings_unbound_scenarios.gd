@@ -19,7 +19,7 @@ const DEFAULT_GAMEPAD_TYPE: String = "axis"  # From Settings.DEFAULT_GAMEPAD[spe
 const DEFAULT_GAMEPAD_AXIS: int = JOY_AXIS_LEFT_Y
 const DEFAULT_GAMEPAD_VALUE: float = -1.0
 
-var menu: CanvasLayer = null
+var menu: Control = null  # key_mapping.gd node; its CanvasLayer root is menu.owner
 var config: ConfigFile = ConfigFile.new()
 var speed_up_btn: InputRemapButton = null
 
@@ -43,8 +43,8 @@ func before_each() -> void:
 			InputMap.action_erase_events(action)
 		else:
 			InputMap.add_action(action)
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	speed_up_btn = menu.get_node("Panel/Options/KeyMapContainer/PlayerKeyMap/KeyMappingSpeedUp/SpeedUpInputRemap")
 	# Default keyboard
 	Settings.set_input_device("keyboard")
@@ -55,7 +55,7 @@ func before_each() -> void:
 ## Per-test: Free menu, delete temp.
 func after_each() -> void:
 	if is_instance_valid(menu):
-		menu.queue_free()
+		menu.owner.queue_free()
 	if FileAccess.file_exists(TEST_CONFIG_PATH):
 		DirAccess.remove_absolute(TEST_CONFIG_PATH)
 	await get_tree().process_frame

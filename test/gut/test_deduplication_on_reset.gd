@@ -10,7 +10,7 @@ extends GutTest
 
 const TEST_ACTION: String = "speed_up"
 
-var menu: CanvasLayer
+var menu: Control  # key_mapping.gd node; its CanvasLayer root is menu.owner
 
 
 ## Per-test: Setup menu with duplicate defaults manually added.
@@ -25,15 +25,15 @@ func before_each() -> void:
 	InputMap.action_add_event(TEST_ACTION, def_ev)
 	InputMap.action_add_event(TEST_ACTION, def_ev.duplicate())  # Duplicate
 	
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	menu.keyboard.button_pressed = true  # Keyboard mode
 
 
 ## Per-test: Free menu.
 func after_each() -> void:
 	if is_instance_valid(menu):
-		menu.queue_free()
+		menu.owner.queue_free()
 	await get_tree().process_frame
 
 

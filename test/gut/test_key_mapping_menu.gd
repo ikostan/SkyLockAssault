@@ -12,7 +12,7 @@
 
 extends GutTest
 
-var menu: CanvasLayer = null
+var menu: Control = null  # key_mapping.gd node; its CanvasLayer root is menu.owner
 var keyboard_btn: CheckButton = null
 var gamepad_btn: CheckButton = null
 var reset_btn: Button = null
@@ -24,8 +24,8 @@ func before_all() -> void:
 
 
 func before_each() -> void:
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()  # Adjust path if needed
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	# Get UI references
 	keyboard_btn = menu.get_node("Panel/Options/DeviceTypeContainer/Keyboard")
 	gamepad_btn = menu.get_node("Panel/Options/DeviceTypeContainer/Gamepad")
@@ -38,7 +38,7 @@ func before_each() -> void:
 
 func after_each() -> void:
 	if is_instance_valid(menu):
-		menu.queue_free()
+		menu.owner.queue_free()
 	# Restore default bindings so remaps from this test don't leak
 	Settings.reset_to_defaults("keyboard")
 	Settings.reset_to_defaults("gamepad")

@@ -59,19 +59,24 @@ func _add_options(on_web: bool = true) -> CanvasLayer:
 	return menu
 
 
-func _add_key_mapping(on_web: bool = true, callback: String = "mock_callback") -> CanvasLayer:
-	var menu: CanvasLayer = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
+## Returns the key_mapping.gd node; its scene root (a CanvasLayer) is menu.owner.
+func _add_key_mapping(on_web: bool = true, callback: String = "mock_callback") -> Control:
+	var menu: Control = GutTestHelper.key_mapping_menu_of(
+		load(GamePaths.KEY_MAPPING_SCENE).instantiate()
+	)
 	_inject_wrappers(menu, on_web, callback)
-	add_child_autofree(menu)
+	add_child_autofree(menu.owner)
 	return menu
 
 
-## Removes a menu from the tree, which runs its _exit_tree() like a scene change does.
+## Removes a menu from the tree, which runs its exit handling like a scene change does.
+## Key Mapping's scene root (menu.owner, a CanvasLayer) is removed, not just its menu node.
 ## Waits a frame first, so the focus calls the menu deferred in _ready() run while it's
 ## still in the tree.
 func _exit(menu: Node) -> void:
 	await get_tree().process_frame
-	menu.get_parent().remove_child(menu)
+	var node: Node = menu.owner if menu.owner is CanvasLayer else menu
+	node.get_parent().remove_child(node)
 
 
 func _assert_window_values(names: Array[String], expected: Variant, context: String) -> void:
@@ -252,7 +257,7 @@ func test_wcb_21_options_exit_with_detached_instance_restores_top_parent() -> vo
 
 ## WCB-06 | Key Mapping Back clears controlsBackPressed
 func test_wcb_06_key_mapping_back_clears_callback() -> void:
-	var menu: CanvasLayer = _add_key_mapping()
+	var menu: Control = _add_key_mapping()
 	assert_eq(_window.get("controlsBackPressed"), "mock_callback", "Registered on web")
 
 	menu._on_controls_back_button_pressed()
@@ -264,7 +269,7 @@ func test_wcb_06_key_mapping_back_clears_callback() -> void:
 
 ## WCB-07 | Unexpected Key Mapping exit (no Back) clears controlsBackPressed
 func test_wcb_07_key_mapping_unexpected_exit_clears_callback() -> void:
-	var menu: CanvasLayer = _add_key_mapping()
+	var menu: Control = _add_key_mapping()
 
 	await _exit(menu)
 
@@ -276,9 +281,9 @@ func test_wcb_07_key_mapping_unexpected_exit_clears_callback() -> void:
 
 ## WCB-08 | Key Mapping reopened in the same frame as Back keeps the new instance's callback
 func test_wcb_08_key_mapping_reopened_after_back_keeps_new_callback() -> void:
-	var old_menu: CanvasLayer = _add_key_mapping()
+	var old_menu: Control = _add_key_mapping()
 	old_menu._on_controls_back_button_pressed()  # clears now, frees at end of frame
-	var new_menu: CanvasLayer = _add_key_mapping()
+	var new_menu: Control = _add_key_mapping()
 	assert_eq(_window["controlsBackPressed"], "mock_callback", "New instance registered")
 
 	await get_tree().process_frame  # the old instance's _exit_tree() runs now
@@ -291,8 +296,8 @@ func test_wcb_08_key_mapping_reopened_after_back_keeps_new_callback() -> void:
 ## WCB-16 | Two Key Mappings open (Controls pressed twice): the older one's exit keeps the newer
 ## one's callback, and the newer one's exit still clears it
 func test_wcb_16_key_mapping_older_exit_keeps_newer_callback() -> void:
-	var older: CanvasLayer = _add_key_mapping(true, "cb_older")
-	var newer: CanvasLayer = _add_key_mapping(true, "cb_newer")
+	var older: Control = _add_key_mapping(true, "cb_older")
+	var newer: Control = _add_key_mapping(true, "cb_newer")
 	assert_eq(_window["controlsBackPressed"], "cb_newer", "The newer instance owns the slot")
 
 	await _exit(older)
@@ -309,7 +314,7 @@ func test_wcb_16_key_mapping_older_exit_keeps_newer_callback() -> void:
 
 ## WCB-17 | Two Key Mappings open: the older one's Back keeps the newer one's callback
 func test_wcb_17_key_mapping_older_back_keeps_newer_callback() -> void:
-	var older: CanvasLayer = _add_key_mapping(true, "cb_older")
+	var older: Control = _add_key_mapping(true, "cb_older")
 	_add_key_mapping(true, "cb_newer")
 
 	older._on_controls_back_button_pressed()
@@ -324,7 +329,7 @@ func test_wcb_17_key_mapping_older_back_keeps_newer_callback() -> void:
 
 ## WCB-09 | Off web: freeing Key Mapping touches no window
 func test_wcb_09_key_mapping_off_web_no_window_changes() -> void:
-	var menu: CanvasLayer = _add_key_mapping(false)
+	var menu: Control = _add_key_mapping(false)
 	menu.js_window = _window
 	_window["controlsBackPressed"] = "untouched"
 
@@ -337,7 +342,7 @@ func test_wcb_09_key_mapping_off_web_no_window_changes() -> void:
 
 ## WCB-10 | Key Mapping cleanup is safe to call twice
 func test_wcb_10_key_mapping_cleanup_twice_is_safe() -> void:
-	var menu: CanvasLayer = _add_key_mapping()
+	var menu: Control = _add_key_mapping()
 
 	menu._unset_key_mapping_window_callbacks()
 	menu._unset_key_mapping_window_callbacks()
@@ -350,10 +355,10 @@ func test_wcb_10_key_mapping_cleanup_twice_is_safe() -> void:
 ## WCB-22 | Key Mapping cleanup run twice, then a newer Key Mapping registers: the newer one keeps
 ## and later clears its slot
 func test_wcb_22_key_mapping_repeated_cleanup_keeps_later_owner() -> void:
-	var older: CanvasLayer = _add_key_mapping(true, "older_callback")
+	var older: Control = _add_key_mapping(true, "older_callback")
 	older._unset_key_mapping_window_callbacks()
 	older._unset_key_mapping_window_callbacks()
-	var newer: CanvasLayer = _add_key_mapping(true, "newer_callback")
+	var newer: Control = _add_key_mapping(true, "newer_callback")
 
 	await get_tree().process_frame
 
