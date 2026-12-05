@@ -131,8 +131,8 @@ func test_uidev_05_same_device_input_does_not_emit() -> void:
 ## go through the real input pipeline, so UiManager._input() handles them.
 func test_uidev_06_key_mapping_open_keeps_gamepad() -> void:
 	Settings.set_input_device("gamepad")
-	var menu: CanvasLayer = (load(GamePaths.KEY_MAPPING_SCENE) as PackedScene).instantiate()
-	add_child_autofree(menu)
+	var menu: Control = GutTestHelper.key_mapping_menu_of((load(GamePaths.KEY_MAPPING_SCENE) as PackedScene).instantiate())
+	add_child_autofree(menu.owner)
 	await wait_process_frames(1)
 	assert_true(menu.gamepad.button_pressed, "Precondition: the screen shows Gamepad")
 
@@ -151,8 +151,8 @@ func test_uidev_06_key_mapping_open_keeps_gamepad() -> void:
 ## UIDEV-07 | The Key Mapping toggle still switches the device while the screen is open.
 func test_uidev_07_key_mapping_toggle_switches_device() -> void:
 	Settings.set_input_device("gamepad")
-	var menu: CanvasLayer = (load(GamePaths.KEY_MAPPING_SCENE) as PackedScene).instantiate()
-	add_child_autofree(menu)
+	var menu: Control = GutTestHelper.key_mapping_menu_of((load(GamePaths.KEY_MAPPING_SCENE) as PackedScene).instantiate())
+	add_child_autofree(menu.owner)
 	await wait_process_frames(1)
 	# The toggle saves the device to Settings.CONFIG_PATH; after_each() restores the file.
 	_backup_settings_file()
@@ -165,10 +165,10 @@ func test_uidev_07_key_mapping_toggle_switches_device() -> void:
 ## UIDEV-08 | Once Key Mapping is closed, input switches the device again.
 func test_uidev_08_tracking_resumes_after_key_mapping_closes() -> void:
 	Settings.set_input_device("gamepad")
-	var menu: CanvasLayer = (load(GamePaths.KEY_MAPPING_SCENE) as PackedScene).instantiate()
-	add_child(menu)
+	var menu: Control = GutTestHelper.key_mapping_menu_of((load(GamePaths.KEY_MAPPING_SCENE) as PackedScene).instantiate())
+	add_child(menu.owner)
 	await wait_process_frames(1)
-	menu.queue_free()
+	menu.owner.queue_free()
 	await wait_process_frames(1)
 	assert_false(is_instance_valid(menu), "Precondition: the screen is freed")
 

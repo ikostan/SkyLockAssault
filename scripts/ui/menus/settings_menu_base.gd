@@ -2,8 +2,7 @@
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## res://scripts/ui/menus/settings_menu_base.gd
 ##
-## Shared base class for settings sub-menus (Gameplay, Audio and Advanced today; Key Mapping
-## next).
+## Shared base class for settings sub-menus (Gameplay, Audio, Advanced and Key Mapping).
 ##
 ## Owns the boilerplate every settings menu used to repeat:
 ##   * Signal cleanup: connections created by safe_connect() are tracked and removed on
@@ -16,7 +15,8 @@
 ##
 ## Exit paths (both restore at most one live menu):
 ##   Back button -> _go_back(): sets _intentional_exit, pops and shows the previous menu,
-##                  swaps overlays, queue_free(). The tree_exited that follows does NOT pop.
+##                  swaps overlays, frees _get_node_to_free() (this menu by default). The
+##                  tree_exited that follows does NOT pop.
 ##   Unexpected  -> tree_exited -> _teardown(): pops and shows the previous menu on every
 ##                  platform, then swaps overlays (web only).
 ##
@@ -25,8 +25,9 @@
 ## above.
 ##
 ## Subclasses call super() at the top of _ready() and override the virtual hooks below
-## (_get_menu_name, _get_overlay_ids, _get_initial_focus_control, _get_focus_controls,
-## _on_previous_menu_restored, _cleanup) as needed.
+## (_get_menu_name, _get_overlay_ids, _get_previous_menu_overlay_ids,
+## _get_initial_focus_control, _get_focus_controls, _on_previous_menu_restored, _cleanup,
+## _get_node_to_free) as needed.
 
 class_name SettingsMenuBase
 extends Control
@@ -185,7 +186,7 @@ func _go_back() -> void:
 		_log("No hidden menu to show.", Globals.LogLevel.INFO)
 		update_web_overlays([], _get_overlay_ids())
 
-	queue_free()
+	_get_node_to_free().queue_free()
 
 
 func _on_tree_exited() -> void:
@@ -315,6 +316,16 @@ func _on_previous_menu_restored(_prev_menu: Node) -> void:
 ## :rtype: void
 func _cleanup() -> void:
 	pass
+
+
+## Node that _go_back() frees. Defaults to this menu.
+##
+## A menu whose script sits on a child of its scene root returns the root instead, so Back
+## doesn't leave the empty root in the tree. Key Mapping does this: its root is a CanvasLayer
+## so it draws above the HUD (#1181).
+## :rtype: Node
+func _get_node_to_free() -> Node:
+	return self
 
 
 # ==============================================================================

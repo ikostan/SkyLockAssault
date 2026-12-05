@@ -44,8 +44,8 @@ func test_keyboard_toggle_triggers_check_sfx() -> void:
 	# 1. Instantiate the Key Mapping Menu
 	assert_true(FileAccess.file_exists(KEY_MAPPING_PATH), "Precondition: Scene path must exist on disk.")
 	var scene := load(KEY_MAPPING_PATH) as PackedScene
-	var menu := scene.instantiate()
-	add_child_autofree(menu)
+	var menu: Control = GutTestHelper.key_mapping_menu_of(scene.instantiate())
+	add_child_autofree(menu.owner)
 	await get_tree().process_frame
 
 	# 2. Extract the Keyboard button
@@ -75,8 +75,8 @@ func test_keyboard_toggle_triggers_check_sfx() -> void:
 func test_gamepad_toggle_triggers_check_sfx() -> void:
 	# 1. Instantiate the Key Mapping Menu
 	var scene := load(KEY_MAPPING_PATH) as PackedScene
-	var menu := scene.instantiate()
-	add_child_autofree(menu)
+	var menu: Control = GutTestHelper.key_mapping_menu_of(scene.instantiate())
+	add_child_autofree(menu.owner)
 	await get_tree().process_frame
 
 	# 2. Extract the Gamepad button
