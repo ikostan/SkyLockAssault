@@ -19,6 +19,8 @@
 ## KMB-11: Back, Reset and the conflict dialog are tracked connections, removed on exit.
 ## KMB-12: _get_node_to_free() falls back to the menu node when it has no CanvasLayer owner.
 ## KMB-13: a second open request while Key Mapping is open is ignored (Sourcery, PR #1345).
+## KMB-14: unexpected web exit restores only the opener's overlays.
+## KMB-15: other JS openers are blocked until Options is visible again.
 ##
 ## Remapping, conflicts, Reset and the device toggles keep their own suites
 ## (test_key_mapping_menu.gd, test_bindings_api.gd, test_input_remap_esc_cancel.gd, ...).
@@ -356,6 +358,43 @@ func test_kmb_10_window_callback_null_after_free() -> void:
 	assert_null(_window["controlsBackPressed"], "controlsBackPressed is null")
 
 
+## KMB-14 | Unexpected web exit restores the opener and swaps its overlays without Back.
+func test_kmb_14_unexpected_web_exit_restores_opener_overlays(
+	from_options: bool = use_parameters([true, false])
+) -> void:
+	var opener: Node
+	var menu: Control
+	if from_options:
+		var opened: Array = await _open_from_options()
+		opener = opened[0]
+		menu = opened[1]
+	else:
+		var opened: Array = await _open_from_unbound_dialog()
+		opener = opened[0]
+		menu = opened[2]
+	_make_web(menu)
+	var root: Node = menu.owner
+	assert_false(opener.visible)
+
+	root.queue_free()
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_false(is_instance_valid(root))
+	assert_true(opener.visible, "Unexpected exit restores the opener")
+	assert_eq(Globals.hidden_menus, [], "Only the opener was on the stack")
+	assert_null(_window["controlsBackPressed"], "The removed menu no longer handles JS Back")
+	var codes: Array[String] = _eval_codes()
+	assert_eq(codes.size(), 1, "Unexpected exit makes one overlay swap")
+	var code: String = "".join(codes)
+	assert_true(code.contains("getElementById('controls-back-button').style.display = 'none'"))
+	assert_eq(code.count("'block'"), OPTIONS_BUTTON_IDS.size() if from_options else 0)
+	for id: String in OPTIONS_BUTTON_IDS:
+		if from_options:
+			assert_true(code.contains("getElementById('%s').style.display = 'block'" % id))
+		else:
+			assert_false(code.contains(id), id + " is untouched on the main menu")
+
+
 # ==============================================================================
 # SIGNAL CLEANUP
 # ==============================================================================
@@ -429,3 +468,38 @@ func test_kmb_13_second_open_request_is_ignored() -> void:
 
 	assert_true(options.visible, "Options is shown once Key Mapping is gone")
 	assert_true(Globals.hidden_menus.is_empty(), "The stack is empty")
+
+
+## KMB-15 | Stale JS callbacks cannot open another submenu over Key Mapping. Once Back
+## restores Options, a fresh open request works again.
+func test_kmb_15_other_js_openers_are_blocked_until_options_returns() -> void:
+	var opened: Array = await _open_from_options()
+	var options: OptionsMenu = opened[0]
+	var menu: Control = opened[1]
+	var tree_root: Window = get_tree().root
+	var children_before: Array[Node] = tree_root.get_children()
+
+	options._on_audio_pressed_js([])
+	options._on_advanced_pressed_js([])
+	options._on_gameplay_settings_pressed_js([])
+
+	var unexpected_children: Array[Node] = []
+	for child: Node in tree_root.get_children():
+		if child not in children_before:
+			unexpected_children.append(child)
+			autofree(child)
+	assert_eq(unexpected_children, [], "No other submenu was added to the scene tree")
+	assert_eq(Globals.hidden_menus, [options], "No callback pushed Options again")
+	assert_false(options.visible, "Options remains hidden while Key Mapping is open")
+	if not unexpected_children.is_empty():
+		return
+
+	menu.controls_back_button.pressed.emit()
+	await wait_process_frames(SETTLE_FRAMES)
+	assert_true(options.visible, "Back restored Options")
+	assert_eq(Globals.hidden_menus, [])
+
+	options._on_controls_pressed_js([])
+	assert_not_null(_current_key_mapping(), "A new request can open Key Mapping again")
+	assert_false(options.visible)
+	assert_eq(Globals.hidden_menus, [options], "The new open pushed Options once")
