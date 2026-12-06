@@ -18,7 +18,8 @@
 ##                  swaps overlays, frees _get_node_to_free() (this menu by default). The
 ##                  tree_exited that follows does NOT pop.
 ##   Unexpected  -> tree_exited -> _teardown(): pops and shows the previous menu on every
-##                  platform, then swaps overlays (web only).
+##                  platform, returns focus to it (_on_previous_menu_restored()), then swaps
+##                  overlays (web only).
 ##
 ## Teardown runs at most once per instance: the subclass _cleanup() hook first, then the
 ## tracked signals are disconnected, then (unexpected exit only) the stack/overlay handling
@@ -197,7 +198,7 @@ func _on_tree_exited() -> void:
 ## Single, idempotent teardown shared by both exit paths.
 ##
 ## Order: subclass _cleanup() -> tracked signal disconnects -> (unexpected exit only) menu
-## stack restore and overlay swap. After Back, _go_back() already did both.
+## stack restore, focus and overlay swap. After Back, _go_back() already did all three.
 ## :rtype: void
 func _teardown() -> void:
 	if _torn_down:
@@ -219,6 +220,10 @@ func _teardown() -> void:
 			_get_menu_name() + " exited unexpectedly; restored menu: " + prev_menu.name,
 			Globals.LogLevel.DEBUG
 		)
+		# Focus can't be taken outside the tree (e.g. during shutdown), so only a menu that is
+		# still in it gets focus back (PR #1345).
+		if prev_menu.is_inside_tree() and not prev_menu.is_queued_for_deletion():
+			_on_previous_menu_restored(prev_menu)
 
 	var visible_ids: Array = _get_previous_menu_overlay_ids() if prev_menu != null else []
 	update_web_overlays(visible_ids, _get_overlay_ids())
@@ -302,8 +307,9 @@ func _get_focus_controls() -> Array[Control]:
 	return []
 
 
-## Called on the Back path only, right after the previous menu is shown.
-## Use it to restore focus in that menu.
+## Called right after the previous menu is shown, on Back and on an unexpected exit (on an
+## unexpected exit only while that menu is still in the tree). Use it to restore focus in that
+## menu.
 ## :param _prev_menu: The menu that was just restored.
 ## :type _prev_menu: Node
 ## :rtype: void

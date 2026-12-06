@@ -221,7 +221,8 @@ func test_kmb_03_back_from_dialog_path_focuses_start_deferred() -> void:
 # ==============================================================================
 
 
-## KMB-04 | Opened from Options, removed without Back: Options is shown again
+## KMB-04 | Opened from Options, removed without Back: Options is shown again and its Key Mapping
+## button gets focus (Sourcery, PR #1345)
 func test_kmb_04_unexpected_exit_restores_options() -> void:
 	var opened: Array = await _open_from_options()
 	var options: Node = opened[0]
@@ -234,12 +235,16 @@ func test_kmb_04_unexpected_exit_restores_options() -> void:
 	assert_true(Globals.hidden_menus.is_empty(), "Options was popped")
 	assert_false(menu._intentional_exit, "The exit did not go through Back")
 	root.free()
+	await wait_process_frames(SETTLE_FRAMES)
+	assert_true(options.key_mapping_button.has_focus(), "Key Mapping button regained focus")
 
 
-## KMB-05 | Opened from the dialog, removed without Back: the main menu is shown again
+## KMB-05 | Opened from the dialog, removed without Back: the main menu is shown again and
+## Start gets focus (Sourcery, PR #1345)
 func test_kmb_05_unexpected_exit_restores_main_menu() -> void:
 	var opened: Array = await _open_from_unbound_dialog()
 	var panel: Panel = opened[0]
+	var start_button: Button = opened[1]
 	var menu: Control = opened[2]
 	var root: Node = menu.owner
 
@@ -248,6 +253,8 @@ func test_kmb_05_unexpected_exit_restores_main_menu() -> void:
 	assert_true(panel.visible, "The main menu is shown")
 	assert_true(Globals.hidden_menus.is_empty(), "The main menu was popped")
 	root.free()
+	await wait_process_frames(1)
+	assert_true(start_button.has_focus(), "Start has focus")
 
 
 # ==============================================================================
