@@ -159,7 +159,7 @@ func _get_focus_controls() -> Array[Control]:
 	return [log_lvl_option, fps_toggle, advanced_back_button, advanced_reset_button]
 
 
-## Back path only: return focus to the Advanced Settings button in Options.
+## Both exit paths: return focus to the Advanced Settings button in Options.
 ## get_node_or_null(), so a previous menu without that button logs a warning, not an error.
 ## :param prev_menu: The menu that was just restored.
 ## :type prev_menu: Node

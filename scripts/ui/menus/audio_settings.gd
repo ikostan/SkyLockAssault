@@ -206,7 +206,7 @@ func _get_focus_controls() -> Array[Control]:
 	]
 
 
-## Back path only: return focus to the Audio button in Options, or to Start in the main menu.
+## Both exit paths: return focus to the Audio button in Options, or to Start in the main menu.
 ## The name / type checks are replaced by the menu stack in #1100.
 ## :param prev_menu: The menu that was just restored.
 ## :type prev_menu: Node

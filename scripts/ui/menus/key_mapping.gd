@@ -153,7 +153,7 @@ func _restore_previous_menu() -> Node:
 	return prev_menu
 
 
-## Back path only: return focus to Options' Key Mapping button, or to Start when the main
+## Both exit paths: return focus to Options' Key Mapping button, or to Start when the main
 ## menu comes back. The name and path checks are replaced by the menu stack in #1100.
 ## :param prev_menu: The menu that was just restored.
 ## :type prev_menu: Node
