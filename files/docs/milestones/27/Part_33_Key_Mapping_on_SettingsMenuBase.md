@@ -97,7 +97,7 @@ All three points were checked against `main` (`e839850`) before any code changed
 - **Rewritten for the root change:** `test_bindings_api.gd`, `test_deduplication_on_reset.gd`, `test_device_toggle_audio_regression.gd`, `test_input_remap_esc_cancel.gd`, `test_integration_key_mapping.gd`, `test_key_mapping_menu.gd`, `test_key_mapping_menu_device_aware.gd`, `test_key_mapping_web_overlays.gd`, `test_menu_window_callbacks.gd`, `test_settings_unbound_scenarios.gd`, `test_ui_manager_input_device.gd`.
   - KM-WEB-10 / 11 check that Back queues the `CanvasLayer` root for deletion (the menu node itself is freed with it).
   - In `test_menu_window_callbacks.gd`, `_exit()` removes Key Mapping's root, like a real scene change would.
-- **New `test/gut/test_key_mapping_settings_base.gd` (13 tests).** Key Mapping is opened through its two real openers, so the stack is built in the game's order:
+- **New `test/gut/test_key_mapping_settings_base.gd` (15 tests; KMB-14 runs once per opener).** Key Mapping is opened through its two real openers, so the stack is built in the game's order:
   - KMB-01: `CanvasLayer` root with no script; `KeyMapping` is a `SettingsMenuBase`, full screen, ignores the mouse, `PROCESS_MODE_ALWAYS`, keyboard focused; the focus list includes every remap button; `_get_node_to_free()` is the root.
   - KMB-02: Options path, Back: Options shown and popped, its Key Mapping button focused, Key Mapping and its root freed.
   - KMB-03: dialog path, Back: main menu shown, Start not focused at once, focused after one frame, `focus_entered` once; Key Mapping and its root freed.
@@ -110,6 +110,8 @@ All three points were checked against `main` (`e839850`) before any code changed
   - KMB-11: Back, Reset, `confirmed` and `canceled` are tracked while open and disconnected after exit.
   - KMB-12: without a `CanvasLayer` owner, `_get_node_to_free()` returns the menu node, never an unrelated parent.
   - KMB-13: Options' JS Controls callback fired twice opens one Key Mapping and pushes Options once; after an unexpected exit, Options is shown and the stack is empty (review fix, Key Change 7).
+  - KMB-14 *(CodeRabbit)*: web, unexpected exit, run for both openers: the opener is shown, the stack is empty, `controlsBackPressed` is `null`, and one eval hides `controls-back-button` and shows the five Options buttons (Options path) or none (dialog path).
+  - KMB-15 *(CodeRabbit)*: while Key Mapping is open, Options' Audio, Advanced and Gameplay JS openers add no sub-menu and push nothing; after Back, a new open request works and pushes Options once (Key Change 7 for the other three sub-menus).
 - **`test_settings_menu_base.gd`:** SMB-17: `_go_back()` frees `_get_node_to_free()`: the menu by default, or the node a subclass returns. The probe gained an optional `free_target` override; the other SMB tests don't set it.
   - Review (Key Change 8): SMB-07 rewritten. It asserted the focus hook was not called on an unexpected exit; it now asserts the hook gets the restored menu (the mock menu is now in the tree, through a new `in_tree` option of `_push_hidden_menu()`). SMB-18 keeps the old "no hook" case for a restored menu outside the tree.
 
@@ -159,6 +161,7 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 | With the focus fix (Key Change 8), full GUT suite               | 1,386/1,386 (126 scripts, 16,882 asserts): SMB-18 added; same engine-error lines in the log as before |
 | With the focus fix, gdUnit4                                     | 170/170                                                                |
 | With the focus fix, Playwright (same 16 tests)                  | 16/16                                                                  |
+| With CodeRabbit's KMB-14 / 15 (`66026cd`) and `301925b6`, full GUT suite | 1,388/1,388 (126 scripts, 16,917 asserts)                     |
 | Test names on `main` missing from this branch                   | None                                                                   |
 | gdUnit4 (`test/gdunit4`)                                        | 170/170                                                                |
 | Playwright `back_flow_test.py`, `no_error_logs_test.py`         | 3/3, including BACK-06 (Options → Controls → Back restores the five Options buttons) |
@@ -176,6 +179,10 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 | No early return in `_open_sub_menu()` (the PR's first commit)           | KMB-13           |
 | Teardown doesn't call `_on_previous_menu_restored()` (`e01638a`)        | KMB-04, 05; SMB-07 |
 | Focus hook called for a restored menu outside the tree                  | SMB-18           |
+| No early return in `_open_sub_menu()`, rerun with CodeRabbit's tests    | KMB-13, 15       |
+| Teardown skips the overlay swap on an unexpected exit                   | KMB-14; SMB-07, 09, 14 |
+| Options buttons shown on every exit (no "restored Options" check)       | KMB-09, 14       |
+| `_cleanup()` doesn't clear `controlsBackPressed`                        | KMB-14           |
 
 ---
 
@@ -185,6 +192,8 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 |----------|---------|---------|
 | Sourcery | Medium: duplicate opens corrupt the menu stack. Options' `controlsPressed` fired twice opened two Key Mappings and pushed Options twice; an unexpected exit of the older one then showed Options under the newer one | Fixed (Key Change 7): Options ignores open requests while a sub-menu covers it. KMB-13. |
 | Sourcery | Medium: restored menu loses focus. After an unexpected exit, `_teardown()` restored the opener without calling `_on_previous_menu_restored()` | Fixed (Key Change 8) in the base, for all four menus. KMB-04, 05; SMB-07, 18. |
+| Sourcery | Linked-issue check: 8 of 10 #1181 requirements met at `8cfdab6` (the PR description lacked the confirm-first results); for #621, 5 of 6 at `e01638a` and 4 of 6 at `3e54b2e` | PR description filled in, with the confirm-first results and `Closes #1181`. #621 rows 2 (state boundaries) and 3 (layout cost) are out of scope here: #621 sends them to #1100, and to #1180, which fixed the real cost (Audio's per-frame `_process()`). |
+| CodeRabbit | Generated tests (`66026cd`): KMB-14 / 15 | Both kept. Each fails when the code it covers is broken (Verification). |
 
 ---
 
@@ -194,7 +203,6 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 - **Audio, Gameplay and Advanced draw under the HUD message** (`Control` roots on layer 0, confirm-first point 1). It only shows while a HUD message is up and the menu is open during a game. Not filed yet.
 - **The "single deferred call" is checked by its effect** (no focus at once, focus by the next frame, one `focus_entered`). GUT can't tell one deferral from three nested ones, because Godot flushes nested deferred calls in the same pass.
 - **Line count:** `key_mapping.gd` went from 349 to 386 lines (131 removed, 168 added). The hook overrides, the restore-time opener check and their doc comments make up most of the added lines.
-- **PR description:** fill it from this note and add `Closes #1181`.
 - **Next in #621:** focus name and path checks move to the menu stack in #1100 (Milestone 40).
 
 ---
@@ -210,18 +218,18 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 | Options menu.   | <ul><li>`_open_sub_menu()` ignores a request while a sub-menu is open (review fix).</li></ul> | `scripts/ui/menus/options_menu.gd` |
 | Base menu.      | <ul><li>New `_get_node_to_free()` hook used by `_go_back()`; header lists all four menus.</li><li>Teardown returns focus to the restored menu on an unexpected exit (review fix).</li></ul> | `scripts/ui/menus/settings_menu_base.gd` |
 | Other menus.    | <ul><li>`_on_previous_menu_restored()` doc comments: both exit paths, not "Back path only" (no code change).</li></ul> | `scripts/ui/menus/audio_settings.gd`, `scripts/ui/menus/gameplay_settings.gd`, `scripts/ui/menus/advanced_settings.gd` |
-| GUT tests.      | <ul><li>New KMB suite (13, KMB-13 from review; KMB-04 / 05 focus asserts from review).</li><li>SMB-17, SMB-18; SMB-07 rewritten (review).</li><li>`GutTestHelper.key_mapping_menu_of()`; 11 suites rewritten for the root change, no case removed.</li></ul> | `test/gut/test_key_mapping_settings_base.gd`, `test/gut/test_settings_menu_base.gd`, `test/gut/gut_test_helper.gd`, and the suites listed in Key Change 6 |
+| GUT tests.      | <ul><li>New KMB suite (15: KMB-13 and the KMB-04 / 05 focus asserts from review; KMB-14 / 15 from CodeRabbit).</li><li>SMB-17, SMB-18; SMB-07 rewritten (review).</li><li>`GutTestHelper.key_mapping_menu_of()`; 11 suites rewritten for the root change, no case removed.</li></ul> | `test/gut/test_key_mapping_settings_base.gd`, `test/gut/test_settings_menu_base.gd`, `test/gut/gut_test_helper.gd`, and the suites listed in Key Change 6 |
 | Milestone note. | <ul><li>This note.</li></ul> | `files/docs/milestones/27/Part_33_Key_Mapping_on_SettingsMenuBase.md` |
 
 ### Assessment against linked issues
 
 | Issue                                                   | Objective                                                                 | Addressed | Explanation                                                        |
 |---------------------------------------------------------|---------------------------------------------------------------------------|-----------|--------------------------------------------------------------------|
-| <https://github.com/ikostan/SkyLockAssault/issues/1181> | The confirm-first results are recorded on the PR                          | ✅        | Confirm-first results (also to copy into the PR description).      |
+| <https://github.com/ikostan/SkyLockAssault/issues/1181> | The confirm-first results are recorded on the PR                          | ✅        | Confirm-first results, in this note and in the PR description.     |
 | <https://github.com/ikostan/SkyLockAssault/issues/1181> | `key_mapping.gd` uses `SettingsMenuBase`, no duplicated exit or overlay code | ✅     | Key Changes 2-5.                                                   |
 | <https://github.com/ikostan/SkyLockAssault/issues/1181> | Both opening paths return to the right menu and overlay                   | ✅        | KMB-02 to 05, 08, 09; Playwright BACK-06.                          |
 | <https://github.com/ikostan/SkyLockAssault/issues/1181> | Remapping behaves as before                                               | ⏳        | All remap, conflict, Reset and toggle suites pass; manual itch.io check still to do. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1181> | All GUT, gdUnit4, Playwright and lint jobs pass, with no test cases removed | ⏳      | All pass locally; CI not run yet (branch not pushed).              |
+| <https://github.com/ikostan/SkyLockAssault/issues/1181> | All GUT, gdUnit4, Playwright and lint jobs pass, with no test cases removed | ⏳      | All pass locally. CI's Pull Request Pipeline passed on `8cfdab6`; the runs on later commits were cancelled or still running when this note was written. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1181> | The PR's milestone note is added under `files/docs/milestones/`           | ✅        | This note.                                                         |
 
 ---
@@ -232,6 +240,7 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 
 - Filed #1181 from the #621 (Region 6) review, with the confirm-first steps, the implementation plan and the test list.
 - Picked #1181 as the next task and created the `move-key-mapping-onto-settingsmenubase` branch.
+- Opened #1345, pushed the refactor (`8cfdab6`) and both review fixes (`e01638a`, `c0513951`), and filled in the PR description.
 
 ### Bots / AI contributions
 
@@ -241,10 +250,15 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
     - Traced every way to open Key Mapping (two openers) and checked the dialog path's overlays on `main` (no bug since #1165).
   - **Verification**
     - Ran the full GUT and gdUnit4 suites, `gdlint` and `gdformat`, the desktop benchmark, and Playwright `back_flow_test.py` / `no_error_logs_test.py` on a local `Web_thread_off` build.
-    - Broke the code 6 ways to confirm the new tests fail (Verification).
+    - Broke the code 10 ways to confirm the new tests fail (Verification).
   - **Review fixes**
     - Reproduced Sourcery's duplicate-open finding with KMB-13, then fixed it in Options' `_open_sub_menu()` for all four sub-menus. Re-ran GUT, gdUnit4 and every Playwright suite that calls an Options opener on a new web build.
     - Reproduced Sourcery's focus finding (KMB-04 / 05, SMB-07 failing), then fixed it in the base's teardown for all four menus, with the in-tree guard (SMB-18). Re-ran GUT, gdUnit4 and the same Playwright suites on another web build.
+    - Fixed the four `_on_previous_menu_restored()` doc comments that still said "Back path only" (`301925b6`).
+    - Reviewed CodeRabbit's KMB-14 / 15: ran them, and broke the code they cover 4 ways to confirm they fail.
+    - Checked Sourcery's #621 rows against #621's own checkpoint answers, and drafted the PR description.
 - **@sourcery-ai**
   - Found the duplicate-open stack corruption and the lost focus after an unexpected exit (both Medium, both fixed).
-  - Posted the linked-issue check: 5 of 6 #621 requirements met at `e01638a`.
+  - Posted the linked-issue checks: 8 of 10 #1181 requirements met at `8cfdab6`; for #621, 5 of 6 at `e01638a` and 4 of 6 at `3e54b2e`.
+- **@coderabbitai**
+  - Generated KMB-14 / 15 (`66026cd`): overlays after an unexpected web exit for both openers, and the other three Options JS openers blocked while Key Mapping is open.

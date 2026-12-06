@@ -102,6 +102,7 @@ func _push_hidden_menu(menu_name: String, in_tree: bool = false) -> Control:
 	Globals.hidden_menus.push_back(menu)
 	return menu
 
+
 func _last_eval_code() -> String:
 	return str(get_call_parameters(_mock_js, "eval")[0])
 

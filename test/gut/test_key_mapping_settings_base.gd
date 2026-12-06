@@ -154,7 +154,9 @@ func test_kmb_01_canvas_layer_root_with_settings_menu_base_child() -> void:
 	assert_same(menu.owner, root, "The menu node is owned by the scene root")
 	assert_eq(menu.process_mode, Node.PROCESS_MODE_ALWAYS, "Base _ready() ran: usable when paused")
 	assert_true(menu.tree_exited.is_connected(menu._on_tree_exited), "Base teardown hook set")
-	assert_eq(menu.mouse_filter, Control.MOUSE_FILTER_IGNORE, "Full-screen node lets clicks through")
+	assert_eq(
+		menu.mouse_filter, Control.MOUSE_FILTER_IGNORE, "Full-screen node lets clicks through"
+	)
 	assert_eq(menu.anchor_right, 1.0, "Full width, so the Panel stays centered")
 	assert_eq(menu.anchor_bottom, 1.0, "Full height, so the Panel stays centered")
 	assert_eq(menu._get_menu_name(), "Key Mapping Menu")
