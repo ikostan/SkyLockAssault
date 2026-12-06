@@ -411,11 +411,20 @@ func _open_sub_menu(scene: PackedScene, log_msg: String) -> void:
 	## Logs the action, adds instance to root, hides current menu,
 	## and hides web overlays if applicable.
 	##
+	## Ignored while Options is hidden behind a sub-menu it already opened. The JS callbacks
+	## (window.controlsPressed etc.) stay registered after the DOM buttons are hidden, so a
+	## second call would open a second sub-menu and push Options twice (PR #1345).
+	##
 	## :param scene: The PackedScene to instantiate.
 	## :type scene: PackedScene
 	## :param log_msg: The message to log.
 	## :type log_msg: String
 	## :rtype: void
+	if not visible:
+		Globals.log_message(
+			"Options: a sub-menu is already open; ignored: " + log_msg, Globals.LogLevel.DEBUG
+		)
+		return
 	Globals.log_message(log_msg, Globals.LogLevel.DEBUG)
 	var instance: Node = scene.instantiate()
 	get_tree().root.add_child(instance)

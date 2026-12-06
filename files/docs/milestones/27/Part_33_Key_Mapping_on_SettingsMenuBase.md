@@ -6,7 +6,7 @@
 ## PR Summary
 
 **Title:** Move Key Mapping onto SettingsMenuBase  
-**PR:** not opened yet  
+**PR:** [#1345](https://github.com/ikostan/SkyLockAssault/pull/1345)  
 **Branch:** `move-key-mapping-onto-settingsmenubase` → `main`  
 **Author:** @ikostan  
 **Resolves:**
@@ -97,7 +97,7 @@ All three points were checked against `main` (`e839850`) before any code changed
 - **Rewritten for the root change:** `test_bindings_api.gd`, `test_deduplication_on_reset.gd`, `test_device_toggle_audio_regression.gd`, `test_input_remap_esc_cancel.gd`, `test_integration_key_mapping.gd`, `test_key_mapping_menu.gd`, `test_key_mapping_menu_device_aware.gd`, `test_key_mapping_web_overlays.gd`, `test_menu_window_callbacks.gd`, `test_settings_unbound_scenarios.gd`, `test_ui_manager_input_device.gd`.
   - KM-WEB-10 / 11 check that Back queues the `CanvasLayer` root for deletion (the menu node itself is freed with it).
   - In `test_menu_window_callbacks.gd`, `_exit()` removes Key Mapping's root, like a real scene change would.
-- **New `test/gut/test_key_mapping_settings_base.gd` (12 tests).** Key Mapping is opened through its two real openers, so the stack is built in the game's order:
+- **New `test/gut/test_key_mapping_settings_base.gd` (13 tests).** Key Mapping is opened through its two real openers, so the stack is built in the game's order:
   - KMB-01: `CanvasLayer` root with no script; `KeyMapping` is a `SettingsMenuBase`, full screen, ignores the mouse, `PROCESS_MODE_ALWAYS`, keyboard focused; the focus list includes every remap button; `_get_node_to_free()` is the root.
   - KMB-02: Options path, Back: Options shown and popped, its Key Mapping button focused, Key Mapping and its root freed.
   - KMB-03: dialog path, Back: main menu shown, Start not focused at once, focused after one frame, `focus_entered` once; Key Mapping and its root freed.
@@ -109,7 +109,14 @@ All three points were checked against `main` (`e839850`) before any code changed
   - KMB-10: `controlsBackPressed` is `null` once Key Mapping is freed.
   - KMB-11: Back, Reset, `confirmed` and `canceled` are tracked while open and disconnected after exit.
   - KMB-12: without a `CanvasLayer` owner, `_get_node_to_free()` returns the menu node, never an unrelated parent.
+  - KMB-13: Options' JS Controls callback fired twice opens one Key Mapping and pushes Options once; after an unexpected exit, Options is shown and the stack is empty (review fix, Key Change 7).
 - **`test_settings_menu_base.gd`:** SMB-17: `_go_back()` frees `_get_node_to_free()`: the menu by default, or the node a subclass returns. The probe gained an optional `free_target` override; the other SMB tests don't set it.
+
+### 7. One sub-menu at a time (`options_menu.gd`, review fix)
+
+- `_open_sub_menu()` returns early while Options is hidden behind a sub-menu it already opened.
+- The DOM buttons are hidden once a sub-menu opens, but `window.controlsPressed` (and the Audio, Advanced and Gameplay callbacks) stay registered. A second call opened a second sub-menu and pushed Options twice. Then Back or an unexpected exit of one of them showed Options while the other was still open. This was already possible on `main` through Back; the base's unexpected-exit restore added a second way.
+- The fix covers all four sub-menus, since they share `_open_sub_menu()`. A Back and a reopen in the same JS call still work: Back shows Options before the reopen runs (PW-CB-06 passes).
 
 ---
 
@@ -138,6 +145,9 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 |-----------------------------------------------------------------|------------------------------------------------------------------------|
 | `main` (`e839850`), full GUT suite                              | 1,371/1,371 (125 scripts, 16,782 asserts)                              |
 | This branch, full GUT suite                                     | 1,384/1,384 (126 scripts, 16,873 asserts): 12 KMB + SMB-17 added       |
+| With the Options fix (Key Change 7), full GUT suite             | 1,385/1,385 (126 scripts, 16,878 asserts): KMB-13 added               |
+| With the Options fix, gdUnit4                                   | 170/170                                                                |
+| With the Options fix, Playwright (every suite that calls an Options JS opener, plus `no_error_logs_test.py`) | 16/16 |
 | Test names on `main` missing from this branch                   | None                                                                   |
 | gdUnit4 (`test/gdunit4`)                                        | 170/170                                                                |
 | Playwright `back_flow_test.py`, `no_error_logs_test.py`         | 3/3, including BACK-06 (Options → Controls → Back restores the five Options buttons) |
@@ -152,6 +162,15 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 | Options buttons shown on every Back (no "restored Options" check)       | KMB-09           |
 | `_get_node_to_free()` returns `self` (Back frees only the child)        | KMB-01, 02, 03   |
 | Opener recorded in `_ready()` from the stack top (the issue's approach) | KMB-08           |
+| No early return in `_open_sub_menu()` (the PR's first commit)           | KMB-13           |
+
+---
+
+## Review
+
+| Reviewer | Finding | Outcome |
+|----------|---------|---------|
+| Sourcery | Medium: duplicate opens corrupt the menu stack. Options' `controlsPressed` fired twice opened two Key Mappings and pushed Options twice; an unexpected exit of the older one then showed Options under the newer one | Fixed (Key Change 7): Options ignores open requests while a sub-menu covers it. KMB-13. |
 
 ---
 
@@ -174,8 +193,9 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
 |-----------------|---------|-------|
 | Key Mapping.    | <ul><li>Extends `SettingsMenuBase`; base Back / teardown; focus, overlay and restore hooks; tracked connections.</li><li>Opener read on restore; single deferred Start focus; Back frees the `CanvasLayer` root.</li></ul> | `scripts/ui/menus/key_mapping.gd` |
 | Scene.          | <ul><li>Script moved from the `CanvasLayer` root to a full-screen `KeyMapping` `Control` child; nodes and connections re-parented.</li></ul> | `scenes/key_mapping_menu.tscn` |
+| Options menu.   | <ul><li>`_open_sub_menu()` ignores a request while a sub-menu is open (review fix).</li></ul> | `scripts/ui/menus/options_menu.gd` |
 | Base menu.      | <ul><li>New `_get_node_to_free()` hook used by `_go_back()`; header lists all four menus.</li></ul> | `scripts/ui/menus/settings_menu_base.gd` |
-| GUT tests.      | <ul><li>New KMB suite (12).</li><li>SMB-17.</li><li>`GutTestHelper.key_mapping_menu_of()`; 11 suites rewritten for the root change, no case removed.</li></ul> | `test/gut/test_key_mapping_settings_base.gd`, `test/gut/test_settings_menu_base.gd`, `test/gut/gut_test_helper.gd`, and the suites listed in Key Change 6 |
+| GUT tests.      | <ul><li>New KMB suite (13, KMB-13 from review).</li><li>SMB-17.</li><li>`GutTestHelper.key_mapping_menu_of()`; 11 suites rewritten for the root change, no case removed.</li></ul> | `test/gut/test_key_mapping_settings_base.gd`, `test/gut/test_settings_menu_base.gd`, `test/gut/gut_test_helper.gd`, and the suites listed in Key Change 6 |
 | Milestone note. | <ul><li>This note.</li></ul> | `files/docs/milestones/27/Part_33_Key_Mapping_on_SettingsMenuBase.md` |
 
 ### Assessment against linked issues
@@ -206,4 +226,8 @@ Run locally with Godot 4.7.1-stable, GUT 9.7.1 and gdUnit4 v6.2.0, set up as `gu
     - Traced every way to open Key Mapping (two openers) and checked the dialog path's overlays on `main` (no bug since #1165).
   - **Verification**
     - Ran the full GUT and gdUnit4 suites, `gdlint` and `gdformat`, the desktop benchmark, and Playwright `back_flow_test.py` / `no_error_logs_test.py` on a local `Web_thread_off` build.
-    - Broke the code 3 ways to confirm the new tests fail (Verification).
+    - Broke the code 4 ways to confirm the new tests fail (Verification).
+  - **Review fixes**
+    - Reproduced Sourcery's duplicate-open finding with KMB-13, then fixed it in Options' `_open_sub_menu()` for all four sub-menus. Re-ran GUT, gdUnit4 and every Playwright suite that calls an Options opener on a new web build.
+- **@sourcery-ai**
+  - Found the duplicate-open stack corruption (Medium, fixed).

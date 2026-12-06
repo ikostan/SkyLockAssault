@@ -18,6 +18,7 @@
 ## KMB-10: controlsBackPressed is null once Key Mapping is freed.
 ## KMB-11: Back, Reset and the conflict dialog are tracked connections, removed on exit.
 ## KMB-12: _get_node_to_free() falls back to the menu node when it has no CanvasLayer owner.
+## KMB-13: a second open request while Key Mapping is open is ignored (Sourcery, PR #1345).
 ##
 ## Remapping, conflicts, Reset and the device toggles keep their own suites
 ## (test_key_mapping_menu.gd, test_bindings_api.gd, test_input_remap_esc_cancel.gd, ...).
@@ -388,3 +389,36 @@ func test_kmb_12_node_to_free_falls_back_to_self() -> void:
 
 	assert_same(bare._get_node_to_free(), bare, "A non-CanvasLayer owner is not freed")
 	holder.free()
+
+
+# ==============================================================================
+# DUPLICATE OPEN
+# ==============================================================================
+
+
+## KMB-13 | Options' JS Controls callback fired twice (the DOM buttons are hidden after the first
+## call, but window.controlsPressed stays registered): one Key Mapping opens and Options is
+## pushed once, so a later Back or unexpected exit restores Options only after Key Mapping is
+## closed (Sourcery, PR #1345)
+func test_kmb_13_second_open_request_is_ignored() -> void:
+	var options: Node = load(GamePaths.OPTIONS_MENU_SCENE).instantiate()
+	add_child_autofree(options)
+	await wait_process_frames(1)
+
+	options._on_controls_pressed_js([])
+	options._on_controls_pressed_js([])  # same burst, before anything settles
+	await wait_process_frames(SETTLE_FRAMES)
+
+	assert_eq(
+		get_tree().get_nodes_in_group("key_mapping_menu").size(), 1, "One Key Mapping is open"
+	)
+	assert_eq(Globals.hidden_menus, [options], "Options is on the stack once")
+	assert_false(options.visible, "Options stays hidden behind Key Mapping")
+
+	var menu: Control = _current_key_mapping()
+	var root: Node = menu.owner
+	root.get_parent().remove_child(root)  # unexpected exit
+	root.free()
+
+	assert_true(options.visible, "Options is shown once Key Mapping is gone")
+	assert_true(Globals.hidden_menus.is_empty(), "The stack is empty")
