@@ -24,7 +24,7 @@ const TEST_CONFIG_PATH: String = "user://settings.cfg"
 const KEY_W_CODE: int = Key.KEY_W
 const KEY_Z_CODE: int = Key.KEY_Z
 
-var menu: CanvasLayer = null
+var menu: Control = null  # key_mapping.gd node; its CanvasLayer root is menu.owner
 # New variable to prevent cross-suite state leakage
 var _original_input_device: String = "keyboard"
 
@@ -67,7 +67,7 @@ func before_each() -> void:
 ## Per-test cleanup: Free menu and delete test configuration files.
 func after_each() -> void:
 	if is_instance_valid(menu):
-		menu.queue_free()
+		menu.owner.queue_free()
 	if FileAccess.file_exists(TEST_CONFIG_PATH):
 		var err: Error = DirAccess.remove_absolute(TEST_CONFIG_PATH)
 		assert_eq(err, OK)
@@ -116,8 +116,8 @@ func test_int_01_load_to_ui() -> void:
 	assert_eq(key_ev.physical_keycode, KEY_Z_CODE, "Loaded keycode should match config")
 	
 	# Instantiate menu and add to tree (UI updates in _ready via update_button_text)
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	
 	# Get specific remap button for test action (keyboard default)
 	var speed_up_btn: InputRemapButton = menu.get_node("Panel/Options/KeyMapContainer/PlayerKeyMap/KeyMappingSpeedUp/SpeedUpInputRemap")
@@ -141,8 +141,8 @@ func test_int_02_remap_persist() -> void:
 	gut.p("INT-02: Remap updates InputMap/UI, saves to config; reload restores to disk/UI sync.")
 	# Setup: Default mapping (assume reset sets to "W"); instantiate menu
 	Settings.reset_to_defaults("keyboard")  # Ensure defaults loaded
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	
 	var speed_up_btn: InputRemapButton = menu.get_node("Panel/Options/KeyMapContainer/PlayerKeyMap/KeyMappingSpeedUp/SpeedUpInputRemap")
 	assert_eq(speed_up_btn.text, "W", "Should start with default 'W'")
@@ -203,8 +203,8 @@ func test_int_03_reset_via_ui() -> void:
 	config.save_encrypted_pass(TEST_CONFIG_PATH, Globals.save_encryption_pass)
 	
 	Settings.load_input_mappings()
-	menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	var speed_up_btn: InputRemapButton = menu.get_node("Panel/Options/KeyMapContainer/PlayerKeyMap/KeyMappingSpeedUp/SpeedUpInputRemap")
 	assert_eq(speed_up_btn.text, "Z", "Should start with custom 'Z'")
 	

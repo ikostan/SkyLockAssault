@@ -14,6 +14,17 @@ const MUTE_CUTOFF_WAIT: float = AudioConstants.MUTE_HARDWARE_DELAY + 0.1
 
 const PLAYER_SCRIPT_PATH: String = GamePaths.PLAYER
 
+## Path from the Key Mapping scene root to the Control child that carries key_mapping.gd. The
+## root stays a CanvasLayer so the menu draws above the HUD (#1181).
+const KEY_MAPPING_MENU_NODE: NodePath = "KeyMapping"
+
+
+## Returns the Key Mapping menu (the node with key_mapping.gd) inside an instanced
+## key_mapping_menu.tscn root. Add, remove and free the root; call menu methods on the result.
+## [param scene_root]: The instanced key_mapping_menu.tscn root (a CanvasLayer).
+static func key_mapping_menu_of(scene_root: Node) -> Control:
+	return scene_root.get_node(KEY_MAPPING_MENU_NODE) as Control
+
 
 ## Helper to safely hard-free a node without causing engine crashes.
 ## Asserts the node is valid and safe to instantly destroy.

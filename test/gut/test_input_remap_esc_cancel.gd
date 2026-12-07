@@ -277,8 +277,8 @@ func test_probe_sees_esc_when_button_not_listening() -> void:
 ## In the real Key Mapping menu, Esc cancels a keyboard remap and the menu stays open.
 func test_esc_in_key_mapping_menu_keeps_menu_open() -> void:
 	Settings._add_missing_defaults(ConfigFile.new())
-	var menu: CanvasLayer = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(menu)
+	var menu: Control = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(menu.owner)
 	var keyboard_btn: CheckButton = menu.get_node("Panel/Options/DeviceTypeContainer/Keyboard")
 	var gamepad_btn: CheckButton = menu.get_node("Panel/Options/DeviceTypeContainer/Gamepad")
 	# Select Keyboard without emitting toggled: _on_keyboard_toggled() would save the device
@@ -310,12 +310,12 @@ func test_esc_in_key_mapping_menu_keeps_menu_open() -> void:
 	assert_eq(left_btn.text, text_before, "Esc must restore the button text.")
 	assert_true(is_instance_valid(menu), "The Key Mapping menu must stay open.")
 	assert_true(menu.is_inside_tree(), "The Key Mapping menu must stay in the tree.")
-	assert_false(menu.is_queued_for_deletion(), "Esc must not close the Key Mapping menu.")
+	assert_false(menu.owner.is_queued_for_deletion(), "Esc must not close the Key Mapping menu.")
 	assert_false(InputProbe.has_escape(probe.unhandled_events))
 	assert_true(_config_unchanged(), "Esc must not save the input mappings.")
 
 	probe.queue_free()
-	menu.queue_free()
+	menu.owner.queue_free()
 
 
 ## Esc while listening on gamepad does nothing, as before: the button keeps listening.

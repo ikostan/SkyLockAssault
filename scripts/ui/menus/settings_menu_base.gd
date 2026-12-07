@@ -2,8 +2,7 @@
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## res://scripts/ui/menus/settings_menu_base.gd
 ##
-## Shared base class for settings sub-menus (Gameplay, Audio and Advanced today; Key Mapping
-## next).
+## Shared base class for settings sub-menus (Gameplay, Audio, Advanced and Key Mapping).
 ##
 ## Owns the boilerplate every settings menu used to repeat:
 ##   * Signal cleanup: connections created by safe_connect() are tracked and removed on
@@ -16,17 +15,20 @@
 ##
 ## Exit paths (both restore at most one live menu):
 ##   Back button -> _go_back(): sets _intentional_exit, pops and shows the previous menu,
-##                  swaps overlays, queue_free(). The tree_exited that follows does NOT pop.
+##                  swaps overlays, frees _get_node_to_free() (this menu by default). The
+##                  tree_exited that follows does NOT pop.
 ##   Unexpected  -> tree_exited -> _teardown(): pops and shows the previous menu on every
-##                  platform, then swaps overlays (web only).
+##                  platform, returns focus to it (_on_previous_menu_restored()), then swaps
+##                  overlays (web only).
 ##
 ## Teardown runs at most once per instance: the subclass _cleanup() hook first, then the
 ## tracked signals are disconnected, then (unexpected exit only) the stack/overlay handling
 ## above.
 ##
 ## Subclasses call super() at the top of _ready() and override the virtual hooks below
-## (_get_menu_name, _get_overlay_ids, _get_initial_focus_control, _get_focus_controls,
-## _on_previous_menu_restored, _cleanup) as needed.
+## (_get_menu_name, _get_overlay_ids, _get_previous_menu_overlay_ids,
+## _get_initial_focus_control, _get_focus_controls, _on_previous_menu_restored, _cleanup,
+## _get_node_to_free) as needed.
 
 class_name SettingsMenuBase
 extends Control
@@ -185,7 +187,7 @@ func _go_back() -> void:
 		_log("No hidden menu to show.", Globals.LogLevel.INFO)
 		update_web_overlays([], _get_overlay_ids())
 
-	queue_free()
+	_get_node_to_free().queue_free()
 
 
 func _on_tree_exited() -> void:
@@ -196,7 +198,7 @@ func _on_tree_exited() -> void:
 ## Single, idempotent teardown shared by both exit paths.
 ##
 ## Order: subclass _cleanup() -> tracked signal disconnects -> (unexpected exit only) menu
-## stack restore and overlay swap. After Back, _go_back() already did both.
+## stack restore, focus and overlay swap. After Back, _go_back() already did all three.
 ## :rtype: void
 func _teardown() -> void:
 	if _torn_down:
@@ -218,6 +220,10 @@ func _teardown() -> void:
 			_get_menu_name() + " exited unexpectedly; restored menu: " + prev_menu.name,
 			Globals.LogLevel.DEBUG
 		)
+		# Focus can't be taken outside the tree (e.g. during shutdown), so only a menu that is
+		# still in it gets focus back (PR #1345).
+		if prev_menu.is_inside_tree() and not prev_menu.is_queued_for_deletion():
+			_on_previous_menu_restored(prev_menu)
 
 	var visible_ids: Array = _get_previous_menu_overlay_ids() if prev_menu != null else []
 	update_web_overlays(visible_ids, _get_overlay_ids())
@@ -301,8 +307,9 @@ func _get_focus_controls() -> Array[Control]:
 	return []
 
 
-## Called on the Back path only, right after the previous menu is shown.
-## Use it to restore focus in that menu.
+## Called right after the previous menu is shown, on Back and on an unexpected exit (on an
+## unexpected exit only while that menu is still in the tree). Use it to restore focus in that
+## menu.
 ## :param _prev_menu: The menu that was just restored.
 ## :type _prev_menu: Node
 ## :rtype: void
@@ -315,6 +322,16 @@ func _on_previous_menu_restored(_prev_menu: Node) -> void:
 ## :rtype: void
 func _cleanup() -> void:
 	pass
+
+
+## Node that _go_back() frees. Defaults to this menu.
+##
+## A menu whose script sits on a child of its scene root returns the root instead, so Back
+## doesn't leave the empty root in the tree. Key Mapping does this: its root is a CanvasLayer
+## so it draws above the HUD (#1181).
+## :rtype: Node
+func _get_node_to_free() -> Node:
+	return self
 
 
 # ==============================================================================

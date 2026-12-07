@@ -113,7 +113,7 @@ func _get_focus_controls() -> Array[Control]:
 	return [difficulty_slider, gameplay_back_button, gameplay_reset_button]
 
 
-## Back path only: return focus to the Gameplay Settings button in the Options menu.
+## Both exit paths: return focus to the Gameplay Settings button in the Options menu.
 func _on_previous_menu_restored(prev_menu: Node) -> void:
 	if prev_menu is OptionsMenu:
 		(prev_menu as OptionsMenu).grab_focus_on_gameplay_settings_button()

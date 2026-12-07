@@ -26,7 +26,7 @@ var _saved_device: String = ""
 var _had_config: bool = false
 var _saved_config: PackedByteArray = PackedByteArray()
 var _main_scene: MainScene = null
-var _menu: CanvasLayer = null
+var _menu: Control = null  # key_mapping.gd node; its CanvasLayer root is _menu.owner
 
 
 func before_each() -> void:
@@ -47,7 +47,7 @@ func before_each() -> void:
 func after_each() -> void:
 	get_tree().paused = false
 	if is_instance_valid(_menu):
-		_menu.free()
+		_menu.owner.free()
 	_menu = null
 	if is_instance_valid(_main_scene):
 		GutHelper.safe_hard_free(_main_scene)
@@ -391,8 +391,8 @@ func test_ui_02_key_mapping_does_not_call_main_scene() -> void:
 
 ## UI-03 | Confirming the conflict dialog moves the input and emits bindings_changed once.
 func test_ui_03_conflict_confirm_rebinds_through_settings() -> void:
-	_menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(_menu)
+	_menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(_menu.owner)
 	await get_tree().process_frame
 	var next_btn: InputRemapButton = null
 	for node: Node in get_tree().get_nodes_in_group("remap_buttons"):
@@ -415,8 +415,8 @@ func test_ui_03_conflict_confirm_rebinds_through_settings() -> void:
 
 ## UI-04 | The Reset button resets through Settings and emits bindings_changed once.
 func test_ui_04_reset_button_emits_bindings_changed() -> void:
-	_menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
-	add_child(_menu)
+	_menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
+	add_child(_menu.owner)
 	await get_tree().process_frame
 	_menu.keyboard.button_pressed = true
 	Settings.rebind("fire", _key(KEY_F))

@@ -7,7 +7,8 @@
 
 extends "res://addons/gut/test.gd"
 
-var _menu: CanvasLayer
+## The key_mapping.gd node; its scene root (a CanvasLayer) is _menu.owner.
+var _menu: Control
 var _js_bridge: Variant
 var _window: Dictionary
 
@@ -21,8 +22,8 @@ func after_each() -> void:
 
 
 ## Adds a Key Mapping menu that believes it runs on web (or not, with on_web = false).
-func _add_menu(on_web: bool = true) -> CanvasLayer:
-	_menu = load(GamePaths.KEY_MAPPING_SCENE).instantiate()
+func _add_menu(on_web: bool = true) -> Control:
+	_menu = GutTestHelper.key_mapping_menu_of(load(GamePaths.KEY_MAPPING_SCENE).instantiate())
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(on_web)
 	_js_bridge = double(JavaScriptBridgeWrapper).new()
@@ -32,7 +33,7 @@ func _add_menu(on_web: bool = true) -> CanvasLayer:
 	stub(_js_bridge, "create_callback").to_return("mock_callback")
 	_menu.os_wrapper = mock_os
 	_menu.js_bridge_wrapper = _js_bridge
-	add_child_autofree(_menu)
+	add_child_autofree(_menu.owner)
 	return _menu
 
 
@@ -148,7 +149,7 @@ func test_km_web_06_unexpected_exit_hides_controls_back_button() -> void:
 	_add_menu()
 	await get_tree().process_frame  # let _ready()'s deferred focus calls run in the tree
 
-	remove_child(_menu)  # leaves the tree without Back
+	remove_child(_menu.owner)  # leaves the tree without Back
 
 	assert_called_count(_js_bridge.eval, 2)  # _ready() shows Back; the exit hides it
 	assert_eq(_last_eval_code(), SettingsMenuBase._build_overlay_js([], ["controls-back-button"]))
@@ -170,15 +171,15 @@ func test_km_web_07_exit_after_back_leaves_overlays_alone() -> void:
 
 ## KM-WEB-08 | An older Key Mapping's exit leaves the newer one's Back button shown
 func test_km_web_08_older_exit_leaves_newer_back_button_shown() -> void:
-	var older: CanvasLayer = _add_menu()
+	var older: Control = _add_menu()
 	var older_js: Variant = _js_bridge
 	_add_menu()  # the newer instance owns window.controlsBackPressed now
 	await get_tree().process_frame
 
-	remove_child(older)
+	remove_child(older.owner)
 
 	assert_called_count(older_js.eval, 1)  # only _ready()'s show; no hide on exit
-	older.free()
+	older.owner.free()
 
 
 ## KM-WEB-09 | Two Key Mappings opened from Options (Options is on the stack twice): the older
@@ -187,9 +188,9 @@ func test_km_web_08_older_exit_leaves_newer_back_button_shown() -> void:
 func test_km_web_09_older_back_shows_no_options_buttons_over_newer() -> void:
 	var options: Node = _push_hidden_options_menu()
 	Globals.hidden_menus.push_back(options)  # Options pushes itself once per Key Mapping
-	var older: CanvasLayer = _add_menu()
+	var older: Control = _add_menu()
 	var older_js: Variant = _js_bridge
-	var newer: CanvasLayer = _add_menu()
+	var newer: Control = _add_menu()
 
 	older._on_controls_back_button_pressed()
 
@@ -230,7 +231,7 @@ func test_km_web_10_back_skips_freed_hidden_parent() -> void:
 	assert_true(outer.visible, "The next valid menu is shown")
 	assert_eq(_last_eval_code(), SettingsMenuBase._build_overlay_js([], ["controls-back-button"]))
 	assert_null(_window["controlsBackPressed"])
-	assert_true(_menu.is_queued_for_deletion())
+	assert_true(_menu.owner.is_queued_for_deletion(), "Back frees the CanvasLayer root")
 
 
 ## KM-WEB-11 | Two Back calls through the JS entry point with no menu on the stack: one overlay
@@ -245,4 +246,4 @@ func test_km_web_11_js_back_burst_without_parent_has_one_overlay_update() -> voi
 	assert_eq(_last_eval_code(), SettingsMenuBase._build_overlay_js([], ["controls-back-button"]))
 	assert_true(Globals.hidden_menus.is_empty())
 	assert_null(_window["controlsBackPressed"])
-	assert_true(_menu.is_queued_for_deletion())
+	assert_true(_menu.owner.is_queued_for_deletion(), "Back frees the CanvasLayer root")

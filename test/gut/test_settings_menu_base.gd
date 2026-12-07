@@ -17,6 +17,8 @@ signal ping
 var cleanup_calls: int = 0
 var connected_during_cleanup: bool = false
 var restored_menus: Array = []
+## Optional _get_node_to_free() override (SMB-17); null keeps the base default.
+var free_target: Node = null
 
 
 func _ready() -> void:
@@ -43,6 +45,10 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 func _cleanup() -> void:
 	cleanup_calls += 1
 	connected_during_cleanup = ping.is_connected(_on_ping)
+
+
+func _get_node_to_free() -> Node:
+	return free_target if free_target != null else super()
 """
 
 var _probe_script: GDScript
@@ -85,11 +91,14 @@ func _spawn_probe(web: bool = false) -> Control:
 	return probe
 
 
-func _push_hidden_menu(menu_name: String) -> Control:
+func _push_hidden_menu(menu_name: String, in_tree: bool = false) -> Control:
 	var menu := Control.new()
 	menu.name = menu_name
 	menu.visible = false
-	autofree(menu)
+	if in_tree:
+		add_child_autofree(menu)
+	else:
+		autofree(menu)
 	Globals.hidden_menus.push_back(menu)
 	return menu
 
@@ -199,17 +208,18 @@ func test_smb_06_go_back_restores_and_swaps_overlays() -> void:
 	assert_true(code.contains("getElementById('probe-a').style.display = 'none'"))
 
 
-## SMB-07 | Unexpected exit: menu restored, but the Back-only focus hook is not called.
-func test_smb_07_unexpected_exit_restores_without_focus_hook() -> void:
+## SMB-07 | Unexpected exit: menu restored, and the focus hook gets it, as on Back (Sourcery,
+## PR #1345; before, the hook ran on the Back path only).
+func test_smb_07_unexpected_exit_restores_with_focus_hook() -> void:
 	var probe := await _spawn_probe(true)
-	var options := _push_hidden_menu("OptionsMock")
+	var options := _push_hidden_menu("OptionsMock", true)
 
 	probe.get_parent().remove_child(probe)
 	await get_tree().process_frame
 
 	assert_true(options.visible, "Previous menu restored")
 	assert_eq(Globals.hidden_menus.size(), 0, "Exactly one pop")
-	assert_eq(probe.restored_menus.size(), 0, "Focus hook is Back-path only")
+	assert_eq(probe.restored_menus, [options], "Focus hook receives the restored menu")
 	var code := _last_eval_code()
 	assert_true(code.contains("options-back-button"), "Options overlays shown")
 	assert_true(code.contains("getElementById('probe-b').style.display = 'none'"))
@@ -227,6 +237,40 @@ func test_smb_08_go_back_with_empty_stack() -> void:
 	var code := _last_eval_code()
 	assert_true(code.contains("'none'"), "Own overlays hidden")
 	assert_false(code.contains("controls-button"), "Options overlays untouched")
+
+
+## SMB-18 | Unexpected exit with a restored menu outside the tree (shutdown): the menu is
+## still shown, but the focus hook is skipped, since focus can't be taken outside the tree.
+func test_smb_18_unexpected_exit_skips_focus_hook_outside_tree() -> void:
+	var probe := await _spawn_probe()
+	var options := _push_hidden_menu("OptionsMock")
+
+	probe.get_parent().remove_child(probe)
+
+	assert_true(options.visible, "Previous menu restored")
+	assert_eq(probe.restored_menus.size(), 0, "No focus hook for a menu outside the tree")
+	probe.free()
+
+
+## SMB-17 | Back frees _get_node_to_free(): the menu itself by default, or the node a subclass
+## returns (Key Mapping returns its CanvasLayer scene root, #1181).
+func test_smb_17_go_back_frees_node_to_free() -> void:
+	var probe := await _spawn_probe()
+	assert_same(probe._get_node_to_free(), probe, "Default: the menu itself")
+
+	var holder := Node.new()
+	add_child_autofree(holder)
+	var wrapped: Control = _probe_script.new()
+	wrapped.os_wrapper = OSWrapper.new()
+	holder.add_child(wrapped)
+	wrapped.free_target = holder
+	await get_tree().process_frame
+
+	wrapped._go_back()
+
+	assert_true(holder.is_queued_for_deletion(), "The returned node is queued for deletion")
+	await get_tree().process_frame
+	assert_false(is_instance_valid(wrapped), "The menu is freed with it")
 
 
 ## SMB-16 | Back, then the menu's own tree exit: the overlay swap happens once, in _go_back();
