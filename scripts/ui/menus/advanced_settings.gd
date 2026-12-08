@@ -289,13 +289,9 @@ func _on_change_log_level_js(args: Array) -> void:
 		)
 		return
 
-	var first_arg: Variant = args[0]
-	if (
-		first_arg is not JavaScriptObject
-		and typeof(first_arg) != TYPE_ARRAY
-		and first_arg.size() == 0
-		and first_arg.is_empty()
-	):
+	# Only a non-empty Array or JS array carries an index. A scalar or an empty array is
+	# rejected here instead of failing on .size() or [0] (#621).
+	if not JsArgs.is_array_like(args[0]):
 		Globals.log_message(
 			(
 				"JS change_log_level callback received invalid first arg (not a non-empty array): "
@@ -305,7 +301,7 @@ func _on_change_log_level_js(args: Array) -> void:
 		)
 		return
 
-	var potential_index: Variant = first_arg[0]
+	var potential_index: Variant = JsArgs.first_value(args)
 	if (
 		typeof(potential_index) != TYPE_INT
 		and typeof(potential_index) != TYPE_FLOAT
@@ -368,32 +364,24 @@ func _on_fps_toggle_js(args: Array) -> void:
 		return
 
 	var first_arg: Variant = args[0]
-	var toggled_on: bool = false
+	var potential_bool: Variant = first_arg
 
-	# JavaScriptBridge converts JS array arguments like [true] into a JavaScriptObject
+	# JavaScriptBridge converts JS array arguments like [true] into a JavaScriptObject.
+	# A scalar (e.g. toggleFps(true)) is used as is.
 	if first_arg is JavaScriptObject or typeof(first_arg) == TYPE_ARRAY:
-		# Safely check if the nested JS array is empty before indexing into it
-		if (
-			(first_arg is JavaScriptObject and first_arg.length == 0)
-			or (typeof(first_arg) == TYPE_ARRAY and first_arg.is_empty())
-		):
+		if not JsArgs.is_array_like(first_arg):
 			Globals.log_message(
 				"JS toggleFps callback received an empty array—skipping.", Globals.LogLevel.WARNING
 			)
 			return
+		potential_bool = JsArgs.first_value(args)
 
-		var potential_bool: Variant = first_arg[0]
-
-		# Handle explicit strings ("true"/"false") or direct JS booleans
-		if typeof(potential_bool) == TYPE_STRING:
-			toggled_on = (potential_bool.to_lower() == "true")
-		else:
-			toggled_on = bool(potential_bool)
+	# Handle explicit strings ("true"/"false") or direct JS booleans
+	var toggled_on: bool = false
+	if typeof(potential_bool) == TYPE_STRING:
+		toggled_on = (potential_bool.to_lower() == "true")
 	else:
-		if typeof(first_arg) == TYPE_STRING:
-			toggled_on = (first_arg.to_lower() == "true")
-		else:
-			toggled_on = bool(first_arg)
+		toggled_on = bool(potential_bool)
 
 	Globals.log_message(
 		"JS toggleFps callback called with state: " + str(toggled_on), Globals.LogLevel.DEBUG

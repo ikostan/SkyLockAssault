@@ -295,30 +295,16 @@ func _extract_js_difficulty(args: Array) -> Variant:
 
 	var first_arg: Variant = args[0]
 
-	# GS-JS-20/21: Branch logic to handle TYPE_ARRAY and JavaScriptObject separately
-	if typeof(first_arg) == TYPE_ARRAY:
-		# Safe to use .size() and indexing on standard GDScript Arrays
-		if first_arg.size() > 0:
-			return first_arg[0]
+	# GS-JS-20/21: A non-empty Array or JS array (Playwright sends a JavaScriptObject) carries
+	# the value as its first element.
+	if JsArgs.is_array_like(first_arg):
+		return JsArgs.first_value(args)
 
+	if typeof(first_arg) == TYPE_ARRAY:
 		Globals.log_message("JS callback: Array is empty.", Globals.LogLevel.WARNING)
 		return null
 
-	if first_arg is JavaScriptObject:
-		# BUG RISK FIX: Validate the 'length' property exists and is numeric
-		# before treating the object as an array.
-		# Note: Must use dot notation, as .get() attempts to call a JS method.
-		var js_length: Variant = first_arg.length
-
-		if js_length != null and typeof(js_length) in [TYPE_INT, TYPE_FLOAT] and js_length > 0:
-			# JS-FIX: If we receive a JS Object (like from Playwright),
-			# we must index it to get the raw value before the type check.
-			return first_arg[0]
-
-		# It is a generic JS object or a non-array; treat as a scalar reference
-		return first_arg
-
-	# Handle scalar values (e.g., [1.5]) directly
+	# A scalar (e.g., [1.5]) or a JS object that isn't an array: the caller validates it.
 	return first_arg
 
 

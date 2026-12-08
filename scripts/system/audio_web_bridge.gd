@@ -413,39 +413,28 @@ func _register_js_callback(callback_method: String, window_property: String) -> 
 
 
 ## Validates volume arguments passed from JavaScript.
-## Ensures the payload exists, is numeric, and clamps the result between 0.0 and 1.0.
+## Ensures the payload is a JS array (or Array) holding a number, and clamps it to 0.0-1.0.
 ## :param args: Raw arguments passed from JavaScript.
 ## :type args: Array
 ## :rtype: float (-1.0 on failure)
 func _validate_volume_args(args: Array) -> float:
-	if (
-		args.is_empty()
-		or typeof(args[0]) != TYPE_OBJECT
-		or (typeof(args[0][0]) != TYPE_FLOAT and typeof(args[0][0]) != TYPE_INT)
-	):
+	var value: Variant = JsArgs.first_number(args)
+	if value == null:
 		Globals.log_message("AudioWebBridge: Invalid volume args", Globals.LogLevel.ERROR)
 		return -1.0
-	return clamp(float(args[0][0]), 0.0, 1.0)
+	return clamp(float(value), 0.0, 1.0)
 
 
 ## Validates mute arguments passed from JavaScript.
-## Ensures the payload exists and handles bool/int/float parsing for checkbox states.
+## Ensures the payload is a JS array (or Array) holding a bool, int or float (checkbox state).
 ## :param args: Raw arguments passed from JavaScript.
 ## :type args: Array
 ## :rtype: Variant (null on failure, bool on success)
 func _validate_mute_args(args: Array) -> Variant:
-	if (
-		args.is_empty()
-		or typeof(args[0]) != TYPE_OBJECT
-		or (
-			typeof(args[0][0]) != TYPE_BOOL
-			and typeof(args[0][0]) != TYPE_INT
-			and typeof(args[0][0]) != TYPE_FLOAT
-		)
-	):
+	var checked: Variant = JsArgs.first_bool(args)
+	if checked == null:
 		Globals.log_message("AudioWebBridge: Invalid mute args", Globals.LogLevel.ERROR)
-		return null
-	return bool(args[0][0])
+	return checked
 
 
 ## Maps an internal Godot bus name to its corresponding HTML input element ID.
