@@ -34,6 +34,19 @@ const MSG_FPS_EMPTY_ARGS: String = "[WARNING] JS toggleFps callback received emp
 const MSG_FPS_EMPTY_ARRAY: String = "[WARNING] JS toggleFps callback received an empty array"
 
 
+## Desktop stand-in for the browser object that exposes length and index zero.
+class JsArrayPayload:
+	extends RefCounted
+	var length: int = 1
+	var _value: Variant
+
+	func _init(value: Variant) -> void:
+		_value = value
+
+	func _get(property: StringName) -> Variant:
+		return _value if property == &"0" else null
+
+
 ## Collects every logged line while it is added with OS.add_logger().
 class LogCapture:
 	extends Logger
@@ -141,6 +154,12 @@ func test_jsa_vol_05_array_non_number_rejected() -> void:
 	assert_eq(_log.count_containing(MSG_VOLUME_INVALID), 3)
 
 
+func test_jsa_vol_06_array_like_negative_number_clamps_to_zero() -> void:
+	var bridge: Node = _bridge()
+	assert_eq(bridge._validate_volume_args([JsArrayPayload.new(-0.5)]), 0.0)
+	assert_eq(_log.count_containing(MSG_VOLUME_INVALID), 0)
+
+
 # ==========================================
 # JSA-MUTE: _validate_mute_args
 # ==========================================
@@ -176,6 +195,12 @@ func test_jsa_mute_04_array_non_bool_rejected() -> void:
 	assert_null(bridge._validate_mute_args([["true"]]), "string")
 	assert_null(bridge._validate_mute_args([[null]]), "null")
 	assert_eq(_log.count_containing(MSG_MUTE_INVALID), 2)
+
+
+func test_jsa_mute_05_array_like_zero_is_valid_false() -> void:
+	var bridge: Node = _bridge()
+	assert_eq(bridge._validate_mute_args([JsArrayPayload.new(0)]), false)
+	assert_eq(_log.count_containing(MSG_MUTE_INVALID), 0)
 
 
 # ==========================================
@@ -224,6 +249,13 @@ func test_jsa_diff_05_scalar_bool_non_convertible() -> void:
 	menu._on_change_difficulty_js([true])
 	assert_eq(Globals.settings.difficulty, before, "unchanged")
 	assert_eq(_log.count_containing(MSG_DIFF_NON_CONVERTIBLE), 1)
+
+
+func test_jsa_diff_06_array_like_numeric_string_updates_setting() -> void:
+	var menu: Control = await _gameplay_menu()
+	menu._on_change_difficulty_js([JsArrayPayload.new("1.6"), [0.7]])
+	assert_almost_eq(Globals.settings.difficulty, 1.6, 0.0001)
+	assert_eq(_log.count_containing(MSG_DIFF_NON_CONVERTIBLE), 0)
 
 
 # ==========================================
@@ -288,6 +320,14 @@ func test_jsa_log_07_bug_621_empty_array_warns() -> void:
 	assert_eq(_log.count_containing(MSG_LOG_INVALID_FIRST), 1)
 
 
+func test_jsa_log_08_array_like_updates_level_and_selection() -> void:
+	var menu: Control = await _advanced_menu()
+	menu._on_change_log_level_js([JsArrayPayload.new(1), [2]])
+	assert_eq(Globals.settings.current_log_level, Globals.LogLevel.INFO)
+	assert_eq(menu.log_lvl_option.get_item_text(menu.log_lvl_option.selected), "INFO")
+	assert_eq(_log.count_containing(MSG_LOG_INVALID_FIRST), 0)
+
+
 # ==========================================
 # JSA-FPS: _on_fps_toggle_js
 # ==========================================
@@ -303,9 +343,10 @@ func test_jsa_fps_01_empty_args_warns() -> void:
 
 func test_jsa_fps_02_empty_array_warns() -> void:
 	var menu: Control = await _advanced_menu()
-	var before: bool = Globals.settings.show_fps
+	menu._on_fps_toggle_js([true])
 	menu._on_fps_toggle_js([[]])
-	assert_eq(Globals.settings.show_fps, before, "unchanged")
+	assert_true(Globals.settings.show_fps, "empty array leaves FPS enabled")
+	assert_true(menu.fps_toggle.button_pressed, "empty array leaves the button pressed")
 	assert_eq(_log.count_containing(MSG_FPS_EMPTY_ARRAY), 1)
 
 
@@ -342,3 +383,12 @@ func test_jsa_fps_05_scalar_still_accepted() -> void:
 	assert_false(Globals.settings.show_fps, "scalar string")
 	menu._on_fps_toggle_js([1])
 	assert_true(Globals.settings.show_fps, "scalar int")
+
+
+func test_jsa_fps_06_first_value_controls_toggle_with_trailing_values() -> void:
+	var menu: Control = await _advanced_menu()
+	menu._on_fps_toggle_js([true])
+	menu._on_fps_toggle_js([[false, true], [true]])
+	assert_false(Globals.settings.show_fps)
+	assert_false(menu.fps_toggle.button_pressed)
+	assert_eq(_log.count_containing(MSG_FPS_EMPTY_ARRAY), 0)

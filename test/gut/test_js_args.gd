@@ -9,6 +9,7 @@
 ## JSARGS-11 to 12: first_number accepts int and float only.
 ## JSARGS-13 to 14: first_bool accepts bool, int and float only.
 ## JSARGS-15: the helper has no state and no side effects on its arguments.
+## JSARGS-16 to 17: invalid length and absent index zero.
 
 extends "res://addons/gut/test.gd"
 
@@ -171,3 +172,18 @@ func test_jsargs_15_arguments_are_not_modified() -> void:
 	JsArgs.is_array_like(inner)
 	assert_eq(args, [[0.5, 1]])
 	assert_eq(inner, [0.5, 1])
+
+
+func test_jsargs_16_rejects_invalid_length_even_when_index_zero_exists() -> void:
+	for invalid_length: Variant in [true, 0.0, -0.5]:
+		var payload: FakeJsArray = FakeJsArray.with_length([0.5], invalid_length)
+		assert_false(JsArgs.is_array_like(payload), "invalid length: %s" % invalid_length)
+		assert_null(JsArgs.first_value([payload]), "index 0 must not override invalid length")
+
+
+func test_jsargs_17_missing_index_zero_does_not_fall_back() -> void:
+	var payload: FakeJsArray = FakeJsArray.with_length([], 1)
+	var args: Array = [payload, [0.5]]
+	assert_true(JsArgs.is_array_like(payload), "positive length still describes an array")
+	assert_null(JsArgs.first_number(args), "a later argument cannot supply the missing number")
+	assert_null(JsArgs.first_bool(args), "a missing value is distinct from false")
