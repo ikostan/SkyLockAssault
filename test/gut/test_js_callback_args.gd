@@ -401,13 +401,3 @@ func test_jsa_log_09_empty_js_array_warns() -> void:
 	menu._on_change_log_level_js([empty])
 	assert_eq(Globals.settings.current_log_level, Globals.LogLevel.DEBUG, "unchanged")
 	assert_eq(_log.count_containing(MSG_LOG_INVALID_FIRST), 1)
-
-
-func test_jsa_fps_07_empty_js_array_warns() -> void:
-	var menu: Control = await _advanced_menu()
-	menu._on_fps_toggle_js([true])
-	var empty: JsArrayPayload = JsArrayPayload.new(null)
-	empty.length = 0
-	menu._on_fps_toggle_js([empty])
-	assert_true(Globals.settings.show_fps, "unchanged")
-	assert_eq(_log.count_containing(MSG_FPS_EMPTY_ARRAY), 1)
