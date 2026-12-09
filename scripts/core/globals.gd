@@ -88,6 +88,10 @@ static var persisted_schema: Dictionary = {
 	},
 }
 
+## Mockable wrapper for the web checks (#1186). Declared before save_encryption_pass:
+## member initializers run in order, and _get_encryption_key() reads it.
+var os_wrapper: OSWrapper = OSWrapper.new()
+
 # --- TASK #529: Encryption Key Management ---
 ## Centralized key for securing local configuration files.
 ## This ensures consistent encryption/decryption across different game systems.
@@ -152,7 +156,7 @@ func _ready() -> void:
 		settings.setting_changed.connect(_on_setting_changed)
 
 	# Signal Playwright that the engine is ready and initialize current log level state
-	if OS.has_feature("web"):
+	if os_wrapper.has_feature("web"):
 		js_bridge_wrapper.eval("window.godotInitialized = true")
 		if is_instance_valid(settings):
 			js_bridge_wrapper.eval(
@@ -184,7 +188,7 @@ func _on_setting_changed(setting_name: String, new_value: Variant) -> void:
 
 	# Web / E2E state synchronization: Expose current log level to window.currentLogLevel
 	if setting_name == "current_log_level":
-		if OS.has_feature("web"):
+		if os_wrapper.has_feature("web"):
 			js_bridge_wrapper.eval("window.currentLogLevel = " + JSON.stringify(new_value))
 
 	# Runtime state is not persisted: no log, no disk I/O.
@@ -678,7 +682,7 @@ func _get_encryption_key() -> String:
 	# Calling JS from a
 	# class-level variable initialization silently crashes the WebAssembly module!
 	var device_id: String = "web_fallback"
-	if not OS.has_feature("web"):
+	if not os_wrapper.has_feature("web"):
 		device_id = OS.get_unique_id()
 
 	# Logging the key length immediately after generation gives you the cleanest

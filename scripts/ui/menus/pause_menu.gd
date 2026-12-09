@@ -8,6 +8,10 @@
 
 extends CanvasLayer
 
+## Mockable wrappers for the web check and JS calls, so tests can run the web path (#1186).
+var os_wrapper: OSWrapper = OSWrapper.new()
+var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
+
 # Store JS callback objects to prevent garbage collection on Web export
 # Variant (not JavaScriptObject) so tests can seed them: off web they'd always be null.
 var _toggle_pause_cb: Variant
@@ -39,22 +43,22 @@ func _ready() -> void:
 	Globals.log_message("Pause menu is ready.", Globals.LogLevel.DEBUG)
 
 	# Expose JS Web callbacks for automated testing & browser interaction
-	if OS.get_name() == "Web":
-		_js_window = JavaScriptBridge.get_interface("window")
+	if os_wrapper.has_feature("web"):
+		_js_window = js_bridge_wrapper.get_interface("window")
 		if _js_window:
-			_toggle_pause_cb = JavaScriptBridge.create_callback(
+			_toggle_pause_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_js_toggle_pause")
 			)
 			_js_window.togglePause = _toggle_pause_cb
-			_back_to_main_cb = JavaScriptBridge.create_callback(
+			_back_to_main_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_back_to_main_button_pressed")
 			)
 			_js_window.mainMenuPressed = _back_to_main_cb
-			_resume_cb = JavaScriptBridge.create_callback(
+			_resume_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_resume_button_pressed")
 			)
 			_js_window.resumePressed = _resume_cb
-			_options_cb = JavaScriptBridge.create_callback(
+			_options_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_options_button_pressed")
 			)
 			_js_window.pauseOptionsPressed = _options_cb

@@ -39,6 +39,9 @@ var unbound_dialog: ConfirmationDialog
 var last_focused_button: Button = null  # Tracks which button opened the dialog
 # FIX: Safety flag to shield test runners from process termination loops
 var bypass_quit_for_testing: bool = false
+## Mockable wrappers for the web checks and JS calls, so tests can run the web paths (#1186).
+var os_wrapper: OSWrapper = OSWrapper.new()
+var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
 # Variant (not JavaScriptObject) so tests can seed them: off web they'd always be null.
 var _start_pressed_cb: Variant
 var _options_pressed_cb: Variant
@@ -83,18 +86,18 @@ func _ready() -> void:
 	_setup_unbound_dialog()
 
 	# 3. Expose JS Web callbacks right away if on Web platform
-	if OS.get_name() == "Web":
-		_js_window = JavaScriptBridge.get_interface("window")
+	if os_wrapper.has_feature("web"):
+		_js_window = js_bridge_wrapper.get_interface("window")
 		if _js_window:
-			_start_pressed_cb = JavaScriptBridge.create_callback(
+			_start_pressed_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_start_pressed")
 			)
 			_js_window.startPressed = _start_pressed_cb
-			_options_pressed_cb = JavaScriptBridge.create_callback(
+			_options_pressed_cb = js_bridge_wrapper.create_callback(
 				Callable(self, "_on_options_button_pressed")
 			)
 			_js_window.optionsPressed = _options_pressed_cb
-			_quit_pressed_cb = JavaScriptBridge.create_callback(Callable(self, "_on_quit_pressed"))
+			_quit_pressed_cb = js_bridge_wrapper.create_callback(Callable(self, "_on_quit_pressed"))
 			_js_window.quitPressed = _quit_pressed_cb
 			Globals.log_message(
 				"Exposed main menu callbacks to JS for web overlays.", Globals.LogLevel.DEBUG
@@ -252,7 +255,7 @@ func _setup_unbound_dialog() -> void:
 func _input(_event: InputEvent) -> void:
 	## Handles input events for the main menu.
 	# Keep your existing Web platform audio gesture unlock logic intact
-	if OS.get_name() == "Web" and not background_music.playing:
+	if os_wrapper.has_feature("web") and not background_music.playing:
 		background_music.play()
 		Globals.log_message(
 			"User gesture detected—starting background music.", Globals.LogLevel.DEBUG
@@ -378,10 +381,10 @@ func _on_quit_dialog_confirmed() -> void:
 		return
 
 	# 3. Execute platform-specific quit execution path
-	if OS.get_name() == "Web":
+	if os_wrapper.has_feature("web"):
 		# Offload the delay to JavaScript instead of utilizing a Godot await
 		var ms_delay: int = int(audio_flush_delay * 1000.0)
-		JavaScriptBridge.eval(
+		js_bridge_wrapper.eval(
 			(
 				"setTimeout(function() "
 				+ "{ window.top.location.href = 'https://ikostan.itch.io/sky-lock-assault'; }"
