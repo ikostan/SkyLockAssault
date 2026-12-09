@@ -217,7 +217,8 @@ func test_wwr_02_main_menu_off_web_registers_nothing() -> void:
 	assert_null(menu._start_pressed_cb)
 
 
-func test_main_menu_web_missing_window_skips_registration() -> void:
+## WWR-20 | Web, no `window` interface: the main menu registers nothing and stores no window
+func test_wwr_20_main_menu_web_missing_window_skips_registration() -> void:
 	_window = null
 
 	var menu: Control = _add_main_menu(true)
@@ -327,7 +328,8 @@ func test_wwr_09_pause_menu_off_web_registers_nothing() -> void:
 	assert_null(menu._toggle_pause_cb)
 
 
-func test_pause_menu_web_missing_window_skips_registration() -> void:
+## WWR-21 | Web, no `window` interface: the pause menu registers nothing and stores no window
+func test_wwr_21_pause_menu_web_missing_window_skips_registration() -> void:
 	_window = null
 
 	var menu: CanvasLayer = _add_pause_menu(true)
@@ -388,7 +390,9 @@ func test_wwr_13_globals_off_web_startup_no_eval() -> void:
 	assert_called(_globals.os_wrapper, "has_feature", ["web"])
 
 
-func test_globals_web_startup_publishes_loaded_log_level_then_observes_changes() -> void:
+## WWR-22 | Web: startup sends the saved log level (loaded before it is sent), then forwards
+## later changes through the settings listener; changes made during a settings load are not sent
+func test_wwr_22_globals_web_startup_publishes_loaded_log_level_then_observes_changes() -> void:
 	_globals = _make_globals(true)
 	var loaded_settings := GameSettingsResource.new()
 	loaded_settings.current_log_level = Globals.LogLevel.ERROR
