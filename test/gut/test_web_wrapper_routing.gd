@@ -12,6 +12,10 @@ const MAIN_MENU_SCENE: String = "res://scenes/main_menu.tscn"
 const LOADING_SCREEN_SCRIPT: String = "res://scripts/ui/screens/loading_screen.gd"
 const GlobalsScript = preload("res://scripts/core/globals.gd")
 
+## The resource Globals._ready() loads. load() returns the cached copy, which is also the live
+## Globals.settings, so tests must not change it through _ready() (see _run_globals_ready()).
+const SETTINGS_RESOURCE: String = "res://config_resources/default_settings.tres"
+
 const MAIN_CALLBACKS: Dictionary = {
 	"startPressed": "_on_start_pressed",
 	"optionsPressed": "_on_options_button_pressed",
@@ -156,6 +160,30 @@ func _make_globals(on_web: bool) -> Variant:
 	stub(globals, "log_message").to_do_nothing()
 	_inject(globals, on_web)
 	return globals
+
+
+## Runs _globals._ready() without changing the shared settings or settings.cfg.
+## With enable_debug_logging on, _ready() sets the shared resource to DEBUG, and the live
+## Globals observer then saves that to disk. It is turned off for the call, then restored;
+## the live Globals' load guard keeps both of those writes from being saved or logged.
+func _run_globals_ready() -> void:
+	var shared: GameSettingsResource = load(SETTINGS_RESOURCE)
+	var debug_logging: bool = shared.enable_debug_logging
+	var log_level: int = shared.current_log_level
+	_set_shared_debug_logging(shared, false)
+
+	_globals._ready()
+
+	_set_shared_debug_logging(shared, debug_logging)
+	assert_eq(shared.current_log_level, log_level, "Shared log level unchanged")
+
+
+## Sets enable_debug_logging on the shared resource while the live Globals skips saving.
+func _set_shared_debug_logging(shared: GameSettingsResource, enabled: bool) -> void:
+	var was_loading: bool = Globals._is_loading_settings
+	Globals._is_loading_settings = true
+	shared.enable_debug_logging = enabled
+	Globals._is_loading_settings = was_loading
 
 
 # ==============================================================================
@@ -316,7 +344,7 @@ func test_wwr_11_loading_screen_init_uses_platform_time() -> void:
 func test_wwr_12_globals_web_startup_sets_window_state() -> void:
 	_globals = _make_globals(true)
 
-	_globals._ready()
+	_run_globals_ready()
 
 	var level: String = JSON.stringify(_globals.settings.current_log_level)
 	assert_eq(
@@ -329,7 +357,7 @@ func test_wwr_12_globals_web_startup_sets_window_state() -> void:
 func test_wwr_13_globals_off_web_startup_no_eval() -> void:
 	_globals = _make_globals(false)
 
-	_globals._ready()
+	_run_globals_ready()
 
 	assert_not_called(_globals.js_bridge_wrapper, "eval")
 	assert_called(_globals.os_wrapper, "has_feature", ["web"])
