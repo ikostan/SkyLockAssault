@@ -261,7 +261,7 @@ func test_wwr_04_main_menu_off_web_input_keeps_music_stopped() -> void:
 ## audio_flush_delay ms. The handler returns without suspending: the web branch has no await,
 ## so it never reaches the native quit timer or get_tree().quit().
 func test_wwr_05_main_menu_web_quit_redirects_to_itch(
-	params: Array = use_parameters([[0.0, 0], [0.25, 250], [0.12575, 125]])
+	params: Array = use_parameters([[0.0, 0], [0.25, 250], [0.12575, 125]])  # int() drops the fraction: 125.75 -> 125
 ) -> void:
 	var menu: Control = _add_main_menu(true)
 	menu.bypass_quit_for_testing = false
