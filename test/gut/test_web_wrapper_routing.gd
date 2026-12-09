@@ -36,8 +36,8 @@ const ITCH_REDIRECT_JS: String = (
 ## Unit tests run on source without the injected production salt.
 const DEV_SALT: String = "CI_INJECT_" + "SALT_HERE"
 
-## Shared fake JS `window`. Non-empty, so `if _js_window:` is true.
-var _window: Dictionary
+## Fake JS `window`: a non-empty Dictionary when present, null when unavailable.
+var _window: Variant
 ## Globals partial double for the Globals sections; null elsewhere.
 var _globals: Variant
 
@@ -137,6 +137,13 @@ func _assert_nothing_registered(menu: Node, names: Array) -> void:
 		assert_false(_window.has(callback_name), callback_name + " not registered")
 
 
+## A web menu can start even if the bridge cannot provide a window.
+func _assert_missing_window_skips_registration(menu: Node) -> void:
+	assert_called(menu.js_bridge_wrapper, "get_interface", ["window"])
+	assert_not_called(menu.js_bridge_wrapper, "create_callback")
+	assert_null(menu._js_window)
+
+
 func _add_main_menu(on_web: bool) -> Control:
 	var menu: Control = load(MAIN_MENU_SCENE).instantiate()
 	_inject(menu, on_web)
@@ -210,6 +217,14 @@ func test_wwr_02_main_menu_off_web_registers_nothing() -> void:
 	assert_null(menu._start_pressed_cb)
 
 
+func test_main_menu_web_missing_window_skips_registration() -> void:
+	_window = null
+
+	var menu: Control = _add_main_menu(true)
+
+	_assert_missing_window_skips_registration(menu)
+
+
 # ==============================================================================
 # MAIN MENU: music starts on the first input (row 2)
 # ==============================================================================
@@ -244,17 +259,19 @@ func test_wwr_04_main_menu_off_web_input_keeps_music_stopped() -> void:
 ## WWR-05 | Web: quitting hides the open dialog and schedules the itch.io redirect in JS after
 ## audio_flush_delay ms. The handler returns without suspending: the web branch has no await,
 ## so it never reaches the native quit timer or get_tree().quit().
-func test_wwr_05_main_menu_web_quit_redirects_to_itch() -> void:
+func test_wwr_05_main_menu_web_quit_redirects_to_itch(
+	params: Array = use_parameters([[0.0, 0], [0.25, 250], [0.12575, 125]])
+) -> void:
 	var menu: Control = _add_main_menu(true)
 	menu.bypass_quit_for_testing = false
-	menu.audio_flush_delay = 0.25  # exact in binary: 250 ms
+	menu.audio_flush_delay = params[0]
 	menu.quit_dialog.show()
 	assert_true(menu.quit_dialog.visible, "Precondition: dialog open")
 
 	var pending: Variant = menu.call("_on_quit_dialog_confirmed")
 
 	assert_null(pending, "Web quit doesn't wait on the native quit timer")
-	assert_eq(_eval_codes(menu.js_bridge_wrapper), [ITCH_REDIRECT_JS % 250])
+	assert_eq(_eval_codes(menu.js_bridge_wrapper), [ITCH_REDIRECT_JS % params[1]])
 	assert_false(menu.quit_dialog.visible, "Dialog hidden right away")
 
 
@@ -310,6 +327,14 @@ func test_wwr_09_pause_menu_off_web_registers_nothing() -> void:
 	assert_null(menu._toggle_pause_cb)
 
 
+func test_pause_menu_web_missing_window_skips_registration() -> void:
+	_window = null
+
+	var menu: CanvasLayer = _add_pause_menu(true)
+
+	_assert_missing_window_skips_registration(menu)
+
+
 # ==============================================================================
 # LOADING SCREEN: minimum load time (row 5)
 # ==============================================================================
@@ -361,6 +386,32 @@ func test_wwr_13_globals_off_web_startup_no_eval() -> void:
 
 	assert_not_called(_globals.js_bridge_wrapper, "eval")
 	assert_called(_globals.os_wrapper, "has_feature", ["web"])
+
+
+func test_globals_web_startup_publishes_loaded_log_level_then_observes_changes() -> void:
+	_globals = _make_globals(true)
+	var loaded_settings := GameSettingsResource.new()
+	loaded_settings.current_log_level = Globals.LogLevel.ERROR
+	stub(_globals, "_load_settings").to_call(
+		func(_path: String) -> void: _globals.settings = loaded_settings
+	)
+
+	_run_globals_ready()
+
+	# Bulk changes must not publish intermediate values to the browser.
+	_globals._is_loading_settings = true
+	loaded_settings.current_log_level = Globals.LogLevel.INFO
+	_globals._is_loading_settings = false
+	loaded_settings.current_log_level = Globals.LogLevel.WARNING
+
+	assert_eq(
+		_eval_codes(_globals.js_bridge_wrapper),
+		[
+			"window.godotInitialized = true",
+			"window.currentLogLevel = " + JSON.stringify(Globals.LogLevel.ERROR),
+			"window.currentLogLevel = " + JSON.stringify(Globals.LogLevel.WARNING),
+		]
+	)
 
 
 # ==============================================================================
