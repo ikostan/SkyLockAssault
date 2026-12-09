@@ -65,13 +65,20 @@ func _os_double(on_web: bool) -> Variant:
 	return mock_os
 
 
-## A JavaScriptBridgeWrapper double that hands out the fake window and a marker callback.
+## A JavaScriptBridgeWrapper double that hands out the fake window. Each callback it creates
+## is tagged with its target method (see [method _tag_callback]), so a callback put on the
+## wrong window property fails the checks.
 func _js_double() -> Variant:
 	var mock_js: Variant = double(JavaScriptBridgeWrapper).new()
 	stub(mock_js, "get_interface").to_return(_window)
-	stub(mock_js, "create_callback").to_return("mock_callback")
+	stub(mock_js, "create_callback").to_call(_tag_callback)
 	stub(mock_js, "eval").to_return(null)
 	return mock_js
+
+
+## What the bridge double's create_callback() returns: "cb:" plus the target method name.
+func _tag_callback(callable: Callable) -> String:
+	return "cb:" + String(callable.get_method())
 
 
 ## Injects both doubles into [param node] (before _ready() when it isn't in the tree yet).
@@ -98,14 +105,19 @@ func _callback_methods(bridge: Variant) -> Array[String]:
 
 
 ## Checks the registration a menu's _ready() makes on web.
-## [param expected] maps each window property to the menu method its callback calls.
+## [param expected] maps each window property to the menu method its callback calls. Each
+## property must hold the callback created for its own method, not just any callback.
 func _assert_registered(menu: Node, expected: Dictionary) -> void:
 	var bridge: Variant = menu.js_bridge_wrapper
 	assert_called(menu.os_wrapper, "has_feature", ["web"])
 	assert_called(bridge, "get_interface", ["window"])
 	assert_eq(_callback_methods(bridge), Array(expected.values(), TYPE_STRING, "", null))
 	for callback_name: String in expected:
-		assert_eq(_window.get(callback_name, "missing"), "mock_callback", callback_name)
+		assert_eq(
+			_window.get(callback_name, "missing"),
+			"cb:" + expected[callback_name],
+			callback_name + " holds the callback for " + expected[callback_name]
+		)
 	for i: int in get_call_count(bridge, "create_callback"):
 		var callable: Callable = get_call_parameters(bridge, "create_callback", i)[0]
 		assert_eq(callable.get_object(), menu, "Callback targets this menu")
@@ -157,9 +169,9 @@ func test_wwr_01_main_menu_web_registers_callbacks() -> void:
 
 	_assert_registered(menu, MAIN_CALLBACKS)
 	assert_eq(menu._js_window, _window, "Window is stored for cleanup")
-	assert_eq(menu._start_pressed_cb, "mock_callback")
-	assert_eq(menu._options_pressed_cb, "mock_callback")
-	assert_eq(menu._quit_pressed_cb, "mock_callback")
+	assert_eq(menu._start_pressed_cb, "cb:_on_start_pressed")
+	assert_eq(menu._options_pressed_cb, "cb:_on_options_button_pressed")
+	assert_eq(menu._quit_pressed_cb, "cb:_on_quit_pressed")
 
 
 ## WWR-02 | Off web: the main menu registers nothing
@@ -201,29 +213,38 @@ func test_wwr_04_main_menu_off_web_input_keeps_music_stopped() -> void:
 # ==============================================================================
 
 
-## WWR-05 | Web: quitting schedules the itch.io redirect in JS after audio_flush_delay ms.
-## The web branch has no await and never calls get_tree().quit(): if it did, the run would end.
+## WWR-05 | Web: quitting hides the open dialog and schedules the itch.io redirect in JS after
+## audio_flush_delay ms. The handler returns without suspending: the web branch has no await,
+## so it never reaches the native quit timer or get_tree().quit().
 func test_wwr_05_main_menu_web_quit_redirects_to_itch() -> void:
 	var menu: Control = _add_main_menu(true)
 	menu.bypass_quit_for_testing = false
 	menu.audio_flush_delay = 0.25  # exact in binary: 250 ms
+	menu.quit_dialog.show()
+	assert_true(menu.quit_dialog.visible, "Precondition: dialog open")
 
-	menu._on_quit_dialog_confirmed()
+	var pending: Variant = menu.call("_on_quit_dialog_confirmed")
 
+	assert_null(pending, "Web quit doesn't wait on the native quit timer")
 	assert_eq(_eval_codes(menu.js_bridge_wrapper), [ITCH_REDIRECT_JS % 250])
 	assert_false(menu.quit_dialog.visible, "Dialog hidden right away")
 
 
-## WWR-06 | Off web: quitting sends nothing to JS and takes the native path.
-## The native path waits audio_flush_delay before get_tree().quit(), which would end the test
-## run, so the delay is set far beyond the run and the menu is freed before it ends.
-func test_wwr_06_main_menu_off_web_quit_skips_js() -> void:
+## WWR-06 | Off web: quitting sends nothing to JS and takes the native path, which waits on
+## the audio_flush_delay timer before get_tree().quit(). A call that stops at an await returns
+## a pending GDScriptFunctionState, so that proves the timer was scheduled. Reaching quit()
+## would end the test run, so the delay is set far beyond the run.
+func test_wwr_06_main_menu_off_web_quit_schedules_native_quit() -> void:
 	var menu: Control = _add_main_menu(false)
 	menu.bypass_quit_for_testing = false
 	menu.audio_flush_delay = 1.0e9
 
-	menu._on_quit_dialog_confirmed()
+	var pending: Variant = menu.call("_on_quit_dialog_confirmed")
 
+	assert_true(pending is Object, "Native quit is waiting on its timer")
+	if pending is Object:
+		assert_eq(pending.get_class(), "GDScriptFunctionState")
+		assert_true(pending.is_valid(), "Still pending: quit() not reached yet")
 	assert_not_called(menu.js_bridge_wrapper, "eval")
 	assert_called(menu.os_wrapper, "has_feature", ["web"])
 
@@ -247,10 +268,10 @@ func test_wwr_08_pause_menu_web_registers_callbacks() -> void:
 
 	_assert_registered(menu, PAUSE_CALLBACKS)
 	assert_eq(menu._js_window, _window, "Window is stored for cleanup")
-	assert_eq(menu._toggle_pause_cb, "mock_callback")
-	assert_eq(menu._back_to_main_cb, "mock_callback")
-	assert_eq(menu._resume_cb, "mock_callback")
-	assert_eq(menu._options_cb, "mock_callback")
+	assert_eq(menu._toggle_pause_cb, "cb:_on_js_toggle_pause")
+	assert_eq(menu._back_to_main_cb, "cb:_on_back_to_main_button_pressed")
+	assert_eq(menu._resume_cb, "cb:_on_resume_button_pressed")
+	assert_eq(menu._options_cb, "cb:_on_options_button_pressed")
 
 
 ## WWR-09 | Off web: the pause menu registers nothing
