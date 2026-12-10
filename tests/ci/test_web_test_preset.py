@@ -373,4 +373,3 @@ def test_itch_deploy_exports_only_the_salted_player_preset() -> None:
     for name in ("Web_test", "Web_thread_off", "Web_benchmark"):
         assert name not in text, f"the deployment mentions the {name} preset"
     assert "inject_ci_flag" not in text, "the deployment must not add ci to the presets"
-    
