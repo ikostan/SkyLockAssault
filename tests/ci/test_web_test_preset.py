@@ -22,14 +22,14 @@ These tests guard three things:
 import configparser
 import re
 from pathlib import Path
-import yaml
-import pytest
 
+import pytest
+import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEPLOY_WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "deploy_to_itch.yml"
 PRESETS_PATH = PROJECT_ROOT / "export_presets.cfg"
 TEST_SHELL_PATH = PROJECT_ROOT / "test_shell.html"
+DEPLOY_WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "deploy_to_itch.yml"
 
 TEST_SHELL = "res://test_shell.html"
 PLAYER_SHELL = "res://custom_shell.html"
@@ -73,9 +73,17 @@ TEST_ONLY_PARTS = {
 """Lines from each of the four test-only parts that must sit inside a pair."""
 
 
+class _CaseSensitiveParser(configparser.ConfigParser):
+    """ConfigParser that keeps key case as Godot writes it."""
+
+    def optionxform(self, optionstr: str) -> str:
+        """Return the key unchanged instead of lowercasing it."""
+        return optionstr
+
+
 def _load_presets() -> dict[str, dict[str, str]]:
     """
-    Parse export_presets.cfg into one settings dict per preset name.
+    Parse export_presets.cfg into a dict of settings for each preset name.
 
     The root section (``[preset.N]``) and its ``[preset.N.options]`` section are
     merged; option keys such as ``html/custom_html_shell`` cannot clash with
@@ -84,8 +92,7 @@ def _load_presets() -> dict[str, dict[str, str]]:
     Returns:
         dict[str, dict[str, str]]: Preset name mapped to all of its settings.
     """
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.optionxform = str  # Keep key case as Godot writes it
+    parser = _CaseSensitiveParser(interpolation=None)
     parser.read(PRESETS_PATH, encoding="utf-8")
 
     presets: dict[str, dict[str, str]] = {}
@@ -136,15 +143,18 @@ def _marker_pairs(lines: list[str]) -> list[tuple[int, int]]:
             line
         ), f"line {index + 1}: a marker must be alone on its line: {line.strip()}"
         if match.group(1) == "START":
-            assert (
-                open_at is None
-            ), f"line {index + 1}: nested START (open since line {open_at + 1})"
+            if open_at is not None:
+                pytest.fail(
+                    f"line {index + 1}: nested START (open since line {open_at + 1})"
+                )
             open_at = index
         else:
-            assert open_at is not None, f"line {index + 1}: END without START"
+            if open_at is None:
+                pytest.fail(f"line {index + 1}: END without START")
             pairs.append((open_at, index))
             open_at = None
-    assert open_at is None, f"line {open_at + 1}: START without END"
+    if open_at is not None:
+        pytest.fail(f"line {open_at + 1}: START without END")
     return pairs
 
 
@@ -250,6 +260,66 @@ def test_each_test_only_part_is_inside_a_marker_pair(
             ), f"{part}: line {index + 1} ('{snippet}') is outside TEST-ONLY markers"
 
 
+def _overlay_ids(lines: list[str], pairs: list[tuple[int, int]]) -> set[str]:
+    """
+    Return every element ID declared inside a TEST-ONLY pair.
+
+    Args:
+        lines: The lines of test_shell.html.
+        pairs: The TEST-ONLY marker pairs from ``_marker_pairs``.
+
+    Returns:
+        set[str]: The IDs of the test overlay elements.
+    """
+    return {
+        element_id
+        for start, end in pairs
+        for line in lines[start + 1 : end]
+        for element_id in re.findall(r'\bid="([^"]+)"', line)
+    }
+
+
+def test_every_reference_to_an_overlay_element_is_inside_markers(
+    test_shell_lines: list[str],
+) -> None:
+    """Each line that names a test overlay element sits inside a TEST-ONLY pair.
+
+    The IDs come from the marked overlay HTML itself, so a new test button is
+    covered without editing this test. This catches a handler, CSS rule or
+    element that names one of those IDs but was left outside the markers: after
+    #1193 strips the marked blocks, it would point at an element that no longer
+    exists.
+    """
+    pairs = _marker_pairs(test_shell_lines)
+    ids = _overlay_ids(test_shell_lines, pairs)
+
+    # Sanity check that the IDs were found: a few from each overlay group.
+    assert {
+        "start-button",
+        "master-slider",
+        "mute-music",
+        "log-level-select",
+        "options-back-button",
+        "fps-toggle",
+        "pause-main-menu-button",
+    } <= ids
+
+    reference = re.compile(
+        r"""(?:\bid="|getElementById\(['"]|#)("""
+        + "|".join(re.escape(element_id) for element_id in sorted(ids))
+        + r""")(?![\w-])"""
+    )
+    outside = [
+        f"line {index + 1}: {line.strip()[:80]}"
+        for index, line in enumerate(test_shell_lines)
+        if reference.search(line)
+        and not any(start < index < end for start, end in pairs)
+    ]
+    assert not outside, "overlay elements named outside TEST-ONLY:\n" + "\n".join(
+        outside
+    )
+
+
 def test_player_page_parts_stay_outside_markers(
     test_shell_lines: list[str],
 ) -> None:
@@ -275,12 +345,12 @@ def test_player_page_parts_stay_outside_markers(
 
 
 def test_itch_deploy_exports_only_the_salted_player_preset() -> None:
-    """The itch.io deploy ships Web, with the real salt, and never a test preset.
+    """The itch.io deployment ships Web, with the real salt, and never a test preset.
 
     The test presets carry ``ci``, which skips the missing-salt guard in
     ``Globals._get_encryption_key()``. This keeps that from reaching players: the
-    deploy must export only ``Web``, inject the salt before the export, and never
-    add ``ci`` to the presets.
+    deployment must export only ``Web``, inject the salt before the export, and
+    never add ``ci`` to the presets.
     """
     text = DEPLOY_WORKFLOW_PATH.read_text(encoding="utf-8")
     workflow = yaml.safe_load(text)
@@ -298,8 +368,8 @@ def test_itch_deploy_exports_only_the_salted_player_preset() -> None:
 
     assert len(exports) == 1, "expected exactly one Godot export step"
     assert steps[exports[0]]["with"]["presets_to_export"] == "Web"
-    assert salts, "the deploy never runs inject_salt.sh"
+    assert salts, "the deployment never runs inject_salt.sh"
     assert salts[0] < exports[0], "inject_salt.sh must run before the export"
     for name in ("Web_test", "Web_thread_off", "Web_benchmark"):
-        assert name not in text, f"the deploy mentions the {name} preset"
-    assert "inject_ci_flag" not in text, "the deploy must not add ci to the presets"
+        assert name not in text, f"the deployment mentions the {name} preset"
+    assert "inject_ci_flag" not in text, "the deployment must not add ci to the presets"
