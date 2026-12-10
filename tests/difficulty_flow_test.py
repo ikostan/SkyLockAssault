@@ -83,7 +83,7 @@ def test_difficulty_flow(shared_page: Page) -> None:
         cdp_session = shared_page.context.new_cdp_session(shared_page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
         )
 
         # 1. Wait deterministically for Godot engine initialization
