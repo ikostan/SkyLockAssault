@@ -776,8 +776,6 @@ func test_tc_awb_31_registered_volume_callback_clamps_input(
 	volume_callback.call([[params[0]]])
 
 	assert_eq(AudioManager.get_volume(bus), params[1])
-<<<<<<< Updated upstream
-=======
 
 
 ## AWB-32 | A JS volume change saves to this suite's test file, never to the real
@@ -791,4 +789,3 @@ func test_tc_awb_32_saves_go_to_test_config() -> void:
 	assert_eq(AudioManager.current_config_path, TEST_CONFIG_PATH, "Saves target the test file")
 	assert_true(FileAccess.file_exists(TEST_CONFIG_PATH), "The volume change was saved there")
 	assert_ne(TEST_CONFIG_PATH, Settings.CONFIG_PATH, "The test file is not the real settings file")
->>>>>>> Stashed changes
