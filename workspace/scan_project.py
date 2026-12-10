@@ -1,7 +1,24 @@
+"""Write the project's folder and file tree to project_structure.txt.
+
+Run it from the project root. It skips tool and cache folders such as .git and
+.godot, so the result is easy to copy or upload.
+"""
+
 import os
 
 
 def generate_tree(startpath, exclude_dirs=None):
+    """Build an indented text tree of the folders and files under a path.
+
+    Args:
+        startpath: Folder to scan.
+        exclude_dirs: Folder names to skip at any depth. When None, skips .git,
+            .godot, __pycache__, node_modules and .github.
+
+    Returns:
+        One line per folder (ending in "/") and per file, indented four spaces
+        per level, joined with newlines.
+    """
     if exclude_dirs is None:
         exclude_dirs = {".git", ".godot", "__pycache__", "node_modules", ".github"}
 
