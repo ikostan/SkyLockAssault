@@ -39,6 +39,14 @@ const EXPECTED_BUS_DOM: Dictionary = {
 }
 
 
+## Where this suite's volume saves go, instead of the real user://settings.cfg.
+const TEST_CONFIG_PATH: String = "user://test_audio_web_bridge.cfg"
+
+## Real settings path and restore volumes, put back after each test.
+var _original_config_path: String
+var _original_last_audible: Dictionary = {}
+
+
 ## WHY: Returns the real Callable from create_callback(), so a test can call what the bridge
 ## stored on window and check which bus it reaches.
 class CallableJSBridgeWrapper:
@@ -69,7 +77,15 @@ class WebOSWrapper:
 func before_each() -> void:
 	# FIX: Mute the global logger so our intentional negative tests don't spam the console
 	Globals.settings.current_log_level = Globals.LogLevel.NONE
-	
+
+	# Callbacks that change a bus call AudioManager.save_volumes(). Send those saves to a test
+	# file, so a local GUT run never overwrites the audio settings in user://settings.cfg.
+	_original_config_path = AudioManager.current_config_path
+	_original_last_audible = AudioManager._last_audible_volume.duplicate()
+	if FileAccess.file_exists(TEST_CONFIG_PATH):
+		DirAccess.remove_absolute(TEST_CONFIG_PATH)
+	AudioManager.current_config_path = TEST_CONFIG_PATH
+
 	# Reset AudioManager to a known clean state before each test
 	AudioManager._init_to_defaults()
 	AudioManager.apply_all_volumes()
@@ -78,9 +94,15 @@ func before_each() -> void:
 func after_each() -> void:
 	# Restore the logger so we don't blind other test suites
 	Globals.settings.current_log_level = Globals.LogLevel.DEBUG
-	
+
 	# Clean up any stray states
 	AudioManager._init_to_defaults()
+
+	# Remove the test file and put back the real path and restore volumes.
+	if FileAccess.file_exists(TEST_CONFIG_PATH):
+		DirAccess.remove_absolute(TEST_CONFIG_PATH)
+	AudioManager.current_config_path = _original_config_path
+	AudioManager._last_audible_volume = _original_last_audible
 
 
 # ==========================================
@@ -754,3 +776,19 @@ func test_tc_awb_31_registered_volume_callback_clamps_input(
 	volume_callback.call([[params[0]]])
 
 	assert_eq(AudioManager.get_volume(bus), params[1])
+<<<<<<< Updated upstream
+=======
+
+
+## AWB-32 | A JS volume change saves to this suite's test file, never to the real
+## user://settings.cfg, so local GUT runs leave the player's audio settings alone.
+func test_tc_awb_32_saves_go_to_test_config() -> void:
+	var bridge: Node = _create_callable_bridge()
+	var volume_callback: Callable = bridge.js_window["changeSfxVolume"]
+
+	volume_callback.call([[0.3]])
+
+	assert_eq(AudioManager.current_config_path, TEST_CONFIG_PATH, "Saves target the test file")
+	assert_true(FileAccess.file_exists(TEST_CONFIG_PATH), "The volume change was saved there")
+	assert_ne(TEST_CONFIG_PATH, Settings.CONFIG_PATH, "The test file is not the real settings file")
+>>>>>>> Stashed changes
