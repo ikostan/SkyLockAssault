@@ -292,8 +292,8 @@ The web presets (#1189):
 | Preset | Threads | Page | Tag | Used for |
 | --- | --- | --- | --- | --- |
 | `Web` | on | `custom_shell.html` | none | Players (itch.io) |
-| `Web_test` | on | `test_shell.html` | `ci` | Playwright in CI |
-| `Web_thread_off` | off | `test_shell.html` | `ci` | Local Playwright runs |
+| `Web_test` | on | `test_shell.html` | `ci` | Threaded Boot Check in CI |
+| `Web_thread_off` | off | `test_shell.html` | `ci` | Full suite, CI and local |
 | `Web_benchmark` | off | `custom_shell.html` | `benchmark` | This benchmark |
 
 First time only, in the project `.venv`:
