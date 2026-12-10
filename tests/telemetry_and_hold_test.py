@@ -19,9 +19,7 @@ from playwright.sync_api import (
     Page,
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-from playwright.sync_api import (
-    expect,
-)
+from playwright.sync_api import expect
 
 from tests.gpu_detection_modal_test import get_webgl_mock_script
 from tests.test_utils import (
