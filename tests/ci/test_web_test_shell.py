@@ -226,7 +226,9 @@ def test_guarded_overlay_controls_tolerate_missing_hooks(shell_page: Page) -> No
     _open_shell(shell_page)
 
     for control in (
-        "options-back-button", "pause-resume-button", "pause-options-button",
+        "options-back-button",
+        "pause-resume-button",
+        "pause-options-button",
         "pause-main-menu-button",
     ):
         shell_page.locator(f"#{control}").dispatch_event("click")
