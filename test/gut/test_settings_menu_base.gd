@@ -344,15 +344,19 @@ func test_smb_10_update_web_overlays_no_ops() -> void:
 	assert_eq(get_call_count(_mock_js, "eval"), calls_before, "Off web -> no eval")
 
 
-## SMB-11 | Generated JS keeps the exact statement format the DOM/Playwright tests use.
+## SMB-11 | Generated JS keeps the exact statement format the DOM/Playwright tests use, with
+## an existence check per line so a missing element skips only its own line.
 func test_smb_11_overlay_js_format() -> void:
 	var base_script: GDScript = load(GamePaths.SETTINGS_MENU_BASE)
 	var code: String = base_script._build_overlay_js(["a"], ["b", "c"])
 	assert_eq(
 		code,
 		(
-			"document.getElementById('a').style.display = 'block';\n"
+			"if (document.getElementById('a')) "
+			+ "document.getElementById('a').style.display = 'block';\n"
+			+ "if (document.getElementById('b')) "
 			+ "document.getElementById('b').style.display = 'none';\n"
+			+ "if (document.getElementById('c')) "
 			+ "document.getElementById('c').style.display = 'none';"
 		)
 	)
@@ -366,8 +370,11 @@ func test_smb_15_overlay_js_escapes_ids() -> void:
 	assert_eq(
 		code,
 		(
-			"document.getElementById('it\\'s').style.display = 'block';\n"
+			"if (document.getElementById('it\\'s')) "
+			+ "document.getElementById('it\\'s').style.display = 'block';\n"
+			+ "if (document.getElementById('x\\');alert(1);//')) "
 			+ "document.getElementById('x\\');alert(1);//').style.display = 'block';\n"
+			+ "if (document.getElementById('a\\\\b\\nc')) "
 			+ "document.getElementById('a\\\\b\\nc').style.display = 'none';"
 		)
 	)

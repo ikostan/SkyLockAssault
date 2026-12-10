@@ -139,14 +139,23 @@ func _is_web() -> bool:
 
 
 ## Builds the DOM display toggles used by update_web_overlays().
+##
+## Each line checks that its element exists first, so an id missing from the page (for
+## example a stale HTML shell) skips only that line instead of throwing and leaving every
+## later element in the batch unchanged.
 ## :rtype: String
 static func _build_overlay_js(visible_ids: Array, hidden_ids: Array) -> String:
-	var statement: String = "document.getElementById('%s').style.display = '%s';"
+	var statement: String = (
+		"if (document.getElementById('%s')) "
+		+ "document.getElementById('%s').style.display = '%s';"
+	)
 	var lines: PackedStringArray = []
 	for id: Variant in visible_ids:
-		lines.append(statement % [_escape_js_single_quoted(str(id)), "block"])
+		var escaped: String = _escape_js_single_quoted(str(id))
+		lines.append(statement % [escaped, escaped, "block"])
 	for id: Variant in hidden_ids:
-		lines.append(statement % [_escape_js_single_quoted(str(id)), "none"])
+		var escaped: String = _escape_js_single_quoted(str(id))
+		lines.append(statement % [escaped, escaped, "none"])
 	return "\n".join(lines)
 
 
