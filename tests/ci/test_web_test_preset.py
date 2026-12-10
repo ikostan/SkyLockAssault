@@ -187,6 +187,14 @@ def test_web_test_keeps_threads_and_its_own_export_path(
     assert web_test["export_path"] == '"export/web_test/index.html"'
 
 
+def test_web_thread_off_keeps_its_local_export(presets: dict[str, dict[str, str]]) -> None:
+    """Local browser runs still use an unthreaded export at their existing path."""
+    local = presets["Web_thread_off"]
+
+    assert local["variant/thread_support"] == "false"
+    assert local["export_path"] == '"export/web_thread_off/index.html"'
+
+
 @pytest.mark.parametrize("name", ["Web_test", "Web_thread_off"])
 def test_test_presets_use_test_shell_and_ci_feature(
     presets: dict[str, dict[str, str]], name: str

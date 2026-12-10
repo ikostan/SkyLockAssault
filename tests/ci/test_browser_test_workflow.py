@@ -477,3 +477,64 @@ def test_ci_builds_and_serves_the_threaded_web_test_preset(
     assert export["with"]["presets_to_export"] == "Web_test"
     assert export["with"]["relative_export_path"] == "./export/web_test"
     assert "web_thread_off" not in WORKFLOW_PATH.read_text(encoding="utf-8").lower()
+
+
+@pytest.mark.parametrize(
+    ("manifest_sha", "exit_code", "message"),
+    [
+        ("current", 0, "Artifact integrity verified"),
+        ("stale", 1, "Commit SHA mismatch"),
+        (None, 1, "Build manifest missing"),
+    ],
+    ids=["current-artifact", "wrong-commit", "legacy-export-only"],
+)
+def test_web_test_manifest_is_used_to_validate_the_artifact(
+    workflow: dict[str, Any],
+    test_shard_steps: list[dict[str, Any]],
+    tmp_path: Path,
+    manifest_sha: str | None,
+    exit_code: int,
+    message: str,
+) -> None:
+    """Validate the threaded export even when the old export has a matching SHA."""
+    build_steps = workflow["jobs"]["build-web"]["steps"]
+    generate = _find_step(build_steps, "Generate Build Integrity Manifest")["run"]
+    validate = _find_step(test_shard_steps, "Validate Artifact Integrity")["run"]
+    current_sha = "a" * 40
+    export_dir = tmp_path / "export" / "web_test"
+    export_dir.mkdir(parents=True)
+    legacy_dir = export_dir.with_name("web_thread_off")
+    legacy_dir.mkdir()
+    (legacy_dir / "build_manifest.json").write_text(
+        f'{{"commit_sha": "{current_sha}"}}', encoding="utf-8"
+    )
+
+    if manifest_sha is not None:
+        artifact_sha = current_sha if manifest_sha == "current" else "b" * 40
+        generate = generate.replace("${{ github.sha }}", artifact_sha).replace(
+            "${{ inputs.godot_version }}", "test-version"
+        )
+        result = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-e", "-c", generate],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (export_dir / "build_manifest.json").is_file()
+
+    validate = validate.replace("${{ github.sha }}", current_sha)
+    result = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-c", validate],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+
+    output = result.stdout + result.stderr
+    assert result.returncode == exit_code, output
+    assert message in output
