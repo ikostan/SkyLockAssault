@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Egor Kostan
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# tests/ci/test_web_test_shell.py
 
 """Exercise the Web_test shell with a real DOM and a stubbed Godot engine."""
 
@@ -164,6 +165,7 @@ def test_progress_reports_valid_percentages_only(shell_page: Page) -> None:
     prefix = "Telemetry - Assembly Transfer: "
 
     def record_transfer(message: ConsoleMessage) -> None:
+        """Keep the percentage from each assembly transfer console line."""
         if message.text.startswith(prefix):
             transfers.append(message.text.removeprefix(prefix))
 
