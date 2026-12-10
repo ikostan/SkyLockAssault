@@ -11,6 +11,7 @@ Issue #1004 adds guards for server readiness, failure-path reporting,
 SHA pinning, and the Node.js version used for coverage conversion.
 """
 
+import json
 import os
 import re
 import shlex
@@ -581,9 +582,6 @@ def test_each_export_manifest_is_used_to_validate_the_artifact(
 
     if manifest_sha is not None:
         artifact_sha = current_sha if manifest_sha == "current" else "b" * 40
-        generate = generate.replace("${{ github.sha }}", artifact_sha).replace(
-            "${{ inputs.godot_version }}", "test-version"
-        )
         result = subprocess.run(
             ["bash", "--noprofile", "--norc", "-e", "-c", generate],
             cwd=tmp_path,
@@ -591,9 +589,15 @@ def test_each_export_manifest_is_used_to_validate_the_artifact(
             text=True,
             timeout=5,
             check=False,
+            env={
+                **os.environ,
+                "COMMIT_SHA": artifact_sha,
+                "GODOT_VERSION": "test-version",
+            },
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert (export_dir / "build_manifest.json").is_file()
+        manifest = json.loads((export_dir / "build_manifest.json").read_text())
+        assert manifest == {"commit_sha": artifact_sha, "godot_version": "test-version"}
 
     validate = validate.replace("${{ github.sha }}", current_sha)
     result = subprocess.run(
@@ -609,3 +613,21 @@ def test_each_export_manifest_is_used_to_validate_the_artifact(
     output = result.stdout + result.stderr
     assert result.returncode == exit_code, output
     assert message in output
+
+
+def test_manifest_step_takes_its_values_from_env(workflow: dict[str, Any]) -> None:
+    """The manifest script reads env vars, with no ${{ }} inside it (#1242).
+
+    A ${{ }} expression in a run: block is pasted into the shell script before it
+    runs, which Aikido reports as template injection.
+    """
+    build_steps = workflow["jobs"]["build-web"]["steps"]
+    step = _find_step(build_steps, "Generate Build Integrity Manifest")
+
+    assert step["env"] == {
+        "COMMIT_SHA": "${{ github.sha }}",
+        "GODOT_VERSION": "${{ inputs.godot_version }}",
+    }
+    assert "${{" not in step["run"]
+    assert '"$COMMIT_SHA"' in step["run"]
+    assert '"$GODOT_VERSION"' in step["run"]

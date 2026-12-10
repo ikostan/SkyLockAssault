@@ -86,13 +86,17 @@ jobs:
           bash ./.github/scripts/patch_index_js.sh "export/web_thread_off"
           bash ./.github/scripts/patch_index_js.sh "export/web_test"
 
+      # Values come in through env, not ${{ }} inside the script (#1242)
       - name: "Generate Build Integrity Manifest"
+        env:
+          COMMIT_SHA: "${{ github.sha }}"
+          GODOT_VERSION: "${{ inputs.godot_version }}"
         run: |
           for dir in export/web_thread_off export/web_test; do
             cat <<EOF > "$dir/build_manifest.json"
           {
-            "commit_sha": "${{ github.sha }}",
-            "godot_version": "${{ inputs.godot_version }}"
+            "commit_sha": "$COMMIT_SHA",
+            "godot_version": "$GODOT_VERSION"
           }
           EOF
           done
