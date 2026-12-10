@@ -11,6 +11,7 @@ Issue #1004 adds guards for server readiness, failure-path reporting,
 SHA pinning, and the Node.js version used for coverage conversion.
 """
 
+import os
 import re
 import shlex
 import subprocess
@@ -55,6 +56,7 @@ def test_workflow_file_is_valid_yaml(workflow: dict[str, Any]) -> None:
 
 
 def test_start_server_step_registers_wasm_mime_and_optimized_handler(
+    workflow: dict[str, Any],
     test_shard_steps: list[dict[str, Any]],
 ) -> None:
     """Verify the security-isolated server starts via serve_web_export.py."""
@@ -62,8 +64,8 @@ def test_start_server_step_registers_wasm_mime_and_optimized_handler(
     script = step["run"]
 
     assert "python3 .github/scripts/serve_web_export.py 8080" in script
-    # #1189: the served directory must be exactly the Web_thread_off export, not
-    # just start with it (export/web_thread_off_old would pass a substring check).
+    # #1189: each shard serves exactly its own export, through EXPORT_DIR (set
+    # from matrix.export_dir), not a hardcoded or merely similar directory.
     commands = [
         shlex.split(line)
         for line in script.splitlines()
@@ -74,9 +76,11 @@ def test_start_server_step_registers_wasm_mime_and_optimized_handler(
         "python3",
         ".github/scripts/serve_web_export.py",
         "8080",
-        "export/web_thread_off",
+        "$EXPORT_DIR",
         "&",
     ]
+    env = workflow["jobs"]["test-shard"]["env"]
+    assert env["EXPORT_DIR"] == "${{ matrix.export_dir }}"
     # #1004: the start step only launches the server; a probe here would fail the
     # step under bash -e before the dedicated wait step could retry.
     assert "curl" not in script
@@ -288,9 +292,24 @@ trap 'echo "probes=$probes headers=$headers"' EXIT
 
 # --- Issue #1194 regression guards ---
 
+BOOT_CHECK_FILES = (
+    "tests/load_main_menu_test.py",
+    "tests/no_error_logs_test.py",
+    "tests/validate_clean_load_test.py",
+    "tests/splash_transition_flow_test.py",
+)
+
 EXPECTED_SHARDS = {
     "Core Web Flows": ("tests/*_test.py", "core"),
     "CI & Security": ("tests/ci/*.py", "ci"),
+    "Threaded Boot Check": (" ".join(BOOT_CHECK_FILES), "boot"),
+}
+
+# Which build each shard downloads and serves (#1189)
+EXPECTED_BUILDS = {
+    "Core Web Flows": ("godot-web-build", "export/web_thread_off"),
+    "CI & Security": ("godot-web-build", "export/web_thread_off"),
+    "Threaded Boot Check": ("godot-web-test-build", "export/web_test"),
 }
 
 
@@ -325,8 +344,10 @@ def _run_sharded_tests(
     )
 
 
-def test_shard_matrix_runs_only_core_and_ci_suites(workflow: dict[str, Any]) -> None:
-    """The matrix holds exactly the two suites that have tests (#1194)."""
+def test_shard_matrix_runs_exactly_the_expected_suites(
+    workflow: dict[str, Any],
+) -> None:
+    """The matrix holds exactly the expected suites (#1194, #1189)."""
     include = workflow["jobs"]["test-shard"]["strategy"]["matrix"]["include"]
     shards = {
         entry["suite"]: (entry["test_path"], entry["artifact_suffix"])
@@ -352,10 +373,13 @@ def test_no_shard_can_opt_out_of_requiring_tests(
 
 @pytest.mark.parametrize("suite", sorted(EXPECTED_SHARDS))
 def test_every_shard_pattern_matches_test_files(suite: str) -> None:
-    """Each shard's pattern finds files in the repo, so no shard fails as empty."""
-    pattern = EXPECTED_SHARDS[suite][0]
+    """Each pattern in a shard finds files, so no shard fails as empty.
 
-    assert sorted(PROJECT_ROOT.glob(pattern)), f"{suite}: nothing matches {pattern}"
+    A shard can list several space-separated patterns; every one must match, so
+    a renamed boot-check file can't drop out of the shard unnoticed.
+    """
+    for pattern in EXPECTED_SHARDS[suite][0].split():
+        assert sorted(PROJECT_ROOT.glob(pattern)), f"{suite}: nothing matches {pattern}"
 
 
 def test_empty_shard_fails_after_writing_zero_test_results(
@@ -464,21 +488,64 @@ def test_empty_shard_overwrites_stale_success_report(
 # --- Issue #1189 regression guards ---
 
 
-def test_ci_builds_and_serves_the_web_thread_off_preset(
-    workflow: dict[str, Any],
-) -> None:
-    """The full suite runs on Web_thread_off (threads off), not on Web_test.
+def test_ci_builds_both_test_presets(workflow: dict[str, Any]) -> None:
+    """CI builds Web_thread_off for the full suite and Web_test for the boot check.
 
     The threaded Web_test build needs more than the 4 CPUs of a standard GitHub
     runner when WebGL has no GPU: it stalls on 4 CPUs and passes on 8 and 16,
     while Web_thread_off passes on 4 (#1189 Docker runs).
     """
-    export = _find_step(workflow["jobs"]["build-web"]["steps"], "Export Godot to Web")
+    steps = workflow["jobs"]["build-web"]["steps"]
+    export = _find_step(steps, "Export Godot to Web")
+    flatten = _find_step(steps, "Flatten Export Directory")["run"]
+    patch = _find_step(steps, "Patch index.js for security")["run"]
 
-    assert export["with"]["presets_to_export"] == "Web_thread_off"
-    assert export["with"]["relative_export_path"] == "./export/web_thread_off"
+    assert export["with"]["presets_to_export"] == "Web_thread_off,Web_test"
+    assert export["with"]["use_preset_export_path"] is True
+    for export_dir, preset in (
+        ("export/web_thread_off", "Web_thread_off"),
+        ("export/web_test", "Web_test"),
+    ):
+        assert f'flatten_export.sh "{export_dir}" "{preset}"' in flatten
+        assert f'patch_index_js.sh "{export_dir}"' in patch
 
 
+@pytest.mark.parametrize("suite", sorted(EXPECTED_BUILDS))
+def test_each_shard_downloads_and_serves_its_own_build(
+    workflow: dict[str, Any], suite: str
+) -> None:
+    """Each shard downloads the artifact that holds its export directory."""
+    include = workflow["jobs"]["test-shard"]["strategy"]["matrix"]["include"]
+    entry = next(item for item in include if item["suite"] == suite)
+    uploads = {
+        step["with"]["name"]: step["with"]["path"]
+        for step in workflow["jobs"]["build-web"]["steps"]
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    }
+    artifact, export_dir = EXPECTED_BUILDS[suite]
+
+    assert (entry["artifact"], entry["export_dir"]) == (artifact, export_dir)
+    assert uploads[f"{artifact}${{{{ env.RUNNER_SUFFIX }}}}"] == export_dir
+
+
+@pytest.mark.parametrize("path", BOOT_CHECK_FILES)
+def test_boot_check_files_do_not_drive_the_menus(path: str) -> None:
+    """The threaded build stalls once tests open the menus on a 4-CPU runner.
+
+    Boot-check files must stay at boot level: no Options menu and no menu
+    callbacks, which is where the threaded build timed out (#1189).
+    """
+    source = (PROJECT_ROOT / path).read_text(encoding="utf-8")
+
+    for marker in ("open_options_menu", "optionsPressed", "start_game_and_wait_ready"):
+        assert marker not in source, f"{path} uses {marker}"
+
+
+@pytest.mark.parametrize(
+    ("export_name", "other_name"),
+    [("web_thread_off", "web_test"), ("web_test", "web_thread_off")],
+    ids=["thread-off", "threaded"],
+)
 @pytest.mark.parametrize(
     ("manifest_sha", "exit_code", "message"),
     [
@@ -488,22 +555,24 @@ def test_ci_builds_and_serves_the_web_thread_off_preset(
     ],
     ids=["current-artifact", "wrong-commit", "legacy-export-only"],
 )
-def test_web_thread_off_manifest_is_used_to_validate_the_artifact(
+def test_each_export_manifest_is_used_to_validate_the_artifact(
     workflow: dict[str, Any],
     test_shard_steps: list[dict[str, Any]],
     tmp_path: Path,
+    export_name: str,
+    other_name: str,
     manifest_sha: str | None,
     exit_code: int,
     message: str,
 ) -> None:
-    """Validate the Web_thread_off export, even if another export's SHA matches."""
+    """Each shard validates its own export, even if the other export's SHA matches."""
     build_steps = workflow["jobs"]["build-web"]["steps"]
     generate = _find_step(build_steps, "Generate Build Integrity Manifest")["run"]
     validate = _find_step(test_shard_steps, "Validate Artifact Integrity")["run"]
     current_sha = "a" * 40
-    export_dir = tmp_path / "export" / "web_thread_off"
+    export_dir = tmp_path / "export" / export_name
     export_dir.mkdir(parents=True)
-    legacy_dir = export_dir.with_name("web_test")
+    legacy_dir = export_dir.with_name(other_name)
     legacy_dir.mkdir()
     (legacy_dir / "build_manifest.json").write_text(
         f'{{"commit_sha": "{current_sha}"}}', encoding="utf-8"
@@ -533,6 +602,7 @@ def test_web_thread_off_manifest_is_used_to_validate_the_artifact(
         text=True,
         timeout=5,
         check=False,
+        env={**os.environ, "EXPORT_DIR": f"export/{export_name}"},
     )
 
     output = result.stdout + result.stderr
