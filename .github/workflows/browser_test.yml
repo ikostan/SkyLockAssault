@@ -56,7 +56,7 @@ jobs:
 
       - name: "Create Export Directories"
         run: |
-          mkdir -p export/web_thread_off
+          mkdir -p export/web_test
 
       # yamllint disable rule:line-length
       - name: "Export Godot to Web"
@@ -66,25 +66,25 @@ jobs:
           godot_executable_download_url: "https://github.com/godotengine/godot/releases/download/${{ inputs.godot_version }}/Godot_v${{ inputs.godot_version }}_linux.x86_64.zip"
           godot_export_templates_download_url: "https://github.com/godotengine/godot/releases/download/${{ inputs.godot_version }}/Godot_v${{ inputs.godot_version }}_export_templates.tpz"
           relative_project_path: "./"
-          relative_export_path: "./export/web_thread_off"
+          relative_export_path: "./export/web_test"
           archive_output: false
           cache: false
           verbose: true
-          presets_to_export: "Web_thread_off"
+          presets_to_export: "Web_test"
           use_preset_export_path: true
 
       - name: "Flatten Export Directory"
         run: |
-          bash ./.github/scripts/flatten_export.sh "export/web_thread_off" "Web_thread_off"
+          bash ./.github/scripts/flatten_export.sh "export/web_test" "Web_test"
       # yamllint enable rule:line-length
 
       - name: "Patch index.js for security"
         run: |
-          bash ./.github/scripts/patch_index_js.sh "export/web_thread_off"
+          bash ./.github/scripts/patch_index_js.sh "export/web_test"
 
       - name: "Generate Build Integrity Manifest"
         run: |
-          cat <<EOF > export/web_thread_off/build_manifest.json
+          cat <<EOF > export/web_test/build_manifest.json
           {
             "commit_sha": "${{ github.sha }}",
             "godot_version": "${{ inputs.godot_version }}"
@@ -95,7 +95,7 @@ jobs:
         uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"  # v7.0.1
         with:
           name: "godot-web-build${{ env.RUNNER_SUFFIX }}"
-          path: "export/web_thread_off"
+          path: "export/web_test"
           retention-days: 1
 
   test-shard:
@@ -127,11 +127,11 @@ jobs:
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"  # v8.0.2
         with:
           name: "godot-web-build${{ env.RUNNER_SUFFIX }}"
-          path: "export/web_thread_off"
+          path: "export/web_test"
 
       - name: "Validate Artifact Integrity"
         run: |
-          MANIFEST="export/web_thread_off/build_manifest.json"
+          MANIFEST="export/web_test/build_manifest.json"
           if [ ! -f "$MANIFEST" ]; then
             echo "❌ CRITICAL: Build manifest missing from exported web artifact!"
             exit 1
@@ -201,7 +201,7 @@ jobs:
       # Only launches the server; readiness is checked by the next step (#1004)
       - name: "Start Security-Isolated HTTP Server"
         run: |
-          python3 .github/scripts/serve_web_export.py 8080 "export/web_thread_off" &
+          python3 .github/scripts/serve_web_export.py 8080 "export/web_test" &
 
       - name: "Wait For WEB Server Response"
         run: |
@@ -300,8 +300,8 @@ jobs:
               for (const entry of coverage) {
                 if (!entry.functions || entry.functions.length === 0) continue;
                 const scriptPath = entry.url && entry.url.startsWith('http://localhost:8080/')
-                  ? entry.url.replace('http://localhost:8080/', path.join(process.cwd(), 'export/web_thread_off/'))
-                  : 'export/web_thread_off/index.js';
+                  ? entry.url.replace('http://localhost:8080/', path.join(process.cwd(), 'export/web_test/'))
+                  : 'export/web_test/index.js';
                 const options = entry.source ? { source: entry.source } : {};
                 try {
                   const converter = new V8ToIstanbul(scriptPath, 0, options);
@@ -316,7 +316,7 @@ jobs:
             })();
             "
           done
-          npx nyc report --reporter=lcov --report-dir coverage/lcov --all --include=export/web_thread_off/*.js
+          npx nyc report --reporter=lcov --report-dir coverage/lcov --all --include=export/web_test/*.js
       # yamllint enable rule:line-length
 
       - name: "Upload LCOV Artifact"
@@ -381,4 +381,4 @@ jobs:
           fail_ci_if_error: false
           verbose: true
           token: "${{ secrets.CODECOV_TOKEN }}"
-          directory: "export/web_thread_off"
+          directory: "export/web_test"

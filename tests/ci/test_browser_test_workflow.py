@@ -61,7 +61,7 @@ def test_start_server_step_registers_wasm_mime_and_optimized_handler(
     script = step["run"]
 
     assert "python3 .github/scripts/serve_web_export.py 8080" in script
-    assert "export/web_thread_off" in script
+    assert "export/web_test" in script
     # #1004: the start step only launches the server; a probe here would fail the
     # step under bash -e before the dedicated wait step could retry.
     assert "curl" not in script
@@ -444,3 +444,21 @@ def test_empty_shard_overwrites_stale_success_report(
     assert len(suites) == 1
     for counter in ("tests", "failures", "errors", "skipped"):
         assert suites[0].get(counter) == "0"
+
+
+# --- Issue #1189 regression guards ---
+
+
+def test_ci_builds_and_serves_the_threaded_web_test_preset(
+    workflow: dict[str, Any],
+) -> None:
+    """CI exports Web_test (threads on, like the player build), not Web_thread_off.
+
+    Local runs (run_browser_tests.sh, run_pipeline.sh, docker-compose) stay on
+    Web_thread_off; only this workflow moved to Web_test.
+    """
+    export = _find_step(workflow["jobs"]["build-web"]["steps"], "Export Godot to Web")
+
+    assert export["with"]["presets_to_export"] == "Web_test"
+    assert export["with"]["relative_export_path"] == "./export/web_test"
+    assert "web_thread_off" not in WORKFLOW_PATH.read_text(encoding="utf-8").lower()
