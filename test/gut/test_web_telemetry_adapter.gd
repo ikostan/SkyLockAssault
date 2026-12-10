@@ -75,6 +75,24 @@ func test_native_setup_does_not_connect_or_publish() -> void:
 	_assert_published([])
 
 
+func test_setup_off_web_disconnects_previous_resource_without_binding_replacement() -> void:
+	_adapter.setup(_fuel)
+	_assert_published([100.0])
+
+	var mock_os: Variant = double(OSWrapper).new()
+	stub(mock_os, "has_feature").to_return(false).when_passed("web")
+	_adapter.os_wrapper = mock_os
+	var replacement := FuelResource.new()
+	replacement.current_fuel = 30.0
+	_adapter.setup(replacement)
+
+	assert_false(_fuel.fuel_changed.is_connected(_adapter._on_fuel_changed))
+	assert_false(replacement.fuel_changed.is_connected(_adapter._on_fuel_changed))
+	_fuel.current_fuel = 40.0
+	replacement.current_fuel = 20.0
+	_assert_published([100.0])
+
+
 func test_setup_immediately_publishes_existing_fractional_fuel() -> void:
 	_fuel.current_fuel = 37.125
 	_adapter.setup(_fuel)
