@@ -9,9 +9,12 @@
 
 extends ThreadedSceneLoader
 
+## Mockable wrapper for the web check, so tests can run the web branch (#1186).
+var os_wrapper: OSWrapper = OSWrapper.new()
+
 
 func _init() -> void:
-	min_load_time = 0.3 if OS.has_feature("web") else 0.2
+	_apply_platform_min_load_time()
 	presentation_speed = 120.0
 	completion_hold_sec = 1.0
 	use_manual_swap = true
@@ -20,3 +23,9 @@ func _init() -> void:
 	use_sub_threads = true
 	progress_bar_path = ^"Panel/Container/ProgressBar"
 	label_path = ^"Panel/Container/Label"
+
+
+## Sets the minimum load time for the platform: 0.3 s on web, 0.2 s elsewhere.
+## Called from [method _init]; split out so tests can rerun it with an [OSWrapper] double.
+func _apply_platform_min_load_time() -> void:
+	min_load_time = 0.3 if os_wrapper.has_feature("web") else 0.2
