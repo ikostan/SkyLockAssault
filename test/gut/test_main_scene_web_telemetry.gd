@@ -27,3 +27,28 @@ func test_main_scene_creates_telemetry_with_platform_appropriate_lifetime() -> v
 		assert_false(scene.player.fuel_resource.fuel_changed.is_connected(adapter._on_fuel_changed))
 		await get_tree().process_frame
 		assert_false(is_instance_valid(adapter), "Native scenes must release the adapter.")
+
+
+func test_main_scene_passes_player_fuel_when_adapter_reports_web() -> void:
+	var scene: MainScene = preload(GamePaths.MAIN_SCENE).instantiate()
+	scene.process_mode = Node.PROCESS_MODE_DISABLED
+	var mock_os: Variant = double(OSWrapper).new()
+	stub(mock_os, "has_feature").to_return(true).when_passed("web")
+	var mock_bridge: Variant = double(JavaScriptBridgeWrapper).new()
+	# Give the adapter a web environment without changing the host platform.
+	var configure_adapter := func(child: Node) -> void:
+		if child is TelemetryAdapter:
+			child.os_wrapper = mock_os
+			child.js_bridge_wrapper = mock_bridge
+
+	scene.child_entered_tree.connect(configure_adapter)
+	add_child_autofree(scene)
+	scene.child_entered_tree.disconnect(configure_adapter)
+
+	var adapter := scene.web_telemetry_adapter
+	var fuel := scene.player.fuel_resource
+	assert_false(adapter.is_queued_for_deletion())
+	assert_true(fuel.fuel_changed.is_connected(adapter._on_fuel_changed))
+	var expected_script := "window.currentFuel = " + JSON.stringify(fuel.current_fuel)
+	assert_called(mock_bridge.eval.bind(expected_script, false))
+	assert_called_count(mock_bridge.eval, 1)

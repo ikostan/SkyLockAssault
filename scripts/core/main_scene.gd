@@ -117,9 +117,8 @@ func _ready() -> void:
 	# 2. Add it to the Scene Tree so _ready() fires (allowing it to self-destruct if not on web)
 	add_child(web_telemetry_adapter)
 
-	# 3. Inject the active resource from the player
-	if OS.has_feature("web"):
-		web_telemetry_adapter.setup(player.fuel_resource)
+	# 3. Inject the active resource from the player (the adapter ignores this off web)
+	web_telemetry_adapter.setup(player.fuel_resource)
 
 	# First check at level start; later checks run on the Settings signals (see _enter_tree).
 	_check_unbound_controls()
