@@ -62,8 +62,8 @@ def test_start_server_step_registers_wasm_mime_and_optimized_handler(
     script = step["run"]
 
     assert "python3 .github/scripts/serve_web_export.py 8080" in script
-    # #1189: the served directory must be exactly the Web_test export, not just
-    # start with it (export/web_test_old would pass a substring check).
+    # #1189: the served directory must be exactly the Web_thread_off export, not
+    # just start with it (export/web_thread_off_old would pass a substring check).
     commands = [
         shlex.split(line)
         for line in script.splitlines()
@@ -74,7 +74,7 @@ def test_start_server_step_registers_wasm_mime_and_optimized_handler(
         "python3",
         ".github/scripts/serve_web_export.py",
         "8080",
-        "export/web_test",
+        "export/web_thread_off",
         "&",
     ]
     # #1004: the start step only launches the server; a probe here would fail the
@@ -464,19 +464,19 @@ def test_empty_shard_overwrites_stale_success_report(
 # --- Issue #1189 regression guards ---
 
 
-def test_ci_builds_and_serves_the_threaded_web_test_preset(
+def test_ci_builds_and_serves_the_web_thread_off_preset(
     workflow: dict[str, Any],
 ) -> None:
-    """CI exports Web_test (threads on, like the player build), not Web_thread_off.
+    """The full suite runs on Web_thread_off (threads off), not on Web_test.
 
-    Local runs (run_browser_tests.sh, run_pipeline.sh, docker-compose) stay on
-    Web_thread_off; only this workflow moved to Web_test.
+    The threaded Web_test build needs more than the 4 CPUs of a standard GitHub
+    runner when WebGL has no GPU: it stalls on 4 CPUs and passes on 8 and 16,
+    while Web_thread_off passes on 4 (#1189 Docker runs).
     """
     export = _find_step(workflow["jobs"]["build-web"]["steps"], "Export Godot to Web")
 
-    assert export["with"]["presets_to_export"] == "Web_test"
-    assert export["with"]["relative_export_path"] == "./export/web_test"
-    assert "web_thread_off" not in WORKFLOW_PATH.read_text(encoding="utf-8").lower()
+    assert export["with"]["presets_to_export"] == "Web_thread_off"
+    assert export["with"]["relative_export_path"] == "./export/web_thread_off"
 
 
 @pytest.mark.parametrize(
@@ -488,7 +488,7 @@ def test_ci_builds_and_serves_the_threaded_web_test_preset(
     ],
     ids=["current-artifact", "wrong-commit", "legacy-export-only"],
 )
-def test_web_test_manifest_is_used_to_validate_the_artifact(
+def test_web_thread_off_manifest_is_used_to_validate_the_artifact(
     workflow: dict[str, Any],
     test_shard_steps: list[dict[str, Any]],
     tmp_path: Path,
@@ -496,14 +496,14 @@ def test_web_test_manifest_is_used_to_validate_the_artifact(
     exit_code: int,
     message: str,
 ) -> None:
-    """Validate the threaded export even when the old export has a matching SHA."""
+    """Validate the Web_thread_off export, even if another export's SHA matches."""
     build_steps = workflow["jobs"]["build-web"]["steps"]
     generate = _find_step(build_steps, "Generate Build Integrity Manifest")["run"]
     validate = _find_step(test_shard_steps, "Validate Artifact Integrity")["run"]
     current_sha = "a" * 40
-    export_dir = tmp_path / "export" / "web_test"
+    export_dir = tmp_path / "export" / "web_thread_off"
     export_dir.mkdir(parents=True)
-    legacy_dir = export_dir.with_name("web_thread_off")
+    legacy_dir = export_dir.with_name("web_test")
     legacy_dir.mkdir()
     (legacy_dir / "build_manifest.json").write_text(
         f'{{"commit_sha": "{current_sha}"}}', encoding="utf-8"
