@@ -22,10 +22,12 @@ These tests guard three things:
 import configparser
 import re
 from pathlib import Path
-
+import yaml
 import pytest
 
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEPLOY_WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "deploy_to_itch.yml"
 PRESETS_PATH = PROJECT_ROOT / "export_presets.cfg"
 TEST_SHELL_PATH = PROJECT_ROOT / "test_shell.html"
 
@@ -270,3 +272,34 @@ def test_player_page_parts_stay_outside_markers(
             assert not any(
                 start < index < end for start, end in pairs
             ), f"line {index + 1} ('{snippet}') is player code inside TEST-ONLY"
+
+
+def test_itch_deploy_exports_only_the_salted_player_preset() -> None:
+    """The itch.io deploy ships Web, with the real salt, and never a test preset.
+
+    The test presets carry ``ci``, which skips the missing-salt guard in
+    ``Globals._get_encryption_key()``. This keeps that from reaching players: the
+    deploy must export only ``Web``, inject the salt before the export, and never
+    add ``ci`` to the presets.
+    """
+    text = DEPLOY_WORKFLOW_PATH.read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    exports = [
+        index
+        for index, step in enumerate(steps)
+        if str(step.get("uses", "")).startswith("firebelley/godot-export@")
+    ]
+    salts = [
+        index
+        for index, step in enumerate(steps)
+        if "inject_salt.sh" in step.get("run", "")
+    ]
+
+    assert len(exports) == 1, "expected exactly one Godot export step"
+    assert steps[exports[0]]["with"]["presets_to_export"] == "Web"
+    assert salts, "the deploy never runs inject_salt.sh"
+    assert salts[0] < exports[0], "inject_salt.sh must run before the export"
+    for name in ("Web_test", "Web_thread_off", "Web_benchmark"):
+        assert name not in text, f"the deploy mentions the {name} preset"
+    assert "inject_ci_flag" not in text, "the deploy must not add ci to the presets"
