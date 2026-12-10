@@ -22,9 +22,9 @@ These tests guard three things:
 import configparser
 import re
 from pathlib import Path
-import yaml
-import pytest
 
+import pytest
+import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "deploy_to_itch.yml"
