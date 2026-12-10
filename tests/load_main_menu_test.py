@@ -77,7 +77,7 @@ def test_load_main_menu(page: Page) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         # Fresh page fixture navigates and boots engine while listeners are active

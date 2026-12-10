@@ -91,7 +91,7 @@ def test_pw_gpu_01_software_rasterizer_triggers_modal(page: Page) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(
@@ -167,7 +167,7 @@ def test_pw_gpu_02_modal_dismissal_unblocks_engine(page: Page) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(
@@ -258,7 +258,7 @@ def test_pw_gpu_03_detects_software_strings(page: Page, renderer: str) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(get_webgl_mock_script(renderer_string=renderer))
@@ -330,7 +330,7 @@ def test_pw_gpu_04_hardware_bypass(page: Page, renderer: str) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(get_webgl_mock_script(renderer_string=renderer))
@@ -400,7 +400,7 @@ def test_pw_gpu_05_missing_extension_degrades_gracefully(page: Page) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(get_webgl_mock_script(missing_ext=True))
@@ -466,7 +466,7 @@ def test_pw_gpu_06_missing_context_safety(page: Page) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(get_webgl_mock_script(missing_context=True))
@@ -530,7 +530,7 @@ def test_pw_gpu_07_accessible_keyboard_dismissal(page: Page, key: str) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(
@@ -629,7 +629,7 @@ def test_pw_gpu_08_case_insensitive_matching(page: Page, renderer: str) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(get_webgl_mock_script(renderer_string=renderer))
@@ -700,7 +700,7 @@ def test_pw_gpu_09_exception_safety(page: Page) -> None:
         cdp_session = page.context.new_cdp_session(page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         page.add_init_script(get_webgl_mock_script(throw_exception=True))

@@ -51,7 +51,7 @@ def _setup_mock_page(page: Page, logs: list[dict[str, Any]]) -> Any:
     cdp_session = page.context.new_cdp_session(page)
     cdp_session.send("Profiler.enable")
     cdp_session.send(
-        "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+        "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
     )
 
     # Mock hardware GPU to bypass software emulation warnings

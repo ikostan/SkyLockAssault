@@ -98,7 +98,9 @@ def init_cdp_coverage(page: Page) -> tuple[Any, bool]:
     try:
         cdp = page.context.new_cdp_session(page)
         cdp.send("Profiler.enable")
-        cdp.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+        cdp.send(
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
+        )
         return cdp, True
     except Exception as e:
         print(f"Warning: Could not start CDP coverage session: {e}")

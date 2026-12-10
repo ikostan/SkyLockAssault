@@ -126,7 +126,7 @@ def test_back_flow(shared_page: Page) -> None:
         cdp_session = shared_page.context.new_cdp_session(shared_page)
         cdp_session.send("Profiler.enable")
         cdp_session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": False}
         )
 
         # 1-3. Load engine, open options, set log level to DEBUG (0),
