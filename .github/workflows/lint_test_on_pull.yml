@@ -39,6 +39,8 @@ jobs:
       gdunit4_workflow: "${{ steps.filter.outputs.gdunit4_workflow }}"
       gut_workflow: "${{ steps.filter.outputs.gut_workflow }}"
       browser_workflow: "${{ steps.filter.outputs.browser_workflow }}"
+      # The web pages and export presets the browser tests build and load (#1189)
+      web_shell: "${{ steps.filter.outputs.web_shell }}"
       # The benchmark's own files. gdscript excludes test/**, so it can't see them.
       benchmark: "${{ steps.filter.outputs.benchmark }}"
     steps:
@@ -101,6 +103,9 @@ jobs:
               - '.github/workflows/gut_tests.yml'
             browser_workflow:
               - '.github/workflows/browser_test.yml'
+            web_shell:              # What the browser tests load besides game code
+              - '*.html'            # custom_shell.html, test_shell.html
+              - 'export_presets.cfg'  # Web_thread_off / Web_test presets
             benchmark:
               - 'test/benchmark/**'
               - '.github/workflows/benchmark.yml'
@@ -304,7 +309,8 @@ jobs:
         (
           needs.detect-changes.outputs.gdscript == 'true' ||
           needs.detect-changes.outputs.python_tests == 'true' ||
-          needs.detect-changes.outputs.browser_workflow == 'true'
+          needs.detect-changes.outputs.browser_workflow == 'true' ||
+          needs.detect-changes.outputs.web_shell == 'true'
         ) &&
         needs.gdlint.result != 'failure' &&
         needs.readmelint.result != 'failure' &&

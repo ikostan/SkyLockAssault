@@ -57,6 +57,12 @@ BENCHMARK_PATTERNS = {
 }
 """The benchmark's own files, which must run it even with no game change."""
 
+WEB_SHELL_PATTERNS = {"*.html", "export_presets.cfg"}
+"""The web pages and presets that must run the browser tests on their own (#1189)."""
+
+BROWSER_TRIGGERS = ["gdscript", "python_tests", "browser_workflow", "web_shell"]
+"""The filters, any of which runs the ``browser_tests`` job."""
+
 BENCHMARK_CONDITION = (
     "${{ always() && ( needs.detect-changes.outputs.gdscript == 'true' || "
     "needs.detect-changes.outputs.benchmark == 'true' ) && "
@@ -463,3 +469,56 @@ def test_pr_benchmark_reports_are_uploaded_and_errors_are_not_suppressed(
     assert upload["if"] == "always()"
     assert upload["with"]["name"] == artifact_name
     assert upload["with"]["path"] == artifact_path
+
+
+# --- Browser tests on web page and preset changes (#1189) ---
+
+
+def _browser_tests_run(filters, path):
+    """
+    Say whether changing one file runs the ``browser_tests`` job.
+
+    Args:
+        filters: Filter name mapped to its list of patterns.
+        path: The changed file's path.
+
+    Returns:
+        bool: True if any filter the job's condition reads matches.
+    """
+    return any(_matches(filters[name], path) for name in BROWSER_TRIGGERS)
+
+
+def test_web_shell_filter_has_exactly_its_patterns(filters):
+    """The filter lists the root web pages and the export presets, nothing else."""
+    assert set(filters.get("web_shell", [])) == WEB_SHELL_PATTERNS
+
+
+def test_detect_changes_exports_web_shell(workflow):
+    """``detect-changes`` must expose ``web_shell`` to ``browser_tests``."""
+    outputs = workflow["jobs"]["detect-changes"]["outputs"]
+    assert outputs.get("web_shell") == "${{ steps.filter.outputs.web_shell }}"
+
+
+@pytest.mark.parametrize("name", BROWSER_TRIGGERS)
+def test_browser_tests_run_on_each_trigger_filter(workflow, name):
+    """Every trigger filter appears as an ``== 'true'`` clause in the job's ``if:``."""
+    clause = f"needs.detect-changes.outputs.{name} == 'true'"
+    assert clause in _job_if(workflow, "browser_tests")
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["custom_shell.html", "test_shell.html", "export_presets.cfg"],
+)
+def test_web_page_and_preset_changes_run_the_browser_tests(filters, path):
+    """The pages and presets the browser tests build and load run them alone."""
+    assert _browser_tests_run(filters, path), f"{path} must run the browser tests"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "files/docs/page.html", "infra/nginx/index.html"],
+)
+def test_other_files_skip_the_browser_tests(filters, path):
+    """Docs and HTML outside the project root don't run the browser tests."""
+    assert not _browser_tests_run(filters, path), f"{path} must skip browser tests"
