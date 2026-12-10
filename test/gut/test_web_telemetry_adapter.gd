@@ -58,6 +58,23 @@ func test_native_adapter_is_freed_without_publishing() -> void:
 	_assert_published([])
 
 
+func test_native_setup_does_not_connect_or_publish() -> void:
+	var native_adapter: Node = TelemetryAdapter.new()
+	var mock_os: Variant = double(OSWrapper).new()
+	stub(mock_os, "has_feature").to_return(false).when_passed("web")
+	native_adapter.os_wrapper = mock_os
+	native_adapter.js_bridge_wrapper = _bridge
+	add_child_autoqfree(native_adapter)
+	# Still valid until the end of the frame, so setup() must guard itself.
+	assert_true(native_adapter.is_queued_for_deletion())
+	native_adapter.setup(_fuel)
+	assert_false(_fuel.fuel_changed.is_connected(native_adapter._on_fuel_changed))
+	assert_eq(_fuel.fuel_changed.get_connections().size(), 0, "No observer may be left on fuel.")
+	assert_null(native_adapter._fuel_resource, "Native adapters must not keep a resource.")
+	_fuel.current_fuel = 40.0
+	_assert_published([])
+
+
 func test_setup_immediately_publishes_existing_fractional_fuel() -> void:
 	_fuel.current_fuel = 37.125
 	_adapter.setup(_fuel)
