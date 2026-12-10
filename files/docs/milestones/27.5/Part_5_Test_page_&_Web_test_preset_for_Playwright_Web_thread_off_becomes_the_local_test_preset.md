@@ -137,6 +137,7 @@ The PR also carries the milestone note for #1188 (Part 4, added after #1357 merg
 | Local, branch at `ca821d7` | `test_web_test_preset` 19/19, `test_browser_test_workflow` 31/31, `test_web_test_shell` 11/11 |
 | Local, all of `tests/ci` (latest) | 1,322 tests: 1,321 pass; `test_injection_readonly_file` fails only because the workspace runs as root |
 | Local, Playwright on `Web_test` (Windows 11) | 5/5 passed in 42.9 s (`audio_flow`, `back_flow` ×2, `difficulty_flow`, `difficulty_integration`) |
+| Docker on @ikostan's PC, full suite on `Web_test`, 16 CPUs, no GPU | 67/73: 3 setup failures (missing `custom_shell.html`), 3 game-start stalls (#1364). Reruns of the 3 stall tests: 8 of 9 passed |
 | Docker on @ikostan's PC, 4 tests, no GPU | `Web_test`: fails at 4 CPUs, passes at 8 (36 s) and 16 (33 s). `Web_thread_off`: passes at 4 (55 s) |
 | Lint | black, flake8, pydocstyle and yamllint pass on the changed files; markdownlint passes on the docs |
 | CI, all PR commits | Build Web Artifact, CI & Security shard, CI Injection Tests, Markdown Lint, YAML Lint: pass |
@@ -206,7 +207,7 @@ The PR also carries the milestone note for #1188 (Part 4, added after #1357 merg
 ## Known Limitations / Follow-ups
 
 - **The threaded build's menus aren't tested in CI.** Only the 7 boot-level tests run on `Web_test`. The full threaded suite runs locally with Docker at 8 or more CPUs (see [CI finding](#ci-finding-threaded-build-on-a-4-cpu-runner)).
-- **Full local `Web_test` run (Docker, 16 CPUs): result pending.**
+- **Full local `Web_test` run (Docker, 16 CPUs): 67/73 passed.** The 3 `test_on_progress_*` failures were a setup mistake (the Docker command didn't copy `custom_shell.html`). The other 3 are an intermittent stall when starting a game on the threaded build (1 of 9 in reruns), tracked in #1364.
 - **The PR description still holds the empty template** (CodeRabbit's pre-merge check).
 - **#1242:** the build-manifest step already uses env vars (`06b15ba9`), so its rows in #1242 are done, and the other `browser_test.yml` line numbers there have shifted. The manifest test already passes env vars. The shard harness `_run_sharded_tests` still replaces literal `${{ matrix.test_path }}` and `${{ inputs.pw_timeout }}` text, and must set env vars once #1242 lands.
 - **Not filed yet:** `test_difficulty_integration` has no `@pytest.mark.timeout(90)`, unlike the other long tests. If it hits the 30 s limit, `--timeout-method=thread` ends the whole shard.
@@ -241,7 +242,7 @@ The PR also carries the milestone note for #1188 (Part 4, added after #1357 merg
 | <https://github.com/ikostan/SkyLockAssault/issues/1189> | `test_shell.html` and `Web_test` exist; `Web_test` matches `Web` apart from the four settings | ✅ | Key Changes 1 and 2; parity test. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1189> | CI Playwright uses `Web_test`; local runs use `Web_thread_off`; both use `test_shell.html` | ⚠️ | Changed by decision: CI runs the full suite on `Web_thread_off` and the boot check on `Web_test` (see [CI finding](#ci-finding-threaded-build-on-a-4-cpu-runner)). Local runs use `Web_thread_off`, and both use `test_shell.html`. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1189> | `Web` and `Web_benchmark` unchanged | ✅ | No change to either; page test and deploy guard. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1189> | Every row in "Every preset, every flow" passes | ❌ | CI rows pass (#3433). Still by hand: the `Web_thread_off` local runs, the full local `Web_test` run, the `Web` player check and the itch.io check after merge. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1189> | Every row in "Every preset, every flow" passes | ❌ | CI rows pass (#3433). Still by hand: the `Web_thread_off` local runs, the `Web` player check and the itch.io check after merge. The full local `Web_test` run is done (67/73; the stall is #1364). |
 | <https://github.com/ikostan/SkyLockAssault/issues/1189> | All pytest, GUT, gdUnit4 and Playwright suites pass, with no test cases dropped | ✅ | No test dropped. Playwright and `tests/ci` pass in CI (#3433). GUT and gdUnit4 were skipped because no GDScript changed. |
 
 ---
@@ -273,7 +274,7 @@ The PR also carries the milestone note for #1188 (Part 4, added after #1357 merg
   - Asked for the coverage experiment (`d4dc572`) to be pushed, so the theory could be tested in CI.
   - Ran the Docker reproductions on their PC: `Web_test` at 4, 8 and 16 CPUs, and `Web_thread_off` at 4. Those runs found the cause (CPU, not the server or the code), after the coverage theory had been ruled out.
   - Checked each new CI run and shared the logs, which showed the failing runs predated the latest pushes and that Core Web Flows passed again (73/73) after the switch back.
-  - Is running the full local `Web_test` suite (Docker, 16 CPUs).
+  - Ran the full local `Web_test` suite (Docker, 16 CPUs) and the reruns that found the intermittent game-start stall, filed as #1364.
 - **Decisions**
   - Questioned why CI had moved off `Web_thread_off`, which led to re-checking the plan against CI's 4 CPUs.
   - Chose the final setup: the full suite on `Web_thread_off` plus a Threaded Boot Check on `Web_test`.
