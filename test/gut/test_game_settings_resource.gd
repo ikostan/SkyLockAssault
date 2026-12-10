@@ -39,8 +39,13 @@ func after_each() -> void:
 # --- SECTION 2: RESOURCE CONTRACT TESTS (GS-RES) ---
 
 func test_default_settings_enable_fps_display_and_enable_info_log_lvl() -> void:
+	# Read the file from disk, not the cache: the cached resource is the live Globals.settings,
+	# which holds the values saved in user://settings.cfg, not the shipped defaults.
 	var defaults: GameSettingsResource = (
-		load("res://config_resources/default_settings.tres") as GameSettingsResource
+		ResourceLoader.load(
+			"res://config_resources/default_settings.tres", "", ResourceLoader.CACHE_MODE_IGNORE
+		)
+		as GameSettingsResource
 	)
 
 	assert_not_null(defaults, "Default settings must load as a GameSettingsResource.")

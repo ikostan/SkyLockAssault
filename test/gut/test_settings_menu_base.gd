@@ -203,9 +203,22 @@ func test_smb_06_go_back_restores_and_swaps_overlays() -> void:
 	assert_eq(Globals.hidden_menus.size(), 0, "Exactly one pop")
 	assert_eq(probe.restored_menus, [options], "Focus hook receives the restored menu")
 	assert_true(probe.is_queued_for_deletion(), "Menu queued for deletion")
-	var code := _last_eval_code()
-	assert_true(code.contains("getElementById('controls-button').style.display = 'block'"))
-	assert_true(code.contains("getElementById('probe-a').style.display = 'none'"))
+	assert_eq(get_call_count(_mock_js, "eval"), 1, "One batch for both menus")
+	var params: Array = get_call_parameters(_mock_js, "eval")
+	assert_true(params[1], "Overlay swap runs in the global JavaScript context")
+	var lines: PackedStringArray = str(params[0]).split("\n", false)
+	assert_has(
+		lines,
+		"if (document.getElementById('controls-button')) "
+		+ "document.getElementById('controls-button').style.display = 'block';",
+		"Showing an Options control tolerates its absence"
+	)
+	assert_has(
+		lines,
+		"if (document.getElementById('probe-a')) "
+		+ "document.getElementById('probe-a').style.display = 'none';",
+		"Hiding the departing menu's control tolerates its absence"
+	)
 
 
 ## SMB-07 | Unexpected exit: menu restored, and the focus hook gets it, as on Back (Sourcery,
@@ -344,15 +357,19 @@ func test_smb_10_update_web_overlays_no_ops() -> void:
 	assert_eq(get_call_count(_mock_js, "eval"), calls_before, "Off web -> no eval")
 
 
-## SMB-11 | Generated JS keeps the exact statement format the DOM/Playwright tests use.
+## SMB-11 | Generated JS keeps the exact statement format the DOM/Playwright tests use, with
+## an existence check per line so a missing element skips only its own line.
 func test_smb_11_overlay_js_format() -> void:
 	var base_script: GDScript = load(GamePaths.SETTINGS_MENU_BASE)
 	var code: String = base_script._build_overlay_js(["a"], ["b", "c"])
 	assert_eq(
 		code,
 		(
-			"document.getElementById('a').style.display = 'block';\n"
+			"if (document.getElementById('a')) "
+			+ "document.getElementById('a').style.display = 'block';\n"
+			+ "if (document.getElementById('b')) "
 			+ "document.getElementById('b').style.display = 'none';\n"
+			+ "if (document.getElementById('c')) "
 			+ "document.getElementById('c').style.display = 'none';"
 		)
 	)
@@ -366,8 +383,11 @@ func test_smb_15_overlay_js_escapes_ids() -> void:
 	assert_eq(
 		code,
 		(
-			"document.getElementById('it\\'s').style.display = 'block';\n"
+			"if (document.getElementById('it\\'s')) "
+			+ "document.getElementById('it\\'s').style.display = 'block';\n"
+			+ "if (document.getElementById('x\\');alert(1);//')) "
 			+ "document.getElementById('x\\');alert(1);//').style.display = 'block';\n"
+			+ "if (document.getElementById('a\\\\b\\nc')) "
 			+ "document.getElementById('a\\\\b\\nc').style.display = 'none';"
 		)
 	)
