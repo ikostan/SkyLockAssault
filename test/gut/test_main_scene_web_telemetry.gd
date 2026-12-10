@@ -51,3 +51,4 @@ func test_main_scene_passes_player_fuel_when_adapter_reports_web() -> void:
 	assert_true(fuel.fuel_changed.is_connected(adapter._on_fuel_changed))
 	var expected_script := "window.currentFuel = " + JSON.stringify(fuel.current_fuel)
 	assert_called(mock_bridge.eval.bind(expected_script, false))
+	assert_called_count(mock_bridge.eval, 1)
