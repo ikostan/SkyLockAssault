@@ -1,479 +1,376 @@
 # Copyright (C) 2026 Egor Kostan
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# tests/ci/test_browser_test_workflow.py
+# tests/ci/test_web_test_preset.py
 
 """
-Structural tests for .github/workflows/browser_test.yml (PR #872, Issue #1004).
+Structural tests for the web test presets and their HTML page (#1189).
 
-Validates the failure-only diagnostics upload step, the pre-test artifact
-cleanup step, and the additional pytest flags added to the sharded test run.
-Issue #1004 adds guards for server readiness, failure-path reporting,
-SHA pinning, and the Node.js version used for coverage conversion.
+CI runs Playwright on ``Web_test``, a threads-on copy of the player preset
+``Web``. Local runs stay on ``Web_thread_off``. Both test presets use
+``test_shell.html``, so sub-task 7 of #1184 can strip the test overlay from the
+player page (``custom_shell.html``) without breaking CI or local runs.
+
+These tests guard three things:
+
+* ``Web_test`` stays a copy of ``Web``, so CI keeps testing the build that
+  players get (for example, threads changed in one preset and not the other).
+* Each preset uses the right page and feature tags.
+* Every test-only part of ``test_shell.html`` sits inside a ``TEST-ONLY``
+  marker pair, which sub-task 7's drift check relies on.
 """
 
+import configparser
 import re
-import shlex
-import subprocess
-import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "browser_test.yml"
-SHA_PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+PRESETS_PATH = PROJECT_ROOT / "export_presets.cfg"
+TEST_SHELL_PATH = PROJECT_ROOT / "test_shell.html"
+DEPLOY_WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "deploy_to_itch.yml"
+
+TEST_SHELL = "res://test_shell.html"
+PLAYER_SHELL = "res://custom_shell.html"
+
+ALLOWED_DIFFERENCES = {
+    "name",
+    "custom_features",
+    "export_path",
+    "html/custom_html_shell",
+}
+"""The only settings in which ``Web_test`` may differ from ``Web``."""
+
+MARKER = re.compile(r"TEST-ONLY:(START|END)")
+HTML_MARKER = re.compile(r"^\s*<!-- TEST-ONLY:(START|END) -->\s*$")
+CODE_MARKER = re.compile(r"^\s*/\* TEST-ONLY:(START|END) \*/\s*$")
+
+TEST_ONLY_PARTS = {
+    "test-button CSS rules": [
+        'button, input[type="range"], select {',
+        "#difficulty-slider, #log-level-select {",
+        "#audio-back-button {",
+        "#options-back-button {",
+    ],
+    "test buttons, sliders and checkboxes": [
+        '<button id="start-button"',
+        '<input id="master-slider"',
+        '<input id="mute-master"',
+        '<select id="log-level-select"',
+        '<input id="fps-toggle"',
+        '<button id="pause-main-menu-button"',
+    ],
+    "godotInitialized flag in the boot script": [
+        "window.godotInitialized = true;",
+    ],
+    "click and change handlers for the test buttons": [
+        "// Hook buttons/sliders to exposed Godot functions",
+        "document.getElementById('start-button').onclick",
+        "document.getElementById('pause-main-menu-button').onclick",
+    ],
+}
+"""Lines from each of the four test-only parts that must sit inside a pair."""
+
+
+class _CaseSensitiveParser(configparser.ConfigParser):
+    """ConfigParser that keeps key case as Godot writes it."""
+
+    def optionxform(self, optionstr: str) -> str:
+        """Return the key unchanged instead of lowercasing it."""
+        return optionstr
+
+
+def _load_presets() -> dict[str, dict[str, str]]:
+    """
+    Parse export_presets.cfg into a dict of settings for each preset name.
+
+    The root section (``[preset.N]``) and its ``[preset.N.options]`` section are
+    merged; option keys such as ``html/custom_html_shell`` cannot clash with
+    root keys.
+
+    Returns:
+        dict[str, dict[str, str]]: Preset name mapped to all of its settings.
+    """
+    parser = _CaseSensitiveParser(interpolation=None)
+    parser.read(PRESETS_PATH, encoding="utf-8")
+
+    presets: dict[str, dict[str, str]] = {}
+    for section in parser.sections():
+        if not re.fullmatch(r"preset\.\d+", section):
+            continue
+        settings = dict(parser[section])
+        options = f"{section}.options"
+        if parser.has_section(options):
+            settings.update(parser[options])
+        name = settings["name"].strip('"')
+        assert name not in presets, f"duplicate preset name: {name}"
+        presets[name] = settings
+    return presets
 
 
 @pytest.fixture(scope="module")
-def workflow() -> dict[str, Any]:
-    """Parse the browser_test.yml workflow file once for all tests in this module."""
-    with open(WORKFLOW_PATH, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+def presets() -> dict[str, dict[str, str]]:
+    """Parse export_presets.cfg once for all tests in this module."""
+    return _load_presets()
 
 
 @pytest.fixture(scope="module")
-def test_shard_steps(workflow: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return the ordered list of steps for the test-shard job."""
-    return workflow["jobs"]["test-shard"]["steps"]
+def test_shell_lines() -> list[str]:
+    """Read test_shell.html once for all tests in this module."""
+    return TEST_SHELL_PATH.read_text(encoding="utf-8").splitlines()
 
 
-def _find_step(steps: list[dict[str, Any]], name: str) -> dict[str, Any]:
-    """Find a step by its 'name' key, failing loudly if it cannot be located."""
-    for step in steps:
-        if step.get("name") == name:
-            return step
-    raise AssertionError(f"Step '{name}' not found in workflow steps")
-
-
-def test_workflow_file_is_valid_yaml(workflow: dict[str, Any]) -> None:
-    """Sanity check that the workflow parses to the expected top-level shape."""
-    assert "jobs" in workflow
-    assert "test-shard" in workflow["jobs"]
-    assert "build-web" in workflow["jobs"]
-
-
-def test_start_server_step_registers_wasm_mime_and_optimized_handler(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Verify the security-isolated server starts via serve_web_export.py."""
-    step = _find_step(test_shard_steps, "Start Security-Isolated HTTP Server")
-    script = step["run"]
-
-    assert "python3 .github/scripts/serve_web_export.py 8080" in script
-    # #1189: the served directory must be exactly the Web_test export, not just
-    # start with it (export/web_test_old would pass a substring check).
-    commands = [
-        shlex.split(line)
-        for line in script.splitlines()
-        if "serve_web_export.py" in line
-    ]
-    assert len(commands) == 1, "expected exactly one serve_web_export.py command"
-    assert commands[0] == [
-        "python3",
-        ".github/scripts/serve_web_export.py",
-        "8080",
-        "export/web_test",
-        "&",
-    ]
-    # #1004: the start step only launches the server; a probe here would fail the
-    # step under bash -e before the dedicated wait step could retry.
-    assert "curl" not in script
-    assert "sleep" not in script
-
-
-def test_create_artifacts_directory_step_purges_stale_diagnostics(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Verify stale trace/screenshot/video artifacts are purged before each run."""
-    step = _find_step(test_shard_steps, "Create Artifacts Directory")
-    script = step["run"]
-
-    assert "mkdir -p artifacts" in script
-    assert "rm -f artifacts/trace_*.zip" in script
-    assert "artifacts/failure_*.png" in script
-    assert "artifacts/video_*.webm" in script
-
-
-def test_run_sharded_tests_step_uses_thread_based_timeout_and_live_output(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Verify the sharded pytest invocation includes the new debugging flags."""
-    step = _find_step(test_shard_steps, "Run Sharded Tests")
-    script = step["run"]
-
-    assert "-v" in script
-    assert "-s" in script
-    assert "--capture=no" in script
-    assert "--timeout-method=thread" in script
-    assert "--junitxml=artifacts/junit.xml" in script
-
-
-def test_failure_diagnostic_artifacts_upload_only_on_failure(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Verify diagnostics are uploaded only on failure, scoped and short-lived."""
-    step = _find_step(test_shard_steps, "Upload Failure Diagnostic Artifacts")
-
-    assert step["if"] == "failure()"
-    assert step["uses"].startswith("actions/upload-artifact@")
-    assert SHA_PINNED.match(step["uses"])
-    assert step["with"]["name"] == (
-        "test-failures-${{ matrix.artifact_suffix }}${{ env.RUNNER_SUFFIX }}"
-    )
-    assert step["with"]["if-no-files-found"] == "ignore"
-    assert step["with"]["retention-days"] == 7
-
-    paths = step["with"]["path"]
-    assert "artifacts/trace_*.zip" in paths
-    assert "artifacts/failure_*.png" in paths
-    assert "artifacts/video_*.webm" in paths
-    # Coverage JSON must not be swept up into the failure-only diagnostics bundle.
-    assert "coverage_*.json" not in paths
-
-
-def test_old_always_run_screenshot_upload_step_was_removed(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Regression guard: the old unconditional screenshot/coverage step is gone."""
-    names = {step.get("name") for step in test_shard_steps}
-
-    assert "Upload Screenshot and Coverage Artifacts" not in names
-    assert "Upload Failure Diagnostic Artifacts" in names
-
-
-def test_other_always_run_upload_steps_are_unaffected(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Ensure unrelated always() uploads (metrics/junit/lcov) were left untouched."""
-    for name in (
-        "Upload LCOV Artifact",
-        "Upload Test Report Artifact",
-        "Upload Profiling Baseline Artifact (#776)",
-    ):
-        step = _find_step(test_shard_steps, name)
-        assert step["if"] == "always()"
-
-
-# --- Issue #1004 regression guards ---
-
-
-def test_wait_step_tracks_readiness_explicitly(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """A server that answers on the final attempt must not fail the job."""
-    script = _find_step(test_shard_steps, "Wait For WEB Server Response")["run"]
-
-    assert "ready=true" in script
-    assert "$i -eq 20" not in script
-    assert "curl -I http://localhost:8080/index.html" in script
-
-
-def test_test_report_runs_even_when_tests_fail(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """The results summary is most useful on failed runs, so it must not skip."""
-    assert _find_step(test_shard_steps, "Test Results Summary")["if"] == "always()"
-
-
-def test_xmllint_report_and_its_apt_install_were_removed(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Regression guard (#1156): the summary step replaced the xmllint report.
-
-    xmllint was the only reason the shards ran apt-get, so neither may return:
-    each apt-get call is a network step that can hang on a dead mirror.
+def _marker_pairs(lines: list[str]) -> list[tuple[int, int]]:
     """
-    names = {step.get("name") for step in test_shard_steps}
-    scripts = "\n".join(step.get("run", "") for step in test_shard_steps)
+    Return the (start, end) line indexes of every TEST-ONLY marker pair.
 
-    assert "Test Report" not in names
-    assert "Install System Dependencies" not in names
-    assert "xmllint" not in scripts
-    assert "apt-get" not in scripts
+    Fails if a marker is unmatched, nested, or shares a line with other code.
 
+    Args:
+        lines: The lines of test_shell.html.
 
-def test_coverage_conversion_runs_for_failed_tests(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """LCOV exists for the always()/!cancelled() upload steps on failed runs."""
-    for name in (
-        "List Coverage Reports",
-        "Set up Node.js for Coverage Conversion",
-        "Install Conversion Tools",
-        "Convert V8 to LCOV",
-    ):
-        assert _find_step(test_shard_steps, name)["if"] == "!cancelled()"
-
-
-def test_all_actions_are_sha_pinned(workflow: dict[str, Any]) -> None:
-    """Every action in every job is pinned to a full 40-character commit SHA."""
-    for job_name, job in workflow["jobs"].items():
-        for step in job["steps"]:
-            if "uses" in step:
-                assert SHA_PINNED.match(step["uses"]), f"{job_name}: {step['uses']}"
-
-
-def test_coverage_node_version_is_supported_lts(
-    test_shard_steps: list[dict[str, Any]],
-) -> None:
-    """Coverage conversion must use a supported Node.js LTS line (even major, 22+).
-
-    Node.js 18 and 20 are end-of-life (20 since April 2026). Using a minimum
-    instead of a fixed list keeps the test valid when newer LTS lines (e.g. 26)
-    are adopted. Raise the floor when Node.js 22 reaches end-of-life (April 2027).
+    Returns:
+        list[tuple[int, int]]: Zero-based indexes of each START and its END.
     """
-    step = _find_step(test_shard_steps, "Set up Node.js for Coverage Conversion")
-    major = int(str(step["with"]["node-version"]).split(".")[0])
+    pairs: list[tuple[int, int]] = []
+    open_at: int | None = None
+    for index, line in enumerate(lines):
+        match = MARKER.search(line)
+        if not match:
+            continue
+        assert HTML_MARKER.match(line) or CODE_MARKER.match(
+            line
+        ), f"line {index + 1}: a marker must be alone on its line: {line.strip()}"
+        if match.group(1) == "START":
+            if open_at is not None:
+                pytest.fail(
+                    f"line {index + 1}: nested START (open since line {open_at + 1})"
+                )
+            open_at = index
+        else:
+            if open_at is None:
+                pytest.fail(f"line {index + 1}: END without START")
+            pairs.append((open_at, index))
+            open_at = None
+    if open_at is not None:
+        pytest.fail(f"line {open_at + 1}: START without END")
+    return pairs
 
-    assert major >= 22, f"Node.js {major} is end-of-life"
-    assert major % 2 == 0, f"Node.js {major} is not an LTS line"
+
+def test_all_four_web_presets_exist(presets: dict[str, dict[str, str]]) -> None:
+    """The player, CI, local-test and benchmark presets are all defined."""
+    assert {"Web", "Web_test", "Web_thread_off", "Web_benchmark"} <= set(presets)
 
 
-@pytest.mark.parametrize(
-    ("ready_on", "exit_code", "attempts", "head_requests"),
-    [(1, 0, 1, 1), (20, 0, 20, 1), (21, 1, 20, 0)],
-    ids=["immediately-ready", "ready-on-last-attempt", "never-ready"],
-)
-def test_wait_step_obeys_retry_boundary(
-    test_shard_steps: list[dict[str, Any]],
-    ready_on: int,
-    exit_code: int,
-    attempts: int,
-    head_requests: int,
+def test_web_test_matches_web_except_allowed_settings(
+    presets: dict[str, dict[str, str]],
 ) -> None:
-    """Execute the actual wait loop with deterministic HTTP and sleep substitutes."""
-    script = _find_step(test_shard_steps, "Wait For WEB Server Response")["run"]
-    harness = r"""
-ready_on="$1"
-probes=0
-headers=0
-curl() {
-  if [[ "$1" == "-I" ]]; then
-    headers=$((headers + 1))
-    return 0
-  fi
-  probes=$((probes + 1))
-  [[ "$probes" -ge "$ready_on" ]]
-}
-sleep() { :; }
-trap 'echo "probes=$probes headers=$headers"' EXIT
-"""
-    result = subprocess.run(
-        [
-            "bash",
-            "--noprofile",
-            "--norc",
-            "-eo",
-            "pipefail",
-            "-c",
-            harness + script,
-            "readiness-test",
-            str(ready_on),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
+    """Web_test is a copy of Web apart from name, features, path and page."""
+    web = presets["Web"]
+    web_test = presets["Web_test"]
 
-    assert result.returncode == exit_code, result.stdout + result.stderr
-    assert f"probes={attempts} headers={head_requests}" in result.stdout
-    if exit_code:
-        assert "did not respond after 20 attempts" in result.stderr
-    else:
-        assert f"Server ready (attempt {attempts})" in result.stdout
+    assert set(web) == set(web_test), "Web and Web_test have different settings"
+    differing = {key for key in web if web[key] != web_test[key]}
+    assert (
+        differing <= ALLOWED_DIFFERENCES
+    ), f"Web_test drifted from Web in: {sorted(differing - ALLOWED_DIFFERENCES)}"
 
 
-# --- Issue #1194 regression guards ---
+def test_web_test_keeps_threads_and_its_own_export_path(
+    presets: dict[str, dict[str, str]],
+) -> None:
+    """CI must test the threaded build and must not overwrite the player export."""
+    web_test = presets["Web_test"]
 
-EXPECTED_SHARDS = {
-    "Core Web Flows": ("tests/*_test.py", "core"),
-    "CI & Security": ("tests/ci/*.py", "ci"),
-}
+    assert web_test["variant/thread_support"] == "true"
+    assert web_test["export_path"] == '"export/web_test/index.html"'
 
 
-def _run_sharded_tests(
-    test_shard_steps: list[dict[str, Any]],
-    test_path: str,
-    cwd: Path,
-    pytest_exit_code: int = 0,
-) -> subprocess.CompletedProcess[str]:
-    """Execute the real Run Sharded Tests script with pytest replaced by a stub.
+@pytest.mark.parametrize("name", ["Web_test", "Web_thread_off"])
+def test_test_presets_use_test_shell_and_ci_feature(
+    presets: dict[str, dict[str, str]], name: str
+) -> None:
+    """Both test presets use test_shell.html and carry the ci feature tag."""
+    assert presets[name]["html/custom_html_shell"] == f'"{TEST_SHELL}"'
+    assert presets[name]["custom_features"] == '"ci"'
 
-    The stub only records its arguments, so the test checks the script's own
-    branching (files found vs. none) without running a browser.
+
+@pytest.mark.parametrize("name", ["Web", "Web_benchmark"])
+def test_player_and_benchmark_presets_use_player_shell(
+    presets: dict[str, dict[str, str]], name: str
+) -> None:
+    """The player and benchmark builds keep custom_shell.html."""
+    assert presets[name]["html/custom_html_shell"] == f'"{PLAYER_SHELL}"'
+
+
+def test_player_preset_has_no_ci_feature(presets: dict[str, dict[str, str]]) -> None:
+    """The committed player preset never carries the ci feature tag."""
+    features = presets["Web"]["custom_features"].strip('"').split(",")
+
+    assert "ci" not in [feature.strip() for feature in features]
+
+
+def test_web_test_export_dir_is_gitignored() -> None:
+    """Local Web_test exports must not show up as untracked files."""
+    gitignore = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+
+    assert "export/web_test/**" in gitignore.splitlines()
+
+
+def test_test_only_markers_are_paired_and_not_nested(
+    test_shell_lines: list[str],
+) -> None:
+    """Every TEST-ONLY:START has a matching END, with no nesting."""
+    pairs = _marker_pairs(test_shell_lines)
+
+    assert pairs, "test_shell.html has no TEST-ONLY markers"
+
+
+def test_markers_use_the_comment_syntax_of_their_context(
+    test_shell_lines: list[str],
+) -> None:
+    """HTML comments outside <style>/<script>; /* */ comments inside them."""
+    in_code = False
+    for index, line in enumerate(test_shell_lines):
+        if re.search(r"<(style|script)\b(?![^>]*\bsrc=)", line):
+            in_code = True
+        if MARKER.search(line):
+            if in_code:
+                assert CODE_MARKER.match(line), f"line {index + 1}: use /* */ here"
+            else:
+                assert HTML_MARKER.match(line), f"line {index + 1}: use <!-- --> here"
+        if re.search(r"</(style|script)>", line):
+            in_code = False
+
+
+@pytest.mark.parametrize("part", sorted(TEST_ONLY_PARTS))
+def test_each_test_only_part_is_inside_a_marker_pair(
+    test_shell_lines: list[str], part: str
+) -> None:
+    """Each of the four test-only parts is wrapped in TEST-ONLY markers."""
+    pairs = _marker_pairs(test_shell_lines)
+
+    for snippet in TEST_ONLY_PARTS[part]:
+        found = [i for i, line in enumerate(test_shell_lines) if snippet in line]
+        assert found, f"{part}: '{snippet}' not found in test_shell.html"
+        for index in found:
+            assert any(
+                start < index < end for start, end in pairs
+            ), f"{part}: line {index + 1} ('{snippet}') is outside TEST-ONLY markers"
+
+
+def _overlay_ids(lines: list[str], pairs: list[tuple[int, int]]) -> set[str]:
     """
-    script = _find_step(test_shard_steps, "Run Sharded Tests")["run"]
-    script = script.replace("${{ matrix.test_path }}", test_path).replace(
-        "${{ inputs.pw_timeout }}", "30000"
-    )
-    harness = (
-        'pytest() { printf "pytest-arg: <%s>\\n" "$@"; '
-        'echo "pytest-called: $*"; '
-        f"return {pytest_exit_code}; "
-        "}\n"
-    )
-    return subprocess.run(
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", harness + script],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
+    Return every element ID declared inside a TEST-ONLY pair.
 
+    Args:
+        lines: The lines of test_shell.html.
+        pairs: The TEST-ONLY marker pairs from ``_marker_pairs``.
 
-def test_shard_matrix_runs_only_core_and_ci_suites(workflow: dict[str, Any]) -> None:
-    """The matrix holds exactly the two suites that have tests (#1194)."""
-    include = workflow["jobs"]["test-shard"]["strategy"]["matrix"]["include"]
-    shards = {
-        entry["suite"]: (entry["test_path"], entry["artifact_suffix"])
-        for entry in include
+    Returns:
+        set[str]: The IDs of the test overlay elements.
+    """
+    return {
+        element_id
+        for start, end in pairs
+        for line in lines[start + 1 : end]
+        for element_id in re.findall(r'\bid="([^"]+)"', line)
     }
 
-    assert shards == EXPECTED_SHARDS
-    assert len(include) == len(EXPECTED_SHARDS), "duplicate shard entry"
 
-
-def test_no_shard_can_opt_out_of_requiring_tests(
-    workflow: dict[str, Any],
-    test_shard_steps: list[dict[str, Any]],
+def test_every_reference_to_an_overlay_element_is_inside_markers(
+    test_shell_lines: list[str],
 ) -> None:
-    """The allow_empty switch is gone from the matrix and the run step (#1194)."""
-    include = workflow["jobs"]["test-shard"]["strategy"]["matrix"]["include"]
-    script = _find_step(test_shard_steps, "Run Sharded Tests")["run"]
+    """Each line that names a test overlay element sits inside a TEST-ONLY pair.
 
-    for entry in include:
-        assert "allow_empty" not in entry, entry["suite"]
-    assert "allow_empty" not in script
-
-
-@pytest.mark.parametrize("suite", sorted(EXPECTED_SHARDS))
-def test_every_shard_pattern_matches_test_files(suite: str) -> None:
-    """Each shard's pattern finds files in the repo, so no shard fails as empty."""
-    pattern = EXPECTED_SHARDS[suite][0]
-
-    assert sorted(PROJECT_ROOT.glob(pattern)), f"{suite}: nothing matches {pattern}"
-
-
-def test_empty_shard_fails_after_writing_zero_test_results(
-    test_shard_steps: list[dict[str, Any]],
-    tmp_path: Path,
-) -> None:
-    """A pattern with no matches fails the step but still leaves a 0-test XML.
-
-    The XML lets the Test Results Summary step show which shard broke.
+    The IDs come from the marked overlay HTML itself, so a new test button is
+    covered without editing this test. This catches a handler, CSS rule or
+    element that names one of those IDs but was left outside the markers: after
+    #1193 strips the marked blocks, it would point at an element that no longer
+    exists.
     """
-    (tmp_path / "artifacts").mkdir()
+    pairs = _marker_pairs(test_shell_lines)
+    ids = _overlay_ids(test_shell_lines, pairs)
 
-    result = _run_sharded_tests(test_shard_steps, "tests/missing/*.py", tmp_path)
+    # Sanity check that the IDs were found: a few from each overlay group.
+    assert {
+        "start-button",
+        "master-slider",
+        "mute-music",
+        "log-level-select",
+        "options-back-button",
+        "fps-toggle",
+        "pause-main-menu-button",
+    } <= ids
 
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "pytest-called" not in result.stdout
-    assert "No test files matched pattern: tests/missing/*.py" in result.stdout
-    assert "Required suite failed" in result.stderr
-    junit = (tmp_path / "artifacts" / "junit.xml").read_text(encoding="utf-8")
-    assert junit.startswith('<?xml version="1.0" encoding="utf-8"?>')
-    assert 'tests="0"' in junit
-
-
-def test_shard_with_matching_files_runs_pytest(
-    test_shard_steps: list[dict[str, Any]],
-    tmp_path: Path,
-) -> None:
-    """A pattern with matches passes every file to pytest and succeeds."""
-    (tmp_path / "artifacts").mkdir()
-    (tmp_path / "tests").mkdir()
-    for name in ("a_test.py", "b_test.py"):
-        (tmp_path / "tests" / name).write_text("", encoding="utf-8")
-
-    result = _run_sharded_tests(test_shard_steps, "tests/*_test.py", tmp_path)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "pytest-called: tests/a_test.py tests/b_test.py" in result.stdout
-    assert "--junitxml=artifacts/junit.xml" in result.stdout
-    assert "No test files matched" not in result.stdout
-
-
-@pytest.mark.parametrize("pytest_exit_code", [1, 2, 5])
-def test_nonempty_shard_propagates_pytest_failure(
-    test_shard_steps: list[dict[str, Any]],
-    tmp_path: Path,
-    pytest_exit_code: int,
-) -> None:
-    """Failed tests, collection errors, and zero collected tests fail the shard."""
-    (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "a_test.py").touch()
-
-    result = _run_sharded_tests(
-        test_shard_steps, "tests/*_test.py", tmp_path, pytest_exit_code
+    reference = re.compile(
+        r"""(?:\bid="|getElementById\(['"]|#)("""
+        + "|".join(re.escape(element_id) for element_id in sorted(ids))
+        + r""")(?![\w-])"""
+    )
+    outside = [
+        f"line {index + 1}: {line.strip()[:80]}"
+        for index, line in enumerate(test_shell_lines)
+        if reference.search(line)
+        and not any(start < index < end for start, end in pairs)
+    ]
+    assert not outside, "overlay elements named outside TEST-ONLY:\n" + "\n".join(
+        outside
     )
 
-    assert result.returncode == pytest_exit_code, result.stdout + result.stderr
-    assert "pytest-called" in result.stdout
-    assert "No test files matched" not in result.stdout
 
-
-def test_shard_passes_only_matches_as_individual_arguments(
-    test_shard_steps: list[dict[str, Any]], tmp_path: Path
+def test_player_page_parts_stay_outside_markers(
+    test_shell_lines: list[str],
 ) -> None:
-    """Glob expansion excludes unrelated files and preserves spaces in filenames."""
-    (tmp_path / "tests").mkdir()
-    for name in ("a_test.py", "with space_test.py", "helper.py", "a_test.py.bak"):
-        (tmp_path / "tests" / name).touch()
-
-    result = _run_sharded_tests(test_shard_steps, "tests/*_test.py", tmp_path)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    args = [
-        line for line in result.stdout.splitlines() if line.startswith("pytest-arg:")
+    """The GPU warning, loading screen and boot code are not marked test-only."""
+    pairs = _marker_pairs(test_shell_lines)
+    player_snippets = [
+        "#loading {",
+        "#gpu-warning-modal {",
+        '<div id="gpu-warning-modal"',
+        '<div id="loading"',
+        "function bootEngine() {",
+        "engine.startGame()",
+        "(function checkGpuHardwareAcceleration() {",
     ]
-    assert args[:2] == [
-        "pytest-arg: <tests/a_test.py>",
-        "pytest-arg: <tests/with space_test.py>",
-    ]
-    assert not any("helper.py" in arg or ".bak" in arg for arg in args)
+
+    for snippet in player_snippets:
+        found = [i for i, line in enumerate(test_shell_lines) if snippet in line]
+        assert found, f"'{snippet}' not found in test_shell.html"
+        for index in found:
+            assert not any(
+                start < index < end for start, end in pairs
+            ), f"line {index + 1} ('{snippet}') is player code inside TEST-ONLY"
 
 
-def test_empty_shard_overwrites_stale_success_report(
-    test_shard_steps: list[dict[str, Any]], tmp_path: Path
-) -> None:
-    """An empty shard must leave valid zero-test XML rather than stale success data."""
-    (tmp_path / "artifacts").mkdir()
-    report = tmp_path / "artifacts" / "junit.xml"
-    report.write_text(
-        '<testsuites><testsuite tests="42"/></testsuites>', encoding="utf-8"
-    )
-    (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "helper.py").touch()
+def test_itch_deploy_exports_only_the_salted_player_preset() -> None:
+    """The itch.io deployment ships Web, with the real salt, and never a test preset.
 
-    result = _run_sharded_tests(test_shard_steps, "tests/*_test.py", tmp_path)
-
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "pytest-called" not in result.stdout
-    root = ET.parse(report).getroot()
-    assert root.tag == "testsuites"
-    suites = root.findall("testsuite")
-    assert len(suites) == 1
-    for counter in ("tests", "failures", "errors", "skipped"):
-        assert suites[0].get(counter) == "0"
-
-
-# --- Issue #1189 regression guards ---
-
-
-def test_ci_builds_and_serves_the_threaded_web_test_preset(
-    workflow: dict[str, Any],
-) -> None:
-    """CI exports Web_test (threads on, like the player build), not Web_thread_off.
-
-    Local runs (run_browser_tests.sh, run_pipeline.sh, docker-compose) stay on
-    Web_thread_off; only this workflow moved to Web_test.
+    The test presets carry ``ci``, which skips the missing-salt guard in
+    ``Globals._get_encryption_key()``. This keeps that from reaching players: the
+    deployment must export only ``Web``, inject the salt before the export, and
+    never add ``ci`` to the presets.
     """
-    export = _find_step(workflow["jobs"]["build-web"]["steps"], "Export Godot to Web")
+    text = DEPLOY_WORKFLOW_PATH.read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    exports = [
+        index
+        for index, step in enumerate(steps)
+        if str(step.get("uses", "")).startswith("firebelley/godot-export@")
+    ]
+    salts = [
+        index
+        for index, step in enumerate(steps)
+        if "inject_salt.sh" in step.get("run", "")
+    ]
 
-    assert export["with"]["presets_to_export"] == "Web_test"
-    assert export["with"]["relative_export_path"] == "./export/web_test"
-    assert "web_thread_off" not in WORKFLOW_PATH.read_text(encoding="utf-8").lower()
+    assert len(exports) == 1, "expected exactly one Godot export step"
+    assert steps[exports[0]]["with"]["presets_to_export"] == "Web"
+    assert salts, "the deployment never runs inject_salt.sh"
+    assert salts[0] < exports[0], "inject_salt.sh must run before the export"
+    for name in ("Web_test", "Web_thread_off", "Web_benchmark"):
+        assert name not in text, f"the deployment mentions the {name} preset"
+    assert "inject_ci_flag" not in text, "the deployment must not add ci to the presets"
+    

@@ -12,6 +12,7 @@ SHA pinning, and the Node.js version used for coverage conversion.
 """
 
 import re
+import shlex
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -61,7 +62,21 @@ def test_start_server_step_registers_wasm_mime_and_optimized_handler(
     script = step["run"]
 
     assert "python3 .github/scripts/serve_web_export.py 8080" in script
-    assert "export/web_test" in script
+    # #1189: the served directory must be exactly the Web_test export, not just
+    # start with it (export/web_test_old would pass a substring check).
+    commands = [
+        shlex.split(line)
+        for line in script.splitlines()
+        if "serve_web_export.py" in line
+    ]
+    assert len(commands) == 1, "expected exactly one serve_web_export.py command"
+    assert commands[0] == [
+        "python3",
+        ".github/scripts/serve_web_export.py",
+        "8080",
+        "export/web_test",
+        "&",
+    ]
     # #1004: the start step only launches the server; a probe here would fail the
     # step under bash -e before the dedicated wait step could retry.
     assert "curl" not in script
