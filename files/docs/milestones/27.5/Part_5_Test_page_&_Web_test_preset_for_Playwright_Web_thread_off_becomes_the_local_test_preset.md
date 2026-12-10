@@ -47,7 +47,7 @@ The PR also carries the milestone note for #1188 (Part 4, added after #1357 merg
 
 - An exact copy of `custom_shell.html` with each test-only part wrapped in markers for #1193's drift check: `<!-- TEST-ONLY:START -->` … `<!-- TEST-ONLY:END -->` in HTML, `/* TEST-ONLY:START */` … `/* TEST-ONLY:END */` in CSS and JS. Each marker sits on its own line.
 - Five marker pairs cover the four parts: the test-button CSS (two ranges), the 40 overlay buttons, sliders and checkboxes, `window.godotInitialized = true;`, and the click and change handlers.
-- Removing the 10 marker lines gives back `custom_shell.html` byte for byte.
+- Removing the 10 marker lines gives back `custom_shell.html` exactly, apart from one difference: `test_shell.html` ends with a newline and `custom_shell.html` doesn't.
 
 ### 2. Export presets (`export_presets.cfg`)
 
