@@ -516,7 +516,8 @@ def test_each_shard_downloads_and_serves_its_own_build(
 ) -> None:
     """Each shard downloads the artifact that holds its export directory."""
     include = workflow["jobs"]["test-shard"]["strategy"]["matrix"]["include"]
-    entry = next(item for item in include if item["suite"] == suite)
+    entry = next((item for item in include if item["suite"] == suite), None)
+    assert entry is not None, f"no {suite!r} entry in the test-shard matrix"
     uploads = {
         step["with"]["name"]: step["with"]["path"]
         for step in workflow["jobs"]["build-web"]["steps"]
