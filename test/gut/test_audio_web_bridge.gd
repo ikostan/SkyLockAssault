@@ -696,3 +696,61 @@ func test_tc_awb_27_sync_all_to_dom_no_js_window() -> void:
 	bridge.sync_all_to_dom()
 
 	assert_not_called(bridge.js_bridge_wrapper, "eval")
+
+
+## AWB-28 | Opening the overlay refreshes both controls from state set before the bridge could
+## receive any AudioManager signals, such as settings restored at startup.
+func test_tc_awb_28_show_syncs_preexisting_audio_state() -> void:
+	AudioManager.set_bus_state(AudioConstants.BUS_SFX_WEAPON, 0.25, true)
+	var bridge: Node = _create_callable_bridge()
+	var js: CallableJSBridgeWrapper = bridge.js_bridge_wrapper
+	js.eval_calls.clear()
+
+	bridge.toggle_dom_visibility(true)
+
+	assert_has(js.eval_calls, "document.getElementById('weapon-slider').value = 0.25")
+	assert_has(js.eval_calls, "document.getElementById('mute-weapon').checked = false")
+	assert_does_not_have(js.eval_calls, "document.getElementById('mute-weapon').checked = true")
+
+
+## AWB-29 | A missing browser window makes both visibility requests safe no-ops.
+func test_tc_awb_29_visibility_without_js_window() -> void:
+	var bridge: Node = _create_active_bridge()
+	bridge.js_window = null
+
+	bridge.toggle_dom_visibility(true)
+	bridge.toggle_dom_visibility(false)
+
+	assert_not_called(bridge.js_bridge_wrapper, "eval")
+
+
+## AWB-30 | Invalid browser inputs do not update the mixer or write values back to the page.
+func test_tc_awb_30_registered_callbacks_ignore_invalid_payloads() -> void:
+	var bus: String = AudioConstants.BUS_SFX_ROTORS
+	AudioManager.set_bus_state(bus, 0.5, true)
+	var bridge: Node = _create_callable_bridge()
+	var js: CallableJSBridgeWrapper = bridge.js_bridge_wrapper
+	var volume_callback: Callable = bridge.js_window["changeRotorsVolume"]
+	var mute_callback: Callable = bridge.js_window["toggleMuteRotors"]
+
+	for payload: Array in [[], [[]], [["0"]]]:
+		volume_callback.call(payload)
+		await mute_callback.call(payload)
+		assert_eq(AudioManager.get_volume(bus), 0.5, "Volume unchanged for %s" % [payload])
+		assert_true(AudioManager.get_muted(bus), "Mute unchanged for %s" % [payload])
+
+	assert_eq(js.eval_calls, [], "Invalid input must not trigger DOM writes")
+
+
+## AWB-31 | The registered volume callback clamps both ends of the slider range.
+func test_tc_awb_31_registered_volume_callback_clamps_input(
+	params: Array = use_parameters([[-0.5, 0.0], [1.5, 1.0]])
+) -> void:
+	var bus: String = AudioConstants.BUS_MUSIC
+	AudioManager.set_bus_state(bus, 0.5, false)
+	var bridge: Node = _create_callable_bridge()
+	var volume_callback: Callable = bridge.js_window["changeMusicVolume"]
+
+	volume_callback.call([[params[0]]])
+
+	assert_eq(AudioManager.get_volume(bus), params[1])

@@ -203,9 +203,22 @@ func test_smb_06_go_back_restores_and_swaps_overlays() -> void:
 	assert_eq(Globals.hidden_menus.size(), 0, "Exactly one pop")
 	assert_eq(probe.restored_menus, [options], "Focus hook receives the restored menu")
 	assert_true(probe.is_queued_for_deletion(), "Menu queued for deletion")
-	var code := _last_eval_code()
-	assert_true(code.contains("getElementById('controls-button').style.display = 'block'"))
-	assert_true(code.contains("getElementById('probe-a').style.display = 'none'"))
+	assert_eq(get_call_count(_mock_js, "eval"), 1, "One batch for both menus")
+	var params: Array = get_call_parameters(_mock_js, "eval")
+	assert_true(params[1], "Overlay swap runs in the global JavaScript context")
+	var lines: PackedStringArray = str(params[0]).split("\n", false)
+	assert_has(
+		lines,
+		"if (document.getElementById('controls-button')) "
+		+ "document.getElementById('controls-button').style.display = 'block';",
+		"Showing an Options control tolerates its absence"
+	)
+	assert_has(
+		lines,
+		"if (document.getElementById('probe-a')) "
+		+ "document.getElementById('probe-a').style.display = 'none';",
+		"Hiding the departing menu's control tolerates its absence"
+	)
 
 
 ## SMB-07 | Unexpected exit: menu restored, and the focus hook gets it, as on Back (Sourcery,
