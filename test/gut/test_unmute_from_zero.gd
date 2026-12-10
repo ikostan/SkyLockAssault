@@ -276,7 +276,7 @@ func test_ac4_web_unmute_restores_volume_and_syncs_dom_slider() -> void:
 	_force_muted_at_zero(AudioConstants.BUS_MUSIC)
 	mock_js.eval_calls.clear()
 
-	bridge._on_toggle_mute_music_js([true])  # checked = unmuted
+	bridge._on_toggle_mute_js([true], AudioConstants.BUS_MUSIC)  # checked = unmuted
 
 	assert_false(AudioManager.music_muted)
 	assert_almost_eq(AudioManager.music_volume, START_VOLUME, 0.0001)
@@ -300,7 +300,7 @@ func test_web_unmute_without_history_uses_fallback() -> void:
 	AudioManager.cleanup_for_test()
 	_force_muted_at_zero(AudioConstants.BUS_SFX_ROTORS)
 
-	bridge._on_toggle_mute_rotors_js([true])
+	bridge._on_toggle_mute_js([true], AudioConstants.BUS_SFX_ROTORS)
 
 	assert_false(AudioManager.rotors_muted)
 	assert_almost_eq(
@@ -313,9 +313,9 @@ func test_web_unmute_without_history_uses_fallback() -> void:
 func test_web_mute_then_unmute_above_threshold_keeps_volume() -> void:
 	var bridge := _create_bridge()
 
-	bridge._on_toggle_mute_music_js([false])
+	bridge._on_toggle_mute_js([false], AudioConstants.BUS_MUSIC)
 	assert_true(AudioManager.music_muted)
-	bridge._on_toggle_mute_music_js([true])
+	bridge._on_toggle_mute_js([true], AudioConstants.BUS_MUSIC)
 
 	assert_false(AudioManager.music_muted)
 	assert_almost_eq(AudioManager.music_volume, START_VOLUME, 0.0001)
@@ -354,7 +354,7 @@ func test_master_web_unmute_during_auto_mute_window_is_not_zeroed() -> void:
 	await get_tree().process_frame
 	assert_true(AudioManager.master_muted, "Precondition: auto-muted")
 
-	bridge._on_toggle_mute_master_js([true])  # checked = unmuted
+	bridge._on_toggle_mute_js([true], AudioConstants.BUS_MASTER)  # checked = unmuted
 	await get_tree().create_timer(GutTestHelper.MUTE_CUTOFF_WAIT).timeout
 
 	assert_false(AudioManager.master_muted)
