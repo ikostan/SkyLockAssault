@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-10T14:49:39Z",
-  "commit": "cc77fb34aeb44bf84d113bb63db879d3972bd56f",
-  "runner": "GitHub Actions 1000047037",
+  "created": "2026-12-11T00:55:46Z",
+  "commit": "7b2ed06f3f3660e87925f9e35370504bf4a458cf",
+  "runner": "GitHub Actions 1000047234",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -13,25 +13,6 @@
     "reload_object_growth": -3.0
   },
   "history": [
-    {
-      "run_id": "47744281750",
-      "commit": "ce62ee833215edc73b3db44d708adca74696d20d",
-      "date": "2026-12-07T04:03:10Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2178.483333333333,
-        "nodes_avg": 454.4166666666667,
-        "resources_avg": 213.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -3.0,
-        "frame_p95_ms": 36.3,
-        "frames_over_33.4ms": 803.0,
-        "proc_worst_avg_ms": 6.0617,
-        "phys_worst_avg_ms": 0.8733,
-        "mem_static_growth": 708612.0
-      }
-    },
     {
       "run_id": "48201433667",
       "commit": "1e93cc20114f19dabd69e88a9137c576b35dcd9b",
@@ -107,6 +88,25 @@
         "phys_worst_avg_ms": 0.755,
         "mem_static_growth": 675388.0
       }
+    },
+    {
+      "run_id": "48682661644",
+      "commit": "7b2ed06f3f3660e87925f9e35370504bf4a458cf",
+      "date": "2026-12-11T00:55:46Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2218.1666666666665,
+        "nodes_avg": 484.1666666666667,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -3.0,
+        "frame_p95_ms": 32.3,
+        "frames_over_33.4ms": 40.0,
+        "proc_worst_avg_ms": 5.2433,
+        "phys_worst_avg_ms": 0.8233,
+        "mem_static_growth": 674376.0
+      }
     }
   ],
   "accepted": {
@@ -154,7 +154,8 @@
     "48201433667",
     "48440307587",
     "48464965830",
-    "48568251486"
+    "48568251486",
+    "48682661644"
   ],
   "profile": "web"
 }
