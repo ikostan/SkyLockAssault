@@ -201,7 +201,7 @@ def _find_step(job, name):
     for step in job["steps"]:
         if step.get("name") == name:
             return step
-    pytest.fail(f"Step {name!r} not found in the {PR_DOCS_JOB} job")
+    raise AssertionError(f"Step {name!r} not found in the {PR_DOCS_JOB} job")
 
 
 @pytest.fixture(scope="module")

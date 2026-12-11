@@ -282,11 +282,19 @@ Windows, because git on Linux can see Windows line endings as changes.
 4. Collects the `BENCH,...` console lines and writes the same `run_N/` CSV
    files, `runs.csv` and `medians.md` as the desktop runner.
 
-The `Web_benchmark` preset is a copy of `Web_thread_off` that keeps
-`test/benchmark/` in the build and sets the `benchmark` feature tag.
+The `Web_benchmark` preset started as a copy of `Web_thread_off` (threads off)
+that keeps `test/benchmark/` in the build and sets the `benchmark` feature tag.
 `project.godot` has `run/main_scene.benchmark`, so only that build opens the
-benchmark instead of the menus. The `Web` and `Web_thread_off` builds are
-unchanged.
+benchmark instead of the menus. It uses the player page, `custom_shell.html`.
+
+The web presets (#1189):
+
+| Preset | Threads | Page | Tag | Used for |
+| --- | --- | --- | --- | --- |
+| `Web` | on | `custom_shell.html` | none | Players (itch.io) |
+| `Web_test` | on | `test_shell.html` | `ci` | Threaded Boot Check in CI |
+| `Web_thread_off` | off | `test_shell.html` | `ci` | Full suite, CI and local |
+| `Web_benchmark` | off | `custom_shell.html` | `benchmark` | This benchmark |
 
 First time only, in the project `.venv`:
 
