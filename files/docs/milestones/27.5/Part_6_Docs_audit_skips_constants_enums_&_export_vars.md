@@ -39,16 +39,16 @@ There were three causes, each in both scripts:
 
 ## Key Changes
 
-### 1. Name extraction (`update_gdscript_docs.py:513`, `validate_gdscript_docs.py:267`)
+### 1. Name extraction (`update_gdscript_docs.py:537`, `validate_gdscript_docs.py:291`)
 
 - New `_declared_name(stmt_node)` in both scripts. It returns a direct `NAME` child, or else the `NAME` inside the first non-annotation child rule. It returns `None` for anonymous enums (`enum { A, B }`).
 - `extract_var_name`, `extract_const_name` and `extract_enum_name` call it. `extract_signal_name` is unchanged.
 
-### 2. Inline and standalone annotations (`update_gdscript_docs.py:730`, `:800-807`; `validate_gdscript_docs.py:532`, `:632`)
+### 2. Inline and standalone annotations (`update_gdscript_docs.py:513`, `:754`, `:824-831`; `validate_gdscript_docs.py:267`, `:556`, `:656`)
 
 - Annotations on the same line as a non-annotation top-level statement are now kept as *inline*; all others are *standalone*.
 - Only standalone lines join a declaration's annotation block (`resolve_declaration_block`, `find_associated_annotation_line`), so a declaration no longer takes the docstring of an inline-annotated one above it.
-- A var is an export if an export annotation is in its standalone block or inline on its own line.
+- A var is an export if an export annotation is in its standalone block or inline right before it. `map_inline_annotations` attaches an inline annotation to the next declaration in source order, not to every statement on its line (`@export var a: int = 1; var b: int = 2` exports only `a`).
 
 ### 3. Review fixes (Sourcery)
 
@@ -57,7 +57,7 @@ There were three causes, each in both scripts:
 
 ### 4. Tests (`tests/ci/test_update_gdscript_docs.py`)
 
-**No test case was removed.** 358 → 366 tests.
+**No test case was removed.** 358 → 367 tests.
 
 - **New section 12, "Member extraction on real gdtoolkit ASTs": 6 tests.** All of them parse real GDScript; the existing tests build `MemberDeclaration` objects by hand, which is how this got past CI.
   - `test_parser_extracts_every_contract_member_kind` (`:2928`): inline, `@export_range` and stacked exports; typed, untyped and `preload` constants; a named enum; a signal; a function. Excludes an anonymous enum, private members and a plain `var`.
@@ -65,6 +65,7 @@ There were three causes, each in both scripts:
   - `test_production_audit_sees_non_function_members` (`:2946`): production scripts yield at least 50 constants, 30 exports and 1 enum, so the extractors can't go blind again unnoticed.
   - `test_inline_annotation_line_does_not_join_next_declaration` (`:2973`) and `test_validator_does_not_borrow_docs_across_inline_annotations` (`:2989`): back-to-back inline exports and a constant after them get their own (empty) docs and insert position.
   - `test_round_trip_documents_constants_enums_and_exports` (`:3018`): with a mocked Gemini reply, each docstring lands directly above its own declaration (above `@export_range(0, 1)` for a stacked export), code bytes are unchanged and the validator passes the file.
+- **From the CodeRabbit review: 1 test.** `test_inline_annotation_applies_only_to_the_next_declaration` (`:3167`): with two declarations on one line, `@export` covers only the one right after it, in both scripts.
 - **From the Sourcery review: 2 tests.**
   - `test_declaration_snippets_include_the_whole_declaration` (`:3079`): a property with a `set` block, a multi-line constant and a multi-line enum reach the model whole.
   - `test_validator_accepts_docs_above_comments_before_annotation` (`:3117`): docs above an ordinary `#` comment above an annotation count in both scripts, for an export and a function, including docs the bot just wrote.
@@ -95,8 +96,8 @@ There were three causes, each in both scripts:
 | Audit on `main` before (run [48278194587](https://github.com/ikostan/SkyLockAssault/actions/runs/48278194587)) | 169 audited, all COMPLIANT, 0 actionable |
 | Audit on `main` with the fix (local) | 335 audited: 266 COMPLIANT, 66 MISSING, 2 NON_COMPLIANT, 1 AMBIGUOUS; 18 files, 68 slots |
 | Parser vs. a separate grep of the six subtrees | 335 / 335 members found, 0 missed |
-| Local, `test_update_gdscript_docs.py` + `test_docstrings_workflow.py` | 404 passed |
-| Local, all of `tests/ci` | 1,329 passed; `test_injection_readonly_file` fails only because the workspace runs as root (it fails without this change too) |
+| Local, `test_update_gdscript_docs.py` + `test_docstrings_workflow.py` | 405 passed |
+| Local, all of `tests/ci` | 1,330 passed; `test_injection_readonly_file` fails only because the workspace runs as root (it fails without this change too) |
 | New tests on the old scripts | All 6 fail |
 | Lint | `black --check` passes on the changed files |
 
@@ -117,6 +118,7 @@ There were three causes, each in both scripts:
 | DeepSource | Minor ×3, D209: multi-line docstring closing quotes not on a separate line (`test_production_audit_sees_non_function_members`, `test_inline_annotation_line_does_not_join_next_declaration`, `test_round_trip_documents_constants_enums_and_exports`) | Fixed: summary line, blank line, description, closing quotes on their own line (`50a27fd`). |
 | Sourcery | Medium: exported-variable docs generated without the declaration's context (`update_gdscript_docs.py:516`, `:780-782`) | Partly valid: the declaration line was already in `context_snippet`, but set/get blocks were not, nor the rest of multi-line constants and enums. Fixed with `get_declaration_snippet` and `test_declaration_snippets_include_the_whole_declaration`. |
 | Sourcery | Medium: generated docs fail validation when ordinary `#` comments sit between the docs and an annotation (`update_gdscript_docs.py:719-720`, `validate_gdscript_docs.py:525`) | Valid, and older than this PR (functions with annotations too). Fixed: `doc_anchor_line` in the validator mirrors `resolve_declaration_block`; `test_validator_accepts_docs_above_comments_before_annotation`. |
+| CodeRabbit | Minor: an inline annotation applies to every declaration on its line (`@export var first: int = 1; var plain: int = 2` makes `plain` an export) (`update_gdscript_docs.py:779`, `validate_gdscript_docs.py:613-620`) | Valid in both scripts; no production file has two declarations on one line. Fixed: `map_inline_annotations` attaches inline annotations to the next declaration in source order; `test_inline_annotation_applies_only_to_the_next_declaration`. |
 | DeepSource | Critical, PTC-W0063: `next()` without a default in the round-trip test | Fixed as in #1359: `None` default and an assert naming the missing declaration (`50a27fd`). |
 
 ---
@@ -139,7 +141,7 @@ There were three causes, each in both scripts:
 | Name extraction. | <ul><li>`_declared_name` reads the `NAME` inside the variant rule.</li><li>Var, const and enum extractors use it.</li></ul> | `.github/scripts/update_gdscript_docs.py`, `.github/scripts/validate_gdscript_docs.py` |
 | Annotation handling. | <ul><li>Inline and standalone annotations split.</li><li>Export check covers inline `@export`.</li><li>No docs borrowed across inline-annotated lines.</li></ul> | `.github/scripts/update_gdscript_docs.py`, `.github/scripts/validate_gdscript_docs.py` |
 | Review fixes (Sourcery). | <ul><li>Whole declarations (set/get blocks, multi-line values) as model context.</li><li>Validator uses the generator's docs anchor above `#` comments.</li></ul> | `.github/scripts/update_gdscript_docs.py`, `.github/scripts/validate_gdscript_docs.py` |
-| Tests. | <ul><li>Section 12: 8 tests on real GDScript, including round trips.</li><li>Input-tag contract test ignores backlog findings.</li></ul> | `tests/ci/test_update_gdscript_docs.py` |
+| Tests. | <ul><li>Section 12: 9 tests on real GDScript, including round trips.</li><li>Input-tag contract test ignores backlog findings.</li></ul> | `tests/ci/test_update_gdscript_docs.py` |
 
 ---
 

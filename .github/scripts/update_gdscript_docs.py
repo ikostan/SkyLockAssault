@@ -510,6 +510,30 @@ def extract_func_name(func_node: Tree) -> Optional[str]:
     return None
 
 
+def map_inline_annotations(statements: List[Any]) -> Dict[int, List[str]]:
+    """Maps id() of each top-level declaration to its inline annotation names.
+
+    gdtoolkit emits `@export var a` as an annotation statement followed by the
+    declaration, in source order. An annotation is inline when the next
+    declaration starts on its line, and it belongs to that declaration only:
+    in `@export var a: int = 1; var b: int = 2`, b is not exported.
+    """
+    inline: Dict[int, List[str]] = {}
+    pending: List[Tuple[int, str]] = []
+    for stmt in statements:
+        if not isinstance(stmt, Tree):
+            continue
+        line = get_first_token_line(stmt)
+        if stmt.data == "annotation":
+            name = extract_annotation_name(stmt)
+            if line and name:
+                pending.append((line, name))
+            continue
+        inline[id(stmt)] = [n for l, n in pending if l == line]
+        pending = []
+    return inline
+
+
 def _declared_name(stmt_node: Tree) -> Optional[str]:
     """Returns the identifier declared by a var/const/enum statement.
 
@@ -741,7 +765,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                 stmt_end_lines[stmt_line] = max(
                     stmt_end_lines.get(stmt_line, stmt_line), end_line
                 )
-    inline_anno_map = {l: n for l, n in anno_map.items() if l in stmt_lines}
+    inline_annos_by_stmt = map_inline_annotations(statements)
     anno_map = {l: n for l, n in anno_map.items() if l not in stmt_lines}
 
     for node in statements:
@@ -796,12 +820,12 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
 
             # Standalone annotation lines above the var, plus an inline
             # `@export var x` (gdtoolkit emits it as its own statement on the
-            # var's line, so it is in inline_anno_map, not a child of the var).
+            # var's line and it is not a child of the var node).
             member_anno_names = [
                 name
                 for l in range(insert_line, decl_line)
                 for name in anno_map.get(l, [])
-            ] + inline_anno_map.get(decl_line, [])
+            ] + inline_annos_by_stmt.get(id(node), [])
             is_export = any(
                 name in PROPERTY_EXPORT_ANNOTATIONS for name in member_anno_names
             )

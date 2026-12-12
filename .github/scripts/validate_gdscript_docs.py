@@ -33,7 +33,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
     from gdtoolkit.parser import parser as gdparser
@@ -262,6 +262,30 @@ def extract_func_name(func_node: Tree) -> Optional[str]:
             return str(child.value)
 
     return None
+
+
+def map_inline_annotations(statements: List[Any]) -> Dict[int, List[str]]:
+    """Maps id() of each top-level declaration to its inline annotation names.
+
+    gdtoolkit emits `@export var a` as an annotation statement followed by the
+    declaration, in source order. An annotation is inline when the next
+    declaration starts on its line, and it belongs to that declaration only:
+    in `@export var a: int = 1; var b: int = 2`, b is not exported.
+    """
+    inline: Dict[int, List[str]] = {}
+    pending: List[Tuple[int, str]] = []
+    for stmt in statements:
+        if not isinstance(stmt, Tree):
+            continue
+        line = get_first_token_line(stmt)
+        if stmt.data == "annotation":
+            name = extract_annotation_name(stmt)
+            if line and name:
+                pending.append((line, name))
+            continue
+        inline[id(stmt)] = [n for l, n in pending if l == line]
+        pending = []
+    return inline
 
 
 def _declared_name(stmt_node: Tree) -> Optional[str]:
@@ -536,7 +560,7 @@ def validate_file(file_path: Path) -> List[str]:
             if stmt_line:
                 stmt_lines.add(stmt_line)
     standalone_annos = [(l, n) for l, n in annotations if l not in stmt_lines]
-    inline_annos = [(l, n) for l, n in annotations if l in stmt_lines]
+    inline_annos_by_stmt = map_inline_annotations(statements)
 
     def find_associated_annotation_line(target_line: int) -> Optional[int]:
         curr = target_line - 1
@@ -634,8 +658,8 @@ def validate_file(file_path: Path) -> List[str]:
                 and (anno_line is not None and anno_line <= l < decl_line)
                 for l, name in standalone_annos
             ) or any(
-                name in PROPERTY_EXPORT_ANNOTATIONS and l == decl_line
-                for l, name in inline_annos
+                name in PROPERTY_EXPORT_ANNOTATIONS
+                for name in inline_annos_by_stmt.get(id(node), [])
             )
 
             if not is_export:

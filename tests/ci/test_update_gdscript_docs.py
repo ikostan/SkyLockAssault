@@ -3154,3 +3154,35 @@ def test_validator_accepts_docs_above_comments_before_annotation(
     )
     gd_file.write_text(change.proposed_source, encoding="utf-8")
     assert validator.validate_file(gd_file) == []
+
+
+SAME_LINE_DECLS_SOURCE = (
+    "extends Node\n"
+    "\n"
+    "@export var first_on_line: int = 1; var plain_on_line: int = 2\n"
+    "var plain_first: int = 3; @export var exported_second: int = 4\n"
+)
+
+
+def test_inline_annotation_applies_only_to_the_next_declaration(
+    docs, validator, tmp_path
+):
+    """Attach an inline annotation to one declaration, not to its whole line.
+
+    With two declarations on one line, `@export` covers only the declaration
+    right after it (CodeRabbit review on #1369), in both scripts.
+    """
+    decls, ok = docs.parse_declarations_from_ast(SAME_LINE_DECLS_SOURCE)
+    assert ok
+    assert {(d.kind, d.name) for d in decls} == {
+        ("export", "first_on_line"),
+        ("export", "exported_second"),
+    }
+
+    gd_file = tmp_path / "same_line.gd"
+    gd_file.write_text(SAME_LINE_DECLS_SOURCE, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    for name in ("first_on_line", "exported_second"):
+        assert any(f"'{name}' is missing docstrings." in e for e in errors), name
+    for name in ("plain_on_line", "plain_first"):
+        assert not any(f"'{name}'" in e for e in errors), name
