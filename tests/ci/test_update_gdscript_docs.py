@@ -3186,3 +3186,129 @@ def test_inline_annotation_applies_only_to_the_next_declaration(
         assert any(f"'{name}' is missing docstrings." in e for e in errors), name
     for name in ("plain_on_line", "plain_first"):
         assert not any(f"'{name}'" in e for e in errors), name
+
+
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        '@export\n@warning_ignore("unused_private_class_variable") ',
+        '@warning_ignore("unused_private_class_variable")\n@export ',
+        '@warning_ignore("unused_private_class_variable") @export ',
+        '@export @warning_ignore("unused_private_class_variable") ',
+    ],
+    ids=["standalone-export", "inline-export", "export-last", "export-first"],
+)
+def test_export_detection_with_mixed_annotations(
+    docs, validator, tmp_path, annotations
+):
+    """Either position of @export counts, and a warning annotation alone does not."""
+    source = (
+        "extends Node\n"
+        + annotations
+        + "var configured: int\n"
+        + '@warning_ignore("unused_private_class_variable") var plain: int\n'
+    )
+    decls, ok = docs.parse_declarations_from_ast(source)
+
+    assert ok
+    assert [(d.kind, d.name) for d in decls] == [("export", "configured")]
+    assert decls[0].insert_line == 2
+
+    gd_file = tmp_path / "mixed_annotations.gd"
+    gd_file.write_text(source, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    assert len(errors) == 1
+    assert errors[0].endswith("Exported property 'configured' is missing docstrings.")
+
+
+@pytest.mark.parametrize("blank_line", ["", "\n"], ids=["attached", "separated"])
+@pytest.mark.parametrize(
+    ("declaration", "kind", "name", "label"),
+    [
+        ("const LIMIT := 5", "constant", "LIMIT", "Public constant"),
+        ("enum Mode { ACTIVE = 1 }", "enum", "Mode", "Public enum"),
+        ("signal ready_to_start", "signal", "ready_to_start", "Public signal"),
+    ],
+    ids=["constant", "enum", "signal"],
+)
+def test_annotated_member_doc_anchor_stops_at_blank_line(
+    docs, validator, tmp_path, declaration, kind, name, label, blank_line
+):
+    """Ordinary comments join an annotation block; a blank line breaks it."""
+    source = (
+        "extends Node\n"
+        "## Documents the member.\n"
+        f"{blank_line}"
+        "# Keep this comment with the annotation.\n"
+        '@warning_ignore("unused_signal")\n'
+        f"{declaration}\n"
+    )
+    decls, ok = docs.parse_declarations_from_ast(source)
+
+    assert ok
+    assert [(d.kind, d.name) for d in decls] == [(kind, name)]
+    decl = decls[0]
+    assert decl.insert_line == (4 if blank_line else 3)
+    docs.classify_member(decl)
+    expected_status = docs.DocStatus.MISSING if blank_line else docs.DocStatus.COMPLIANT
+    assert decl.status is expected_status
+
+    gd_file = tmp_path / "annotation_anchor.gd"
+    gd_file.write_text(source, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    if blank_line:
+        assert errors == [f"{gd_file}:6 {label} '{name}' is missing docstrings."]
+    else:
+        assert errors == []
+
+
+def test_docstring_inside_mixed_export_annotation_block_is_detached(
+    docs, validator, tmp_path
+):
+    """An inline export does not turn docs below a standalone annotation into attached docs."""
+    source = (
+        "extends Node\n"
+        "## Configures the maximum speed.\n"
+        '@warning_ignore("unused_private_class_variable")\n'
+        "## This line belongs above the annotation block.\n"
+        "@export var max_speed: float\n"
+    )
+    decls, ok = docs.parse_declarations_from_ast(source)
+
+    assert ok
+    (decl,) = decls
+    assert decl.existing_doc_lines == ["## Configures the maximum speed.\n"]
+    docs.classify_member(decl)
+    assert decl.status is docs.DocStatus.AMBIGUOUS
+
+    gd_file = tmp_path / "detached_export_doc.gd"
+    gd_file.write_text(source, encoding="utf-8")
+    assert validator.validate_file(gd_file) == [
+        f"{gd_file}: Docstring placed between annotation and exported property "
+        "'max_speed' (line 4)."
+    ]
+
+
+def test_long_declaration_context_is_bounded(docs, monkeypatch):
+    """Keep the declaration and its first body lines when the context limit is hit."""
+    monkeypatch.setattr(docs, "MAX_CONTEXT_LINES", 2)
+    source = "extends Node\nconst ITEMS = [\n\t1,\n\t2,\n\t3,\n]\n"
+    decls, ok = docs.parse_declarations_from_ast(source)
+
+    assert ok
+    (decl,) = decls
+    assert decl.context_snippet == "const ITEMS = [\n\t1,\n\t2,\n"
+
+
+def test_multiline_signal_context_stops_before_next_member(docs):
+    """Include the complete signature without the following member or its docs."""
+    signature = "signal moved(\n\tprevious: Vector2,\n\tcurrent: Vector2\n)\n"
+    source = "extends Node\n" + signature + "## Default speed.\nconst SPEED = 5\n"
+
+    decls, ok = docs.parse_declarations_from_ast(source)
+
+    assert ok
+    signal, constant = decls
+    assert signal.kind == "signal"
+    assert signal.context_snippet == signature
+    assert constant.existing_doc_lines == ["## Default speed.\n"]
