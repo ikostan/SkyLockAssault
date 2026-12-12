@@ -2989,3 +2989,62 @@ def test_validator_does_not_borrow_docs_across_inline_annotations(validator, tmp
     assert not any("'first_export'" in e for e in errors)
     for name in ("second_export", "third_export", "AFTER_EXPORTS"):
         assert any(f"'{name}' is missing docstrings." in e for e in errors), name
+
+
+ROUND_TRIP_MEMBERS_GD = (
+    "extends Node\n"
+    "\n"
+    "enum Mode { SLOW, FAST }\n"
+    "const MAX_SPEED: float = 10.0\n"
+    "@export var first_export: int = 1\n"
+    "@export var second_export: int = 2\n"
+    "@export_range(0, 1)\n"
+    "var stacked_export: float = 0.5\n"
+)
+ROUND_TRIP_MEMBER_NAMES = [
+    "Mode",
+    "MAX_SPEED",
+    "first_export",
+    "second_export",
+    "stacked_export",
+]
+
+
+def test_round_trip_documents_constants_enums_and_exports(
+    docs, validator, tmp_path, sleeps
+):
+    """The bot documents the newly collected kinds end to end: each docstring lands
+    directly above its own declaration (above the annotation line when stacked),
+    the result passes the validator, and code bytes are unchanged."""
+    gd_file = tmp_path / "members.gd"
+    gd_file.write_text(ROUND_TRIP_MEMBERS_GD, encoding="utf-8")
+    replies = [
+        {
+            "name": n,
+            "summary": f"Summary for {n}.",
+            "description": None,
+            "parameters": [],
+            "returns": None,
+        }
+        for n in ROUND_TRIP_MEMBER_NAMES
+    ]
+    client = fake_client(*[gemini_reply(*replies)] * 5)
+
+    change = docs.prepare_file_change(client, gd_file, check_mode=False)
+
+    assert change is not None
+    lines = change.proposed_source.splitlines()
+    for name, decl_prefix in [
+        ("Mode", "enum Mode"),
+        ("MAX_SPEED", "const MAX_SPEED"),
+        ("first_export", "@export var first_export"),
+        ("second_export", "@export var second_export"),
+        ("stacked_export", "@export_range(0, 1)"),
+    ]:
+        idx = next(i for i, l in enumerate(lines) if l.startswith(decl_prefix))
+        assert lines[idx - 1] == f"## Summary for {name}.", name
+    assert docs.compute_non_doc_bytes_sha256(
+        ROUND_TRIP_MEMBERS_GD
+    ) == docs.compute_non_doc_bytes_sha256(change.proposed_source)
+    gd_file.write_text(change.proposed_source, encoding="utf-8")
+    assert validator.validate_file(gd_file) == []
