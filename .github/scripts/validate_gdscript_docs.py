@@ -61,6 +61,19 @@ SEMANTIC_TAG_RULES = {
     "enum": re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)?$"),
 }
 
+# Standalone annotations: Inspector section markers and class-level flags. They
+# never belong to the next member, so they must not join its annotation block.
+# Godot reads a member's `##` docs below `@export_group(...)`, directly above the
+# member (game_settings_resource.gd `difficulty`, CodeRabbit review on #1369).
+# Mirrors update_gdscript_docs.STANDALONE_ANNOTATIONS (keep in sync).
+STANDALONE_ANNOTATIONS = {
+    "export_group",
+    "export_subgroup",
+    "export_category",
+    "tool",
+    "icon",
+    "static_unload",
+}
 PROPERTY_EXPORT_ANNOTATIONS = {
     "export",
     "export_range",
@@ -546,7 +559,7 @@ def validate_file(file_path: Path) -> List[str]:
     for anno_node in ast.find_data("annotation"):
         line = get_first_token_line(anno_node)
         anno_name = extract_annotation_name(anno_node)
-        if line and anno_name:
+        if line and anno_name and anno_name not in STANDALONE_ANNOTATIONS:
             annotations.append((line, anno_name))
 
     # An annotation on the same line as a top-level declaration is that

@@ -3312,3 +3312,57 @@ def test_multiline_signal_context_stops_before_next_member(docs):
     assert signal.kind == "signal"
     assert signal.context_snippet == signature
     assert constant.existing_doc_lines == ["## Default speed.\n"]
+
+
+EXPORT_GROUP_SOURCE = (
+    "@tool\n"
+    "extends Resource\n"
+    "\n"
+    '@export_group("Gameplay")\n'
+    "## Documented below the group marker.\n"
+    "@export var documented: float = 1.0\n"
+    "\n"
+    '@export_group("Input")\n'
+    "@export var undocumented: String = ''\n"
+)
+
+
+def test_export_group_is_not_a_member_annotation(docs, validator, tmp_path, sleeps):
+    """Keep section markers out of the next member's annotation block.
+
+    `@export_group` starts an Inspector group; Godot reads the member's docs
+    below it, directly above the member. Both scripts must accept them there,
+    and the bot must insert new docs below the marker, not above it
+    (game_settings_resource.gd `difficulty`, CodeRabbit review on #1369).
+    """
+    decls, ok = docs.parse_declarations_from_ast(EXPORT_GROUP_SOURCE)
+    assert ok
+    for d in decls:
+        docs.classify_member(d)
+    status = {d.name: d.status for d in decls}
+    assert status == {
+        "documented": docs.DocStatus.COMPLIANT,
+        "undocumented": docs.DocStatus.MISSING,
+    }
+
+    gd_file = tmp_path / "groups.gd"
+    gd_file.write_text(EXPORT_GROUP_SOURCE, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    assert [e for e in errors if "'documented'" in e or "between" in e] == []
+
+    reply = {
+        "name": "undocumented",
+        "summary": "Summary for undocumented.",
+        "description": None,
+        "parameters": [],
+        "returns": None,
+    }
+    client = fake_client(*[gemini_reply(reply)] * 3)
+    change = docs.prepare_file_change(client, gd_file, check_mode=False)
+    assert change is not None
+    assert (
+        '@export_group("Input")\n## Summary for undocumented.\n@export var undocumented'
+        in change.proposed_source
+    )
+    gd_file.write_text(change.proposed_source, encoding="utf-8")
+    assert validator.validate_file(gd_file) == []
