@@ -4,7 +4,7 @@
 ## PR Summary
 
 **Title:** Fix docs parser skipping constants, enums and @export vars  
-**PR:** not opened yet  
+**PR:** [#1369](https://github.com/ikostan/SkyLockAssault/pull/1369) (open)  
 **Branch:** `fix-docs-parser-skips-constants-enums-exports` → `main`  
 **Author:** @ikostan  
 **Resolves:**
@@ -104,7 +104,7 @@ There were three causes, each in both scripts:
 
 ## Review
 
-No review yet: the PR is not opened.
+No review yet.
 
 ---
 
