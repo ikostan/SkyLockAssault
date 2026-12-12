@@ -3057,3 +3057,100 @@ def test_round_trip_documents_constants_enums_and_exports(
     ) == docs.compute_non_doc_bytes_sha256(change.proposed_source)
     gd_file.write_text(change.proposed_source, encoding="utf-8")
     assert validator.validate_file(gd_file) == []
+
+
+MULTI_LINE_DECLS_SOURCE = (
+    "extends Node\n"
+    "\n"
+    "@export var clamped: int = 3:\n"
+    "\tset(value):\n"
+    "\t\tclamped = clampi(value, 0, 9)\n"
+    "\n"
+    "const LOOKUP: Dictionary = {\n"
+    '\t"a": 1,\n'
+    "}\n"
+    "enum Mode {\n"
+    "\tSLOW,\n"
+    "\tFAST,\n"
+    "}\n"
+)
+
+
+def test_declaration_snippets_include_the_whole_declaration(docs):
+    """Send setters, multi-line values and enum bodies to the model.
+
+    A property with a set/get block is two statements starting on the var's
+    line; the snippet must cover both (Sourcery review on #1369).
+    """
+    decls, ok = docs.parse_declarations_from_ast(MULTI_LINE_DECLS_SOURCE)
+    assert ok
+    snippets = {d.name: d.context_snippet for d in decls}
+    assert snippets["clamped"] == (
+        "@export var clamped: int = 3:\n"
+        "\tset(value):\n"
+        "\t\tclamped = clampi(value, 0, 9)\n"
+    )
+    assert snippets["LOOKUP"] == 'const LOOKUP: Dictionary = {\n\t"a": 1,\n}\n'
+    assert snippets["Mode"] == "enum Mode {\n\tSLOW,\n\tFAST,\n}\n"
+
+
+COMMENT_ABOVE_ANNOTATION_SOURCE = (
+    "extends Node\n"
+    "\n"
+    "## Documented export.\n"
+    "# Ordinary comment between the docs and the annotation.\n"
+    "@export_range(0, 1)\n"
+    "var documented: float = 0.5\n"
+    "\n"
+    "## Documented function.\n"
+    "# Ordinary comment between the docs and the annotation.\n"
+    '@warning_ignore("unused_private_class_variable")\n'
+    "func documented_func() -> void:\n"
+    "\tpass\n"
+    "\n"
+    "# Ordinary comment, no docs yet.\n"
+    "@export_range(0, 1)\n"
+    "var undocumented: float = 0.5\n"
+)
+
+
+def test_validator_accepts_docs_above_comments_before_annotation(
+    docs, validator, tmp_path, sleeps
+):
+    """Use the same docs anchor in the generator and the validator.
+
+    The generator reads and writes docs above ordinary `#` comments that sit
+    directly above a member's annotations; the validator must accept them
+    there (Sourcery review on #1369), including docs the bot just wrote.
+    """
+    decls, ok = docs.parse_declarations_from_ast(COMMENT_ABOVE_ANNOTATION_SOURCE)
+    assert ok
+    for d in decls:
+        docs.classify_member(d)
+    status = {d.name: d.status for d in decls}
+    assert status["documented"] == docs.DocStatus.COMPLIANT
+    assert status["documented_func"] == docs.DocStatus.COMPLIANT
+    assert status["undocumented"] == docs.DocStatus.MISSING
+
+    gd_file = tmp_path / "comments.gd"
+    gd_file.write_text(COMMENT_ABOVE_ANNOTATION_SOURCE, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    assert [e for e in errors if "'documented" in e] == []
+    assert any("'undocumented' is missing docstrings." in e for e in errors)
+
+    reply = {
+        "name": "undocumented",
+        "summary": "Summary for undocumented.",
+        "description": None,
+        "parameters": [],
+        "returns": None,
+    }
+    client = fake_client(*[gemini_reply(reply)] * 3)
+    change = docs.prepare_file_change(client, gd_file, check_mode=False)
+    assert change is not None
+    assert (
+        "## Summary for undocumented.\n# Ordinary comment, no docs yet.\n"
+        in change.proposed_source
+    )
+    gd_file.write_text(change.proposed_source, encoding="utf-8")
+    assert validator.validate_file(gd_file) == []

@@ -443,6 +443,23 @@ def get_function_body_snippet(
     return "".join(source_lines[insert_line - 1 : end_line])
 
 
+def get_declaration_snippet(
+    source_lines: List[str],
+    start_line: int,
+    decl_line: int,
+    stmt_end_lines: Dict[int, int],
+) -> str:
+    """Returns a non-function declaration from start_line to its last line.
+
+    Multi-line constants, enums and properties with set/get blocks are sent
+    whole, so the model sees values and accessors, not just the first line.
+    Capped at MAX_CONTEXT_LINES like function bodies.
+    """
+    end_line = stmt_end_lines.get(decl_line, decl_line)
+    end_line = min(max(end_line, decl_line), decl_line + MAX_CONTEXT_LINES)
+    return "".join(source_lines[start_line - 1 : end_line])
+
+
 def get_first_token_line(node: Any) -> Optional[int]:
     if isinstance(node, Token):
         return node.line
@@ -711,11 +728,19 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
     # annotation line above the next declaration, so it must not join that
     # declaration's block (it would read `a`'s docs and insert above `a`).
     stmt_lines: Set[int] = set()
+    # Last line of the statements starting on each line. A property with a
+    # set/get block is a `class_var_stmt` plus a `property_body_def` that both
+    # start on the var's line, so the snippet must run to the later end.
+    stmt_end_lines: Dict[int, int] = {}
     for stmt in statements:
         if isinstance(stmt, Tree) and stmt.data != "annotation":
             stmt_line = get_first_token_line(stmt)
             if stmt_line:
                 stmt_lines.add(stmt_line)
+                end_line = getattr(stmt.meta, "end_line", None) or stmt_line
+                stmt_end_lines[stmt_line] = max(
+                    stmt_end_lines.get(stmt_line, stmt_line), end_line
+                )
     inline_anno_map = {l: n for l, n in anno_map.items() if l in stmt_lines}
     anno_map = {l: n for l, n in anno_map.items() if l not in stmt_lines}
 
@@ -798,7 +823,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=[],
-                    context_snippet="".join(source_lines[insert_line - 1 : decl_line]),
+                    context_snippet=get_declaration_snippet(
+                        source_lines, insert_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )
@@ -826,7 +853,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=sig_params,
-                    context_snippet=source_lines[decl_line - 1],
+                    context_snippet=get_declaration_snippet(
+                        source_lines, decl_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )
@@ -853,7 +882,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=[],
-                    context_snippet=source_lines[decl_line - 1],
+                    context_snippet=get_declaration_snippet(
+                        source_lines, decl_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )
@@ -880,7 +911,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=[],
-                    context_snippet=source_lines[decl_line - 1],
+                    context_snippet=get_declaration_snippet(
+                        source_lines, decl_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )

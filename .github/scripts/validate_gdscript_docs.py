@@ -401,6 +401,25 @@ def check_doc_presence(lines: List[str], insert_line: int) -> List[str]:
     return doc_lines
 
 
+def doc_anchor_line(lines: List[str], anno_line: Optional[int], decl_line: int) -> int:
+    """Returns the line a member's docstring must sit directly above.
+
+    Mirrors update_gdscript_docs.resolve_declaration_block (keep in sync): with
+    annotations, the anchor moves up over ordinary `#` comments directly above
+    the first annotation, because the generator inserts docs above them.
+    """
+    if not anno_line:
+        return decl_line
+    top = anno_line
+    while top > 1:
+        above = lines[top - 2]
+        if above.strip().startswith("#") and not RE_DOC_LINE.match(above):
+            top -= 1
+        else:
+            break
+    return top
+
+
 def check_detached_docs(
     lines: List[str],
     anno_line: Optional[int],
@@ -549,7 +568,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "function", func_name
@@ -629,7 +648,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not is_export:
                 continue
 
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "exported property", var_name
             ):
@@ -657,7 +676,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "signal", sig_name
@@ -705,7 +724,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "constant", const_name
@@ -734,7 +753,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "enum", enum_name
