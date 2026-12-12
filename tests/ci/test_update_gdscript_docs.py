@@ -2944,8 +2944,10 @@ def test_validator_flags_every_undocumented_contract_member(validator, tmp_path)
 
 
 def test_production_audit_sees_non_function_members(docs):
-    """Guards against the extractors silently going blind again: the production
-    scripts declare dozens of public constants and exports."""
+    """Guard against the extractors silently going blind again.
+
+    The production scripts declare dozens of public constants and exports.
+    """
     kinds = {}
     for script in PRODUCTION_SCRIPTS:
         decls, ok = docs.parse_declarations_from_ast(script.read_text(encoding="utf-8"))
@@ -2969,8 +2971,11 @@ BACK_TO_BACK_SOURCE = (
 
 
 def test_inline_annotation_line_does_not_join_next_declaration(docs):
-    """`@export var a` directly above `@export var b` is a's line, not b's annotation
-    block: b must not inherit a's docs or get its docs inserted above a."""
+    """Keep an inline-annotated line out of the next declaration's block.
+
+    `@export var a` directly above `@export var b` is a's line, not b's annotation
+    block: b must not inherit a's docs or get its docs inserted above a.
+    """
     decls, ok = docs.parse_declarations_from_ast(BACK_TO_BACK_SOURCE)
     assert ok
     by_name = {d.name: d for d in decls}
@@ -3013,9 +3018,12 @@ ROUND_TRIP_MEMBER_NAMES = [
 def test_round_trip_documents_constants_enums_and_exports(
     docs, validator, tmp_path, sleeps
 ):
-    """The bot documents the newly collected kinds end to end: each docstring lands
-    directly above its own declaration (above the annotation line when stacked),
-    the result passes the validator, and code bytes are unchanged."""
+    """Document constants, enums and exports end to end.
+
+    Each docstring lands directly above its own declaration (above the annotation
+    line when stacked), the result passes the validator, and code bytes are
+    unchanged.
+    """
     gd_file = tmp_path / "members.gd"
     gd_file.write_text(ROUND_TRIP_MEMBERS_GD, encoding="utf-8")
     replies = [
@@ -3041,7 +3049,8 @@ def test_round_trip_documents_constants_enums_and_exports(
         ("second_export", "@export var second_export"),
         ("stacked_export", "@export_range(0, 1)"),
     ]:
-        idx = next(i for i, l in enumerate(lines) if l.startswith(decl_prefix))
+        idx = next((i for i, l in enumerate(lines) if l.startswith(decl_prefix)), None)
+        assert idx is not None, f"no line starts with {decl_prefix!r}"
         assert lines[idx - 1] == f"## Summary for {name}.", name
     assert docs.compute_non_doc_bytes_sha256(
         ROUND_TRIP_MEMBERS_GD
