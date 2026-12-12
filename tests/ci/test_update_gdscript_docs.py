@@ -3265,7 +3265,7 @@ def test_annotated_member_doc_anchor_stops_at_blank_line(
 def test_docstring_inside_mixed_export_annotation_block_is_detached(
     docs, validator, tmp_path
 ):
-    """An inline export does not turn docs below a standalone annotation into attached docs."""
+    """Docs below a standalone annotation stay detached when the export is inline."""
     source = (
         "extends Node\n"
         "## Configures the maximum speed.\n"
