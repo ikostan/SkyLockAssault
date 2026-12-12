@@ -773,9 +773,13 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
             # `@export var x` (gdtoolkit emits it as its own statement on the
             # var's line, so it is in inline_anno_map, not a child of the var).
             member_anno_names = [
-                name for l in range(insert_line, decl_line) for name in anno_map.get(l, [])
+                name
+                for l in range(insert_line, decl_line)
+                for name in anno_map.get(l, [])
             ] + inline_anno_map.get(decl_line, [])
-            is_export = any(name in PROPERTY_EXPORT_ANNOTATIONS for name in member_anno_names)
+            is_export = any(
+                name in PROPERTY_EXPORT_ANNOTATIONS for name in member_anno_names
+            )
 
             if not is_export:
                 for child in node.children:
