@@ -4,9 +4,9 @@
 ##
 ## WCB: menus clear their `window.*` callbacks when freed (#1166).
 ##
-## Options and Key Mapping use wrapper doubles, so they run their real web paths here. Main and
-## Pause still call JavaScriptBridge directly (wrappers are deferred to the JS separation work),
-## so their tests inject the `window` Dictionary that _ready() would store on web.
+## Options and Key Mapping use wrapper doubles, so they run their real web paths here. The Main
+## and Pause tests inject the `window` Dictionary that _ready() would store on web; their web
+## registration through the wrappers is covered by WWR-01/08 (test_web_wrapper_routing.gd).
 
 extends "res://addons/gut/test.gd"
 

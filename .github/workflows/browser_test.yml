@@ -56,7 +56,7 @@ jobs:
 
       - name: "Create Export Directories"
         run: |
-          mkdir -p export/web_thread_off
+          mkdir -p export/web_thread_off export/web_test
 
       # yamllint disable rule:line-length
       - name: "Export Godot to Web"
@@ -70,32 +70,49 @@ jobs:
           archive_output: false
           cache: false
           verbose: true
-          presets_to_export: "Web_thread_off"
+          # Web_thread_off runs the full suite; Web_test (threads on, like the
+          # player build) runs the Threaded Boot Check shard (#1189)
+          presets_to_export: "Web_thread_off,Web_test"
           use_preset_export_path: true
 
       - name: "Flatten Export Directory"
         run: |
           bash ./.github/scripts/flatten_export.sh "export/web_thread_off" "Web_thread_off"
+          bash ./.github/scripts/flatten_export.sh "export/web_test" "Web_test"
       # yamllint enable rule:line-length
 
       - name: "Patch index.js for security"
         run: |
           bash ./.github/scripts/patch_index_js.sh "export/web_thread_off"
+          bash ./.github/scripts/patch_index_js.sh "export/web_test"
 
+      # Values come in through env, not ${{ }} inside the script (#1242)
       - name: "Generate Build Integrity Manifest"
+        env:
+          COMMIT_SHA: "${{ github.sha }}"
+          GODOT_VERSION: "${{ inputs.godot_version }}"
         run: |
-          cat <<EOF > export/web_thread_off/build_manifest.json
+          for dir in export/web_thread_off export/web_test; do
+            cat <<EOF > "$dir/build_manifest.json"
           {
-            "commit_sha": "${{ github.sha }}",
-            "godot_version": "${{ inputs.godot_version }}"
+            "commit_sha": "$COMMIT_SHA",
+            "godot_version": "$GODOT_VERSION"
           }
           EOF
+          done
 
       - name: "Upload Web Build Artifact"
         uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"  # v7.0.1
         with:
           name: "godot-web-build${{ env.RUNNER_SUFFIX }}"
           path: "export/web_thread_off"
+          retention-days: 1
+
+      - name: "Upload Threaded Web Build Artifact"
+        uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"  # v7.0.1
+        with:
+          name: "godot-web-test-build${{ env.RUNNER_SUFFIX }}"
+          path: "export/web_test"
           retention-days: 1
 
   test-shard:
@@ -110,12 +127,25 @@ jobs:
           - suite: "Core Web Flows"
             test_path: "tests/*_test.py"
             artifact_suffix: "core"
+            artifact: "godot-web-build"
+            export_dir: "export/web_thread_off"
           - suite: "CI & Security"
             test_path: "tests/ci/*.py"
             artifact_suffix: "ci"
+            artifact: "godot-web-build"
+            export_dir: "export/web_thread_off"
+          # The threaded build stalls on a 4-CPU runner with no GPU once the
+          # menus are driven, so CI only checks that it boots cleanly (#1189)
+          - suite: "Threaded Boot Check"
+            # yamllint disable-line rule:line-length
+            test_path: "tests/load_main_menu_test.py tests/no_error_logs_test.py tests/validate_clean_load_test.py tests/splash_transition_flow_test.py"
+            artifact_suffix: "boot"
+            artifact: "godot-web-test-build"
+            export_dir: "export/web_test"
 
     env:
       PW_TIMEOUT: "${{ inputs.pw_timeout }}"
+      EXPORT_DIR: "${{ matrix.export_dir }}"
 
     steps:
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
@@ -126,12 +156,12 @@ jobs:
         # yamllint disable-line rule:line-length
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"  # v8.0.2
         with:
-          name: "godot-web-build${{ env.RUNNER_SUFFIX }}"
-          path: "export/web_thread_off"
+          name: "${{ matrix.artifact }}${{ env.RUNNER_SUFFIX }}"
+          path: "${{ matrix.export_dir }}"
 
       - name: "Validate Artifact Integrity"
         run: |
-          MANIFEST="export/web_thread_off/build_manifest.json"
+          MANIFEST="$EXPORT_DIR/build_manifest.json"
           if [ ! -f "$MANIFEST" ]; then
             echo "❌ CRITICAL: Build manifest missing from exported web artifact!"
             exit 1
@@ -201,7 +231,7 @@ jobs:
       # Only launches the server; readiness is checked by the next step (#1004)
       - name: "Start Security-Isolated HTTP Server"
         run: |
-          python3 .github/scripts/serve_web_export.py 8080 "export/web_thread_off" &
+          python3 .github/scripts/serve_web_export.py 8080 "$EXPORT_DIR" &
 
       - name: "Wait For WEB Server Response"
         run: |
@@ -300,8 +330,8 @@ jobs:
               for (const entry of coverage) {
                 if (!entry.functions || entry.functions.length === 0) continue;
                 const scriptPath = entry.url && entry.url.startsWith('http://localhost:8080/')
-                  ? entry.url.replace('http://localhost:8080/', path.join(process.cwd(), 'export/web_thread_off/'))
-                  : 'export/web_thread_off/index.js';
+                  ? entry.url.replace('http://localhost:8080/', path.join(process.cwd(), process.env.EXPORT_DIR + '/'))
+                  : process.env.EXPORT_DIR + '/index.js';
                 const options = entry.source ? { source: entry.source } : {};
                 try {
                   const converter = new V8ToIstanbul(scriptPath, 0, options);
@@ -316,7 +346,7 @@ jobs:
             })();
             "
           done
-          npx nyc report --reporter=lcov --report-dir coverage/lcov --all --include=export/web_thread_off/*.js
+          npx nyc report --reporter=lcov --report-dir coverage/lcov --all --include="$EXPORT_DIR/*.js"
       # yamllint enable rule:line-length
 
       - name: "Upload LCOV Artifact"
@@ -381,4 +411,4 @@ jobs:
           fail_ci_if_error: false
           verbose: true
           token: "${{ secrets.CODECOV_TOKEN }}"
-          directory: "export/web_thread_off"
+          directory: "${{ matrix.export_dir }}"

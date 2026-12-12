@@ -1,7 +1,24 @@
+"""Write the project's folder and file tree to project_structure.txt.
+
+Run it from the project root. It skips tool and cache folders such as .git and
+.godot, so the result is easy to copy or upload.
+"""
+
 import os
 
 
 def generate_tree(startpath, exclude_dirs=None):
+    """Build an indented text tree of the folders and files under a path.
+
+    Args:
+        startpath: Folder to scan. A trailing slash is ignored.
+        exclude_dirs: Folder names to skip at any depth. When None, skips .git,
+            .godot, __pycache__, node_modules and .github.
+
+    Returns:
+        One line per folder (ending in "/") and per file, indented four spaces
+        per level, joined with newlines.
+    """
     if exclude_dirs is None:
         exclude_dirs = {".git", ".godot", "__pycache__", "node_modules", ".github"}
 
@@ -10,9 +27,15 @@ def generate_tree(startpath, exclude_dirs=None):
         # Filter out excluded directories
         dirs[:] = [d for d in dirs if d not in exclude_dirs]
 
-        level = root.replace(startpath, "").count(os.sep)
+        # Depth from relpath, not by cutting startpath out of root: a trailing
+        # slash would otherwise put first-level entries at depth 0. startpath
+        # itself is never rewritten, so ".." after a symlink still scans the
+        # folder the system resolves it to (PR #1359 review).
+        relative = os.path.relpath(root, startpath)
+        level = 0 if relative == os.curdir else relative.count(os.sep) + 1
         indent = " " * 4 * (level)
-        output.append(f"{indent}{os.path.basename(root)}/")
+        name = os.path.realpath(root) if level == 0 else root
+        output.append(f"{indent}{os.path.basename(name)}/")
 
         sub_indent = " " * 4 * (level + 1)
         for f in files:

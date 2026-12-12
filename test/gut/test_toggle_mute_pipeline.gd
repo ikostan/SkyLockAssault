@@ -377,7 +377,7 @@ func test_background_sync_does_not_click() -> void:
 func test_web_mute_is_silent_immediate_and_saved() -> void:
 	var bridge := _create_bridge()
 
-	bridge._on_toggle_mute_music_js([false])  # unchecked = muted
+	bridge._on_toggle_mute_js([false], BUS)  # unchecked = muted
 
 	assert_true(AudioManager.get_muted(BUS))
 	assert_true(_hw_muted(BUS), "Programmatic cutoff is immediate")
@@ -391,7 +391,7 @@ func test_web_unmute_is_immediate_and_saved() -> void:
 	var bridge := _create_bridge()
 	AudioManager.toggle_mute(BUS, true, false)
 
-	bridge._on_toggle_mute_music_js([true])
+	bridge._on_toggle_mute_js([true], BUS)
 
 	assert_false(AudioManager.get_muted(BUS))
 	assert_false(_hw_muted(BUS))
@@ -404,6 +404,6 @@ func test_web_parent_mute_guard_still_blocks() -> void:
 	var bridge := _create_bridge()
 	AudioManager.toggle_mute(AudioConstants.BUS_MASTER, true, false)
 
-	bridge._on_toggle_mute_music_js([false])
+	bridge._on_toggle_mute_js([false], BUS)
 
 	assert_false(AudioManager.get_muted(BUS), "Sub-bus must stay unchanged under a muted Master")

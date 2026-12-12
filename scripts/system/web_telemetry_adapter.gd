@@ -25,19 +25,25 @@ func _ready() -> void:
 ## Safely binds the adapter to a specific FuelResource instance.
 ##
 ## Clears any existing connections to prevent memory leaks and connects to the fuel_changed
-## signal.
+## signal. Does nothing off web: callers don't need their own platform check.
 ##
 ## [param resource]: The FuelResource instance to bind to the adapter.
 func setup(resource: FuelResource) -> void:
 	# Clear any existing connections first to prevent memory leaks
 	teardown()
 
+	# Off web, _ready() has queued this node for deletion, but it stays valid until the end of
+	# the frame. Without this guard, a setup() call in that window would still connect and
+	# publish once to the browser bridge.
+	if not os_wrapper.has_feature("web"):
+		return
+
 	if not is_instance_valid(resource):
 		return
 
 	_fuel_resource = resource
-	if not _fuel_resource.is_connected("fuel_changed", _on_fuel_changed):
-		_fuel_resource.connect("fuel_changed", _on_fuel_changed)
+	if not _fuel_resource.fuel_changed.is_connected(_on_fuel_changed):
+		_fuel_resource.fuel_changed.connect(_on_fuel_changed)
 
 		# Prime the DOM with the current value immediately upon connection
 		_on_fuel_changed(_fuel_resource.current_fuel)
@@ -47,9 +53,9 @@ func setup(resource: FuelResource) -> void:
 func teardown() -> void:
 	if (
 		is_instance_valid(_fuel_resource)
-		and _fuel_resource.is_connected("fuel_changed", _on_fuel_changed)
+		and _fuel_resource.fuel_changed.is_connected(_on_fuel_changed)
 	):
-		_fuel_resource.disconnect("fuel_changed", _on_fuel_changed)
+		_fuel_resource.fuel_changed.disconnect(_on_fuel_changed)
 	_fuel_resource = null
 	_last_fuel_value = -1.0  # Reset cache
 

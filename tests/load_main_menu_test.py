@@ -116,9 +116,7 @@ def test_load_main_menu(page: Page) -> None:
         ) as f:
             f.write(page.content())
 
-        print(
-            f"Failure logs: artifacts/test_load_main_menu_failure_console_logs_{timestamp}.txt. Error: {e}"
-        )
+        print(f"Failure logs: {log_file}. Error: {e}")
         raise
     finally:
         # 1. Unregister console listener

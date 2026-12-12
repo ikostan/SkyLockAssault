@@ -1058,7 +1058,9 @@ def wrapped_reference_lines(docs):
         lines = docs.format_doc_lines(member, decl, "")
         if any(line.rstrip().endswith("[method") for line in lines):
             return lines
-    pytest.fail("No padding made format_doc_lines() wrap inside the reference.")
+    raise AssertionError(
+        "No padding made format_doc_lines() wrap inside the reference."
+    )
 
 
 def test_find_dropped_references_sees_references_wrapped_across_lines(docs):

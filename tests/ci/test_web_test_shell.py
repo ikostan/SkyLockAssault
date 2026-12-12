@@ -1,0 +1,239 @@
+# Copyright (C) 2026 Egor Kostan
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# tests/ci/test_web_test_shell.py
+
+"""Exercise the Web_test shell with a real DOM and a stubbed Godot engine."""
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Browser, ConsoleMessage, Page, expect
+
+SHELL_PATH = Path(__file__).resolve().parents[2] / "test_shell.html"
+SHELL_URL = "https://shell.test/index.html"
+ENGINE_STUB = """
+window.boot = { starts: 0, alerts: [] };
+window.alert = message => boot.alerts.push(message);
+window.Engine = class {
+    constructor(config) {
+        boot.config = config;
+    }
+    startGame() {
+        boot.starts++;
+        return new Promise((resolve, reject) => {
+            boot.finish = resolve;
+            boot.fail = () => reject(new Error("engine startup failed"));
+        });
+    }
+};
+"""
+
+
+@pytest.fixture(scope="module")
+def exported_shell() -> str:
+    """Supply the two template substitutions needed by the inline script."""
+    return (
+        SHELL_PATH.read_text(encoding="utf-8")
+        .replace("$GODOT_URL", "index.js")
+        .replace("$GODOT_CONFIG", '{"executable": "index", "args": ["--example"]}')
+    )
+
+
+@pytest.fixture
+def shell_page(browser_instance: Browser, exported_shell: str) -> Iterator[Page]:
+    """Serve both shell resources through Playwright without a server or WASM."""
+    with browser_instance.new_context() as context:
+        page = context.new_page()
+        page.route(
+            SHELL_URL,
+            lambda route: route.fulfill(content_type="text/html", body=exported_shell),
+        )
+        page.route(
+            "https://shell.test/index.js",
+            lambda route: route.fulfill(
+                content_type="application/javascript", body=ENGINE_STUB
+            ),
+        )
+        yield page
+
+
+def _open_shell(page: Page, gpu: str = "hardware") -> None:
+    """Replace WebGL probing so startup is independent of the runner's GPU."""
+    page.add_init_script(f"""
+        const gpu = {json.dumps(gpu)};
+        HTMLCanvasElement.prototype.getContext = function (kind) {{
+            if (gpu === "no-context") return null;
+            if (gpu === "probe-error") throw new Error("WebGL unavailable");
+            if (gpu === "software-fallback" && kind !== "webgl") return null;
+            return {{
+                RENDERER: 1,
+                getExtension: () => gpu === "software-fallback"
+                    ? null : {{ UNMASKED_RENDERER_WEBGL: 2 }},
+                getParameter: key => {{
+                    if (gpu === "software-fallback" && key === 1) return "llvmpipe";
+                    if (gpu === "software" && key === 2) return "ANGLE (SwiftShader)";
+                    return "ANGLE (NVIDIA)";
+                }},
+            }};
+        }};
+    """)
+    page.goto(SHELL_URL, timeout=5_000)
+
+
+def test_success_publishes_readiness_after_start_resolves(shell_page: Page) -> None:
+    """Consumers cannot see the ready flag while the loading screen is busy."""
+    _open_shell(shell_page)
+    loading = shell_page.locator("#loading")
+
+    assert shell_page.evaluate("boot.starts") == 1
+    assert shell_page.evaluate("boot.config.executable") == "index"
+    assert shell_page.evaluate("boot.config.args") == ["--example"]
+    assert shell_page.evaluate("window.godotInitialized") is None
+    expect(loading).to_be_visible()
+    expect(loading).to_have_attribute("aria-busy", "true")
+
+    shell_page.evaluate("boot.finish()")
+
+    expect(loading).to_be_hidden()
+    expect(loading).to_have_attribute("aria-busy", "false")
+    expect(loading).to_have_attribute("aria-hidden", "true")
+    assert loading.get_attribute("role") is None
+    assert loading.get_attribute("aria-live") is None
+    expect(shell_page.locator("#canvas")).to_be_focused()
+    assert shell_page.evaluate("window.godotInitialized") is True
+    assert shell_page.evaluate("boot.alerts") == []
+
+
+def test_rejected_start_does_not_signal_readiness(shell_page: Page) -> None:
+    """A rejected start leaves the loading screen visible and prompts a refresh."""
+    _open_shell(shell_page)
+    shell_page.evaluate("boot.fail()")
+
+    loading = shell_page.locator("#loading")
+    expect(loading).to_have_attribute("aria-busy", "false")
+    expect(loading).to_be_visible()
+    assert shell_page.evaluate("window.godotInitialized") is None
+    assert shell_page.evaluate("boot.alerts") == [
+        "Error loading SkyLockAssault. Please refresh."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("gpu", "dismiss_with"),
+    [("software", "click"), ("software", "Enter"), ("software-fallback", "Space")],
+)
+def test_software_renderer_waits_for_dismissal_and_starts_once(
+    shell_page: Page, gpu: str, dismiss_with: str
+) -> None:
+    """The warning gates startup, and repeated dismissal cannot start it twice."""
+    _open_shell(shell_page, gpu)
+    modal = shell_page.get_by_role("dialog", name="Performance Warning", exact=False)
+    dismiss = modal.get_by_role("button", name="I Understand / Continue")
+    expect(modal).to_be_visible()
+    expect(dismiss).to_be_focused()
+    assert shell_page.evaluate("boot.starts") == 0
+
+    dismiss.press("Escape", timeout=3_000)
+    expect(modal).to_be_visible()
+    assert shell_page.evaluate("boot.starts") == 0
+
+    if dismiss_with == "click":
+        dismiss.click(timeout=3_000)
+    else:
+        dismiss.press(dismiss_with, timeout=3_000)
+    expect(modal).to_be_hidden()
+    expect(shell_page.locator("#canvas")).to_be_focused()
+    # Dispatch directly to model a second activation before startup resolves.
+    shell_page.locator("#gpu-warning-dismiss-btn").dispatch_event("click")
+    assert shell_page.evaluate("boot.starts") == 1
+
+
+@pytest.mark.parametrize("gpu", ["hardware", "no-context", "probe-error"])
+def test_gpu_probe_can_bypass_warning(shell_page: Page, gpu: str) -> None:
+    """A missing or inaccessible GPU context must not block startup."""
+    _open_shell(shell_page, gpu)
+
+    expect(shell_page.locator("#gpu-warning-modal")).to_be_hidden()
+    assert shell_page.evaluate("boot.starts") == 1
+
+
+def test_progress_reports_valid_percentages_only(shell_page: Page) -> None:
+    """Indeterminate transfers emit nothing and overshoots report at most 100%."""
+    transfers: list[str] = []
+    prefix = "Telemetry - Assembly Transfer: "
+
+    def record_transfer(message: ConsoleMessage) -> None:
+        """Keep the percentage from each assembly transfer console line."""
+        if message.text.startswith(prefix):
+            transfers.append(message.text.removeprefix(prefix))
+
+    shell_page.on("console", record_transfer)
+    _open_shell(shell_page)
+    shell_page.evaluate("""() => {
+        for (const [loaded, total] of [[0, 10], [2, 3], [11, 10], [5, 0], [-1, 10]]) {
+            boot.config.onProgress(loaded, total);
+        }
+    }""")
+
+    assert transfers == ["0%", "66%", "100%"]
+
+
+def test_overlay_forwards_typed_arguments_to_godot(shell_page: Page) -> None:
+    """Representative controls send arrays containing numbers, indexes and booleans."""
+    _open_shell(shell_page)
+    calls = shell_page.evaluate("""() => {
+        const calls = [];
+        for (const hook of [
+            "startPressed", "changeDifficulty", "changeLogLevel", "changeMusicVolume",
+            "toggleMuteMusic", "toggleFps", "resumePressed",
+        ]) {
+            window[hook] = (...args) => calls.push([hook, args]);
+        }
+
+        function change(id, property, value) {
+            const control = document.getElementById(id);
+            control[property] = value;
+            control.dispatchEvent(new Event("change"));
+        }
+
+        document.getElementById("start-button").click();
+        change("difficulty-slider", "value", "0.5");
+        change("log-level-select", "selectedIndex", 4);
+        change("music-slider", "value", "0.25");
+        change("mute-music", "checked", false);
+        change("fps-toggle", "checked", true);
+        document.getElementById("pause-resume-button").click();
+        return JSON.stringify(calls);
+    }""")
+
+    # Compare JSON so that true/false cannot pass as Python integers 1/0.
+    expected_calls = [
+        ["startPressed", [[]]],
+        ["changeDifficulty", [[0.5]]],
+        ["changeLogLevel", [[4]]],
+        ["changeMusicVolume", [[0.25]]],
+        ["toggleMuteMusic", [[False]]],
+        ["toggleFps", [[True]]],
+        ["resumePressed", [[]]],
+    ]
+    assert calls == json.dumps(expected_calls, separators=(",", ":"))
+
+
+def test_guarded_overlay_controls_tolerate_missing_hooks(shell_page: Page) -> None:
+    """Optional handlers can receive DOM events while the engine is still starting."""
+    errors: list[str] = []
+    shell_page.on("pageerror", lambda error: errors.append(str(error)))
+    _open_shell(shell_page)
+
+    for control in (
+        "options-back-button",
+        "pause-resume-button",
+        "pause-options-button",
+        "pause-main-menu-button",
+    ):
+        shell_page.locator(f"#{control}").dispatch_event("click")
+    shell_page.locator("#fps-toggle").dispatch_event("change")
+
+    assert errors == []
