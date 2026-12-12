@@ -2062,8 +2062,14 @@ def test_round_trip_drops_stale_local_reference_but_keeps_external_link(
     ["scripts/core/settings.gd", "scripts/ui/components/input_remap_button.gd"],
 )
 def test_corrected_input_docstrings_pass_contract(validator, script):
-    """The PR's corrections for invalid input tags pass the production validator."""
-    assert validator.validate_file(PROJECT_ROOT / script) == []
+    """The PR's corrections for invalid input tags pass the production validator.
+
+    A member with no docstring at all is the docs bot's backlog, not a tag error,
+    so "is missing docstrings." findings are left out. They became visible once
+    constants, enums and exports were parsed again (section 12).
+    """
+    errors = validator.validate_file(PROJECT_ROOT / script)
+    assert [e for e in errors if not e.endswith(" is missing docstrings.")] == []
 
 
 # -----------------------------------------------------------------------------
@@ -2871,3 +2877,115 @@ def test_production_scripts_are_found():
     """Guards the parametrized test above against silently collecting nothing."""
     assert len(PRODUCTION_SCRIPTS) >= 30
     assert PROJECT_ROOT / "scripts/entities/player.gd" in PRODUCTION_SCRIPTS
+
+
+# -----------------------------------------------------------------------------
+# 12. Member extraction on real gdtoolkit ASTs
+# -----------------------------------------------------------------------------
+# gdtoolkit wraps a const/var/enum identifier in a variant rule
+# (const_typed_assigned, class_var_typed_assgnd, enum_named, ...) and emits an
+# inline `@export var x` annotation as its own statement on the var's line. The
+# name extractors once missed both, so every constant, enum and export was
+# skipped and the audit reported 169/169 compliant while 66 members had no docs.
+# These tests parse real source instead of hand-built declarations.
+MEMBER_FORMS_SOURCE = (
+    "extends Node\n"
+    "\n"
+    "signal value_changed(old_value: int, new_value: int)\n"
+    "enum Mode { SLOW, FAST }\n"
+    "enum { ANON_A, ANON_B }\n"
+    "const TYPED_CONST: int = 3\n"
+    "const UNTYPED_CONST = 4\n"
+    'const PreloadedScript = preload("res://scripts/core/globals.gd")\n'
+    "const _PRIVATE_CONST := 5\n"
+    "@export var inline_export: float = 1.0\n"
+    "@export_range(0, 1) var ranged_export := 0.5\n"
+    "@export\n"
+    "var stacked_export: int = 2\n"
+    "@export var _private_export := 6\n"
+    "var plain_var := 1\n"
+    "\n"
+    "\n"
+    "func public_method() -> void:\n"
+    "\tpass\n"
+)
+
+EXPECTED_MEMBERS = {
+    ("signal", "value_changed"),
+    ("enum", "Mode"),
+    ("constant", "TYPED_CONST"),
+    ("constant", "UNTYPED_CONST"),
+    ("constant", "PreloadedScript"),
+    ("export", "inline_export"),
+    ("export", "ranged_export"),
+    ("export", "stacked_export"),
+    ("function", "public_method"),
+}
+
+NOT_MEMBERS = ["ANON_A", "_PRIVATE_CONST", "_private_export", "plain_var"]
+
+
+def test_parser_extracts_every_contract_member_kind(docs):
+    """Constants, named enums and inline or stacked exports are all collected."""
+    decls, ok = docs.parse_declarations_from_ast(MEMBER_FORMS_SOURCE)
+    assert ok
+    assert {(d.kind, d.name) for d in decls} == EXPECTED_MEMBERS
+
+
+def test_validator_flags_every_undocumented_contract_member(validator, tmp_path):
+    """The validator reports the same members the generator collects."""
+    gd_file = tmp_path / "member_forms.gd"
+    gd_file.write_text(MEMBER_FORMS_SOURCE, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    for _, name in EXPECTED_MEMBERS:
+        assert any(f"'{name}' is missing docstrings." in e for e in errors), name
+    for name in NOT_MEMBERS:
+        assert not any(f"'{name}'" in e for e in errors), name
+
+
+def test_production_audit_sees_non_function_members(docs):
+    """Guards against the extractors silently going blind again: the production
+    scripts declare dozens of public constants and exports."""
+    kinds = {}
+    for script in PRODUCTION_SCRIPTS:
+        decls, ok = docs.parse_declarations_from_ast(script.read_text(encoding="utf-8"))
+        assert ok, script
+        for d in decls:
+            kinds[d.kind] = kinds.get(d.kind, 0) + 1
+    assert kinds.get("constant", 0) >= 50
+    assert kinds.get("export", 0) >= 30
+    assert kinds.get("enum", 0) >= 1
+
+
+BACK_TO_BACK_SOURCE = (
+    "extends Node\n"
+    "\n"
+    "## Documented first export.\n"
+    "@export var first_export: int = 1\n"
+    "@export var second_export: int = 2\n"
+    "@export var third_export: int = 3\n"
+    "const AFTER_EXPORTS: int = 4\n"
+)
+
+
+def test_inline_annotation_line_does_not_join_next_declaration(docs):
+    """`@export var a` directly above `@export var b` is a's line, not b's annotation
+    block: b must not inherit a's docs or get its docs inserted above a."""
+    decls, ok = docs.parse_declarations_from_ast(BACK_TO_BACK_SOURCE)
+    assert ok
+    by_name = {d.name: d for d in decls}
+    assert by_name["first_export"].existing_doc_lines
+    for name in ("second_export", "third_export", "AFTER_EXPORTS"):
+        decl = by_name[name]
+        assert decl.existing_doc_lines == [], name
+        assert decl.insert_line == decl.decl_line, name
+
+
+def test_validator_does_not_borrow_docs_across_inline_annotations(validator, tmp_path):
+    """The validator agrees: only the undocumented back-to-back members are flagged."""
+    gd_file = tmp_path / "back_to_back.gd"
+    gd_file.write_text(BACK_TO_BACK_SOURCE, encoding="utf-8")
+    errors = validator.validate_file(gd_file)
+    assert not any("'first_export'" in e for e in errors)
+    for name in ("second_export", "third_export", "AFTER_EXPORTS"):
+        assert any(f"'{name}' is missing docstrings." in e for e in errors), name

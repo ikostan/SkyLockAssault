@@ -493,15 +493,28 @@ def extract_func_name(func_node: Tree) -> Optional[str]:
     return None
 
 
-def extract_var_name(var_node: Tree) -> Optional[str]:
-    for child in var_node.children:
-        if isinstance(child, Tree) and child.data == "class_var_name":
+def _declared_name(stmt_node: Tree) -> Optional[str]:
+    """Returns the identifier declared by a var/const/enum statement.
+
+    gdtoolkit wraps the identifier in a variant rule (``const_typed_assigned``,
+    ``class_var_typed_assgnd``, ``enum_named``, ...), so the NAME token sits one
+    level below the statement node. A direct NAME child is still accepted.
+    Annotation children are skipped so ``@export`` is never read as the name.
+    Anonymous enums (``enum { A, B }``) have no name and return None.
+    """
+    for child in stmt_node.children:
+        if isinstance(child, Token) and child.type == "NAME":
+            return str(child.value)
+        if isinstance(child, Tree) and child.data != "annotation":
             for sub in child.children:
                 if isinstance(sub, Token) and sub.type == "NAME":
                     return str(sub.value)
-        elif isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
+            return None
     return None
+
+
+def extract_var_name(var_node: Tree) -> Optional[str]:
+    return _declared_name(var_node)
 
 
 def extract_signal_name(signal_node: Tree) -> Optional[str]:
@@ -512,21 +525,11 @@ def extract_signal_name(signal_node: Tree) -> Optional[str]:
 
 
 def extract_const_name(const_node: Tree) -> Optional[str]:
-    for child in const_node.children:
-        if isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
-    return None
+    return _declared_name(const_node)
 
 
 def extract_enum_name(enum_node: Tree) -> Optional[str]:
-    for child in enum_node.children:
-        if isinstance(child, Tree) and child.data == "enum_name":
-            for sub in child.children:
-                if isinstance(sub, Token) and sub.type == "NAME":
-                    return str(sub.value)
-        elif isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
-    return None
+    return _declared_name(enum_node)
 
 
 FUNC_ARG_RULES: Set[str] = {"func_arg_regular", "func_arg_typed", "func_arg_inf"}
@@ -703,6 +706,19 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
         if line and anno_name:
             anno_map.setdefault(line, []).append(anno_name)
 
+    # An annotation on the same line as a top-level declaration is that
+    # declaration's inline annotation (`@export var a`). It is not a standalone
+    # annotation line above the next declaration, so it must not join that
+    # declaration's block (it would read `a`'s docs and insert above `a`).
+    stmt_lines: Set[int] = set()
+    for stmt in statements:
+        if isinstance(stmt, Tree) and stmt.data != "annotation":
+            stmt_line = get_first_token_line(stmt)
+            if stmt_line:
+                stmt_lines.add(stmt_line)
+    inline_anno_map = {l: n for l, n in anno_map.items() if l in stmt_lines}
+    anno_map = {l: n for l, n in anno_map.items() if l not in stmt_lines}
+
     for node in statements:
         if not isinstance(node, Tree):
             continue
@@ -753,12 +769,13 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                 decl_line, source_lines, anno_map
             )
 
-            is_export = False
-            for l in range(insert_line, decl_line):
-                if l in anno_map:
-                    if any(name in PROPERTY_EXPORT_ANNOTATIONS for name in anno_map[l]):
-                        is_export = True
-                        break
+            # Standalone annotation lines above the var, plus an inline
+            # `@export var x` (gdtoolkit emits it as its own statement on the
+            # var's line, so it is in inline_anno_map, not a child of the var).
+            member_anno_names = [
+                name for l in range(insert_line, decl_line) for name in anno_map.get(l, [])
+            ] + inline_anno_map.get(decl_line, [])
+            is_export = any(name in PROPERTY_EXPORT_ANNOTATIONS for name in member_anno_names)
 
             if not is_export:
                 for child in node.children:
