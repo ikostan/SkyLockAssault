@@ -104,7 +104,10 @@ There were three causes, each in both scripts:
 
 ## Review
 
-No review yet.
+| Reviewer | Finding | Outcome |
+|---|---|---|
+| DeepSource | Minor ×3, D209: multi-line docstring closing quotes not on a separate line (`test_production_audit_sees_non_function_members`, `test_inline_annotation_line_does_not_join_next_declaration`, `test_round_trip_documents_constants_enums_and_exports`) | Fixed: summary line, blank line, description, closing quotes on their own line (`50a27fd`). |
+| DeepSource | Critical, PTC-W0063: `next()` without a default in the round-trip test | Fixed as in #1359: `None` default and an assert naming the missing declaration (`50a27fd`). |
 
 ---
 
