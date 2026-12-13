@@ -61,12 +61,14 @@ const BUS_DOM: Dictionary = {
 	}
 }
 
-## DOM IDs of the Audio overlay's two buttons.
+## DOM ID of the Audio overlay's Back button.
 const BACK_BUTTON_ID: String = "audio-back-button"
+## DOM ID of the Audio overlay's Reset button.
 const RESET_BUTTON_ID: String = "audio-reset-button"
 
-## window.* names of the two button callbacks.
+## window.* name of the Back button callback.
 const BACK_CALLBACK_NAME: String = "audioBackPressed"
+## window.* name of the Reset button callback.
 const RESET_CALLBACK_NAME: String = "audioResetPressed"
 
 var os_wrapper: OSWrapper = OSWrapper.new()
