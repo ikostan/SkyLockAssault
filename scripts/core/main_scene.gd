@@ -8,6 +8,7 @@
 class_name MainScene
 extends Node2D
 
+## Represents the types of available messages.
 enum MessageType { CRITICAL_UNBOUND, KEY_PRESS_UNBOUND }
 
 ## How long [method show_message] keeps a message on screen, in seconds.
@@ -16,6 +17,7 @@ const MESSAGE_DURATION: float = 4.0
 const DECOR_ROTATIONS: Array[float] = [0.0, 90.0, 180.0, -90.0]
 
 # At the top of main_scene.gd
+## Defines the height factor for tall parallax screens.
 @export var parallax_screens_tall: float = 8.0
 
 var web_telemetry_adapter: WebTelemetryAdapter

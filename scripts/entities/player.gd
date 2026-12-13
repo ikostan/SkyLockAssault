@@ -20,9 +20,11 @@ signal speed_low(threshold: float)
 ## Emitted when the plane hits maximum velocity.
 signal speed_maxed
 
+## Holds the default player stats resource loaded from configuration.
 const DEFAULT_PLAYER_STATS: PlayerStatsResource = preload(
 	"res://config_resources/default_player_stats.tres"
 )
+## Exported resource defining player statistics.
 @export var stats: PlayerStatsResource
 
 var screen_size: Vector2

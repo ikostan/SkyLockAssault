@@ -24,6 +24,9 @@
 @tool
 extends Node
 
+## Represents the logging severity levels.
+##
+## Defines constants for DEBUG, INFO, WARNING, ERROR, and NONE levels.
 enum LogLevel { DEBUG, INFO, WARNING, ERROR, NONE = 4 }
 
 ## ConfigFile section owned by Globals. The audio and input managers write their own
