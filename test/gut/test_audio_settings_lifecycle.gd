@@ -505,10 +505,29 @@ func test_asl_18_player_web_build_works_without_bridge() -> void:
 	assert_false(is_instance_valid(_audio), "Back closes Audio")
 	assert_true(options.visible, "Options is shown")
 
-	# The bridge never ran: no Audio overlay ID or slider/mute sync reached JavaScript.
+	# The bridge never ran: none of the 14 Audio overlay IDs (the two buttons, six sliders and
+	# six mute checkboxes in custom_shell.html) reached JavaScript, so no overlay toggle and no
+	# slider/mute sync. Written out, so a change to the bridge's own table can't hide a leak.
+	# Matched as 'id', the way getElementById() quotes it, so no ID matches inside another.
+	const AUDIO_OVERLAY_IDS: Array[String] = [
+		"audio-back-button",
+		"audio-reset-button",
+		"master-slider",
+		"music-slider",
+		"sfx-slider",
+		"weapon-slider",
+		"rotors-slider",
+		"menu-slider",
+		"mute-master",
+		"mute-music",
+		"mute-sfx",
+		"mute-weapon",
+		"mute-rotors",
+		"mute-menu",
+	]
 	for code: String in _js.eval_calls:
-		for id: String in ["audio-back-button", "audio-reset-button", "master-slider", "mute-menu"]:
-			assert_false(code.contains(id), "No Audio overlay JavaScript (%s)" % id)
+		for id: String in AUDIO_OVERLAY_IDS:
+			assert_false(code.contains("'%s'" % id), "No Audio overlay JavaScript (%s)" % id)
 
 	if FileAccess.file_exists(TEST_CONFIG_PATH):
 		DirAccess.remove_absolute(TEST_CONFIG_PATH)
