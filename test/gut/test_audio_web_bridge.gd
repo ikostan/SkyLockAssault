@@ -812,10 +812,13 @@ class FeatureOSWrapper:
 
 
 ## AWB-33 | Web test build ("web" and "ci", like Web_test and Web_thread_off): the bridge
-## stays, registers all 14 window.* callbacks and connects to both AudioManager signals.
-func test_tc_awb_33_web_and_ci_starts_bridge() -> void:
+## stays, registers all 14 window.* callbacks and connects to both AudioManager signals,
+## even when the build also has an unrelated feature tag.
+func test_tc_awb_33_web_and_ci_starts_bridge(
+	params: Array = use_parameters([["web", "ci"], ["web", "ci", "threads"]])
+) -> void:
 	var bridge: Node = AudioWebBridge.new()
-	bridge.os_wrapper = FeatureOSWrapper.new(["web", "ci"])
+	bridge.os_wrapper = FeatureOSWrapper.new(params)
 	bridge.js_bridge_wrapper = CallableJSBridgeWrapper.new()
 	add_child_autofree(bridge)
 
@@ -836,10 +839,10 @@ func test_tc_awb_33_web_and_ci_starts_bridge() -> void:
 
 ## AWB-34 | Any build without both "web" and "ci" frees the bridge before it touches
 ## JavaScript or AudioManager: the player build (Web: "web" only), Web_benchmark ("web" and
-## "benchmark"), "ci" without "web", and desktop (no tags). A later volume or mute change
-## runs no eval().
+## "benchmark"), "ci" without "web", desktop (no tags), and a web build with a similar tag
+## ("ci_preview"). A later volume or mute change runs no eval().
 func test_tc_awb_34_without_web_and_ci_frees_bridge_untouched(
-	params: Array = use_parameters([["web"], ["web", "benchmark"], ["ci"], []])
+	params: Array = use_parameters([["web"], ["web", "benchmark"], ["ci"], [], ["web", "ci_preview"]])
 ) -> void:
 	var bridge: Node = AudioWebBridge.new()
 	bridge.os_wrapper = FeatureOSWrapper.new(params)
@@ -860,3 +863,6 @@ func test_tc_awb_34_without_web_and_ci_frees_bridge_untouched(
 	AudioManager.volume_changed.emit(AudioConstants.BUS_MUSIC, 0.5)
 	AudioManager.mute_toggled.emit(AudioConstants.BUS_SFX, true)
 	assert_not_called(mock_js_bridge, "eval")
+
+	await wait_process_frames(1)
+	assert_false(is_instance_valid(bridge), "Features %s: the bridge was freed" % [params])
