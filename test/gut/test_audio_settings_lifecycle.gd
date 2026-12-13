@@ -432,3 +432,88 @@ func test_asl_17_detach_with_freed_web_bridge_still_restores_options() -> void:
 	assert_true(Globals.hidden_menus.is_empty(), "Options was popped from the stack")
 	assert_false(_has_audio_connection(AudioManager.volume_changed), "Manager disconnected")
 	assert_eq(_js.eval_calls.count(_options_restore_js()), 1, "Options buttons shown once")
+
+
+## ASL-18: player web build (web without "ci", #1190): the real AudioWebBridge frees itself,
+##   and the menu opens, resets and goes Back without it.
+
+
+
+# ==========================================
+# PLAYER WEB BUILD WITHOUT THE BRIDGE (#1190)
+# ==========================================
+
+
+## Reports the player web build: "web" without "ci".
+class PlayerWebOSWrapper:
+	extends OSWrapper
+
+	func has_feature(feature: String) -> bool:
+		return feature == "web"
+
+
+## ASL-18 | Player web build: the real AudioWebBridge frees itself, and the Audio menu still
+## opens, Reset restores the defaults and Back returns to Options, with no errors and no
+## Audio overlay JavaScript
+func test_asl_18_player_web_build_works_without_bridge() -> void:
+	const TEST_CONFIG_PATH: String = "user://test_audio_settings_lifecycle.cfg"
+	var original_config_path: String = AudioManager.current_config_path
+	var original_states: Dictionary = {}
+	for bus: String in AudioConstants.BUS_CONFIG.keys():
+		original_states[bus] = AudioManager.get_bus_state(bus)
+	AudioManager.current_config_path = TEST_CONFIG_PATH  # Reset saves; keep settings.cfg safe.
+
+	# The real bridge at /root, in a player build: it frees itself before Audio opens.
+	_js = SpyJSBridgeWrapper.new()
+	var real_bridge: Node = load(GamePaths.AUDIO_WEB_BRIDGE).new()
+	real_bridge.name = "AudioWebBridge"
+	real_bridge.os_wrapper = PlayerWebOSWrapper.new()
+	real_bridge.js_bridge_wrapper = _js
+	get_tree().root.add_child(real_bridge)
+	assert_true(real_bridge.is_queued_for_deletion(), "The bridge frees itself for players")
+	await wait_process_frames(1)
+	assert_null(get_tree().root.get_node_or_null("AudioWebBridge"), "No bridge at /root")
+
+	# Open Audio on web, with no bridge.
+	var options: Node = _push_hidden_options()
+	_audio = load(GamePaths.AUDIO_SETTINGS_SCENE).instantiate()
+	_audio.set("os_wrapper", PlayerWebOSWrapper.new())
+	_audio.set("js_bridge_wrapper", _js)
+	add_child(_audio)
+	await wait_process_frames(SETTLE_FRAMES)
+	assert_true(_audio.visible, "Audio opens")
+	assert_true(_audio.master_slider.has_focus(), "Initial focus on the Master slider")
+
+	# Reset: a changed bus goes back to its default, in AudioManager and on the menu.
+	var bus: String = AudioConstants.BUS_MUSIC
+	var default_volume: float = AudioConstants.BUS_CONFIG[bus]["default_volume"]
+	AudioManager.set_bus_state(bus, 0.25, true)
+	_audio.audio_reset_button.pressed.emit()
+	await wait_process_frames(1)
+	assert_almost_eq(AudioManager.get_volume(bus), default_volume, 0.0001, "Reset volume")
+	assert_eq(
+		AudioManager.get_muted(bus), AudioConstants.BUS_CONFIG[bus]["default_muted"], "Reset mute"
+	)
+	# Within one step: the slider snaps to its step (0.033), so 1.0 shows as 0.99.
+	assert_almost_eq(
+		_audio.music_slider.value, default_volume, _audio.music_slider.step, "Slider shows default"
+	)
+
+	# Back: Audio closes and Options is shown.
+	_audio.audio_back_button.pressed.emit()
+	await wait_process_frames(SETTLE_FRAMES)
+	assert_false(is_instance_valid(_audio), "Back closes Audio")
+	assert_true(options.visible, "Options is shown")
+
+	# The bridge never ran: no Audio overlay ID or slider/mute sync reached JavaScript.
+	for code: String in _js.eval_calls:
+		for id: String in ["audio-back-button", "audio-reset-button", "master-slider", "mute-menu"]:
+			assert_false(code.contains(id), "No Audio overlay JavaScript (%s)" % id)
+
+	if FileAccess.file_exists(TEST_CONFIG_PATH):
+		DirAccess.remove_absolute(TEST_CONFIG_PATH)
+	AudioManager.current_config_path = original_config_path
+	for state_bus: String in original_states.keys():
+		var state: Dictionary = original_states[state_bus]
+		AudioManager.set_bus_state(state_bus, state["volume"], state["muted"])
+	AudioManager.apply_all_volumes()
