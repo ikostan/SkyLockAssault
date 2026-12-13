@@ -17,6 +17,7 @@
 
 extends RefCounted
 
+## Preloaded script containing default input mapping configurations.
 const InputDefaults = preload("res://scripts/core/input_defaults.gd")
 
 ## Hidden second bindings from the old defaults, in Settings' serialized format.
