@@ -461,6 +461,8 @@ func test_asl_18_player_web_build_works_without_bridge() -> void:
 	var original_states: Dictionary = {}
 	for bus: String in AudioConstants.BUS_CONFIG.keys():
 		original_states[bus] = AudioManager.get_bus_state(bus)
+	# Reset's save_volumes() overwrites the last audible volumes with the defaults; keep them.
+	var original_last_audible: Dictionary = AudioManager._last_audible_volume.duplicate()
 	AudioManager.current_config_path = TEST_CONFIG_PATH  # Reset saves; keep settings.cfg safe.
 
 	# The real bridge at /root, in a player build: it frees itself before Audio opens.
@@ -536,3 +538,4 @@ func test_asl_18_player_web_build_works_without_bridge() -> void:
 		var state: Dictionary = original_states[state_bus]
 		AudioManager.set_bus_state(state_bus, state["volume"], state["muted"])
 	AudioManager.apply_all_volumes()
+	AudioManager._last_audible_volume = original_last_audible
