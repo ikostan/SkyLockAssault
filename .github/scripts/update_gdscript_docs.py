@@ -76,6 +76,18 @@ SEMANTIC_TAG_RULES = {
     "enum": re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)?$"),
 }
 
+# Standalone annotations: Inspector section markers and class-level flags. They
+# never belong to the next member, so they must not join its annotation block.
+# Godot reads a member's `##` docs below `@export_group(...)`, directly above the
+# member (game_settings_resource.gd `difficulty`, CodeRabbit review on #1369).
+STANDALONE_ANNOTATIONS = {
+    "export_group",
+    "export_subgroup",
+    "export_category",
+    "tool",
+    "icon",
+    "static_unload",
+}
 PROPERTY_EXPORT_ANNOTATIONS = {
     "export",
     "export_range",
@@ -443,6 +455,23 @@ def get_function_body_snippet(
     return "".join(source_lines[insert_line - 1 : end_line])
 
 
+def get_declaration_snippet(
+    source_lines: List[str],
+    start_line: int,
+    decl_line: int,
+    stmt_end_lines: Dict[int, int],
+) -> str:
+    """Returns a non-function declaration from start_line to its last line.
+
+    Multi-line constants, enums and properties with set/get blocks are sent
+    whole, so the model sees values and accessors, not just the first line.
+    Capped at MAX_CONTEXT_LINES like function bodies.
+    """
+    end_line = stmt_end_lines.get(decl_line, decl_line)
+    end_line = min(max(end_line, decl_line), decl_line + MAX_CONTEXT_LINES)
+    return "".join(source_lines[start_line - 1 : end_line])
+
+
 def get_first_token_line(node: Any) -> Optional[int]:
     if isinstance(node, Token):
         return node.line
@@ -493,15 +522,52 @@ def extract_func_name(func_node: Tree) -> Optional[str]:
     return None
 
 
-def extract_var_name(var_node: Tree) -> Optional[str]:
-    for child in var_node.children:
-        if isinstance(child, Tree) and child.data == "class_var_name":
+def map_inline_annotations(statements: List[Any]) -> Dict[int, List[str]]:
+    """Maps id() of each top-level declaration to its inline annotation names.
+
+    gdtoolkit emits `@export var a` as an annotation statement followed by the
+    declaration, in source order. An annotation is inline when the next
+    declaration starts on its line, and it belongs to that declaration only:
+    in `@export var a: int = 1; var b: int = 2`, b is not exported.
+    """
+    inline: Dict[int, List[str]] = {}
+    pending: List[Tuple[int, str]] = []
+    for stmt in statements:
+        if not isinstance(stmt, Tree):
+            continue
+        line = get_first_token_line(stmt)
+        if stmt.data == "annotation":
+            name = extract_annotation_name(stmt)
+            if line and name:
+                pending.append((line, name))
+            continue
+        inline[id(stmt)] = [n for l, n in pending if l == line]
+        pending = []
+    return inline
+
+
+def _declared_name(stmt_node: Tree) -> Optional[str]:
+    """Returns the identifier declared by a var/const/enum statement.
+
+    gdtoolkit wraps the identifier in a variant rule (``const_typed_assigned``,
+    ``class_var_typed_assgnd``, ``enum_named``, ...), so the NAME token sits one
+    level below the statement node. A direct NAME child is still accepted.
+    Annotation children are skipped so ``@export`` is never read as the name.
+    Anonymous enums (``enum { A, B }``) have no name and return None.
+    """
+    for child in stmt_node.children:
+        if isinstance(child, Token) and child.type == "NAME":
+            return str(child.value)
+        if isinstance(child, Tree) and child.data != "annotation":
             for sub in child.children:
                 if isinstance(sub, Token) and sub.type == "NAME":
                     return str(sub.value)
-        elif isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
+            return None
     return None
+
+
+def extract_var_name(var_node: Tree) -> Optional[str]:
+    return _declared_name(var_node)
 
 
 def extract_signal_name(signal_node: Tree) -> Optional[str]:
@@ -512,21 +578,11 @@ def extract_signal_name(signal_node: Tree) -> Optional[str]:
 
 
 def extract_const_name(const_node: Tree) -> Optional[str]:
-    for child in const_node.children:
-        if isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
-    return None
+    return _declared_name(const_node)
 
 
 def extract_enum_name(enum_node: Tree) -> Optional[str]:
-    for child in enum_node.children:
-        if isinstance(child, Tree) and child.data == "enum_name":
-            for sub in child.children:
-                if isinstance(sub, Token) and sub.type == "NAME":
-                    return str(sub.value)
-        elif isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
-    return None
+    return _declared_name(enum_node)
 
 
 FUNC_ARG_RULES: Set[str] = {"func_arg_regular", "func_arg_typed", "func_arg_inf"}
@@ -700,8 +756,29 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
     for anno_node in ast.find_data("annotation"):
         line = get_first_token_line(anno_node)
         anno_name = extract_annotation_name(anno_node)
-        if line and anno_name:
+        if line and anno_name and anno_name not in STANDALONE_ANNOTATIONS:
             anno_map.setdefault(line, []).append(anno_name)
+
+    # An annotation on the same line as a top-level declaration is that
+    # declaration's inline annotation (`@export var a`). It is not a standalone
+    # annotation line above the next declaration, so it must not join that
+    # declaration's block (it would read `a`'s docs and insert above `a`).
+    stmt_lines: Set[int] = set()
+    # Last line of the statements starting on each line. A property with a
+    # set/get block is a `class_var_stmt` plus a `property_body_def` that both
+    # start on the var's line, so the snippet must run to the later end.
+    stmt_end_lines: Dict[int, int] = {}
+    for stmt in statements:
+        if isinstance(stmt, Tree) and stmt.data != "annotation":
+            stmt_line = get_first_token_line(stmt)
+            if stmt_line:
+                stmt_lines.add(stmt_line)
+                end_line = getattr(stmt.meta, "end_line", None) or stmt_line
+                stmt_end_lines[stmt_line] = max(
+                    stmt_end_lines.get(stmt_line, stmt_line), end_line
+                )
+    inline_annos_by_stmt = map_inline_annotations(statements)
+    anno_map = {l: n for l, n in anno_map.items() if l not in stmt_lines}
 
     for node in statements:
         if not isinstance(node, Tree):
@@ -753,12 +830,17 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                 decl_line, source_lines, anno_map
             )
 
-            is_export = False
-            for l in range(insert_line, decl_line):
-                if l in anno_map:
-                    if any(name in PROPERTY_EXPORT_ANNOTATIONS for name in anno_map[l]):
-                        is_export = True
-                        break
+            # Standalone annotation lines above the var, plus an inline
+            # `@export var x` (gdtoolkit emits it as its own statement on the
+            # var's line and it is not a child of the var node).
+            member_anno_names = [
+                name
+                for l in range(insert_line, decl_line)
+                for name in anno_map.get(l, [])
+            ] + inline_annos_by_stmt.get(id(node), [])
+            is_export = any(
+                name in PROPERTY_EXPORT_ANNOTATIONS for name in member_anno_names
+            )
 
             if not is_export:
                 for child in node.children:
@@ -777,7 +859,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=[],
-                    context_snippet="".join(source_lines[insert_line - 1 : decl_line]),
+                    context_snippet=get_declaration_snippet(
+                        source_lines, insert_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )
@@ -805,7 +889,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=sig_params,
-                    context_snippet=source_lines[decl_line - 1],
+                    context_snippet=get_declaration_snippet(
+                        source_lines, decl_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )
@@ -832,7 +918,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=[],
-                    context_snippet=source_lines[decl_line - 1],
+                    context_snippet=get_declaration_snippet(
+                        source_lines, decl_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )
@@ -859,7 +947,9 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     decl_line=decl_line,
                     insert_line=insert_line,
                     params=[],
-                    context_snippet=source_lines[decl_line - 1],
+                    context_snippet=get_declaration_snippet(
+                        source_lines, decl_line, decl_line, stmt_end_lines
+                    ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
                 )

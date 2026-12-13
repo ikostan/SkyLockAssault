@@ -33,7 +33,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
     from gdtoolkit.parser import parser as gdparser
@@ -61,6 +61,19 @@ SEMANTIC_TAG_RULES = {
     "enum": re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)?$"),
 }
 
+# Standalone annotations: Inspector section markers and class-level flags. They
+# never belong to the next member, so they must not join its annotation block.
+# Godot reads a member's `##` docs below `@export_group(...)`, directly above the
+# member (game_settings_resource.gd `difficulty`, CodeRabbit review on #1369).
+# Mirrors update_gdscript_docs.STANDALONE_ANNOTATIONS (keep in sync).
+STANDALONE_ANNOTATIONS = {
+    "export_group",
+    "export_subgroup",
+    "export_category",
+    "tool",
+    "icon",
+    "static_unload",
+}
 PROPERTY_EXPORT_ANNOTATIONS = {
     "export",
     "export_range",
@@ -264,15 +277,52 @@ def extract_func_name(func_node: Tree) -> Optional[str]:
     return None
 
 
-def extract_var_name(var_node: Tree) -> Optional[str]:
-    for child in var_node.children:
-        if isinstance(child, Tree) and child.data == "class_var_name":
+def map_inline_annotations(statements: List[Any]) -> Dict[int, List[str]]:
+    """Maps id() of each top-level declaration to its inline annotation names.
+
+    gdtoolkit emits `@export var a` as an annotation statement followed by the
+    declaration, in source order. An annotation is inline when the next
+    declaration starts on its line, and it belongs to that declaration only:
+    in `@export var a: int = 1; var b: int = 2`, b is not exported.
+    """
+    inline: Dict[int, List[str]] = {}
+    pending: List[Tuple[int, str]] = []
+    for stmt in statements:
+        if not isinstance(stmt, Tree):
+            continue
+        line = get_first_token_line(stmt)
+        if stmt.data == "annotation":
+            name = extract_annotation_name(stmt)
+            if line and name:
+                pending.append((line, name))
+            continue
+        inline[id(stmt)] = [n for l, n in pending if l == line]
+        pending = []
+    return inline
+
+
+def _declared_name(stmt_node: Tree) -> Optional[str]:
+    """Returns the identifier declared by a var/const/enum statement.
+
+    gdtoolkit wraps the identifier in a variant rule (``const_typed_assigned``,
+    ``class_var_typed_assgnd``, ``enum_named``, ...), so the NAME token sits one
+    level below the statement node. A direct NAME child is still accepted.
+    Annotation children are skipped so ``@export`` is never read as the name.
+    Anonymous enums (``enum { A, B }``) have no name and return None.
+    """
+    for child in stmt_node.children:
+        if isinstance(child, Token) and child.type == "NAME":
+            return str(child.value)
+        if isinstance(child, Tree) and child.data != "annotation":
             for sub in child.children:
                 if isinstance(sub, Token) and sub.type == "NAME":
                     return str(sub.value)
-        elif isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
+            return None
     return None
+
+
+def extract_var_name(var_node: Tree) -> Optional[str]:
+    return _declared_name(var_node)
 
 
 def extract_signal_name(signal_node: Tree) -> Optional[str]:
@@ -283,21 +333,11 @@ def extract_signal_name(signal_node: Tree) -> Optional[str]:
 
 
 def extract_const_name(const_node: Tree) -> Optional[str]:
-    for child in const_node.children:
-        if isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
-    return None
+    return _declared_name(const_node)
 
 
 def extract_enum_name(enum_node: Tree) -> Optional[str]:
-    for child in enum_node.children:
-        if isinstance(child, Tree) and child.data == "enum_name":
-            for sub in child.children:
-                if isinstance(sub, Token) and sub.type == "NAME":
-                    return str(sub.value)
-        elif isinstance(child, Token) and child.type == "NAME":
-            return str(child.value)
-    return None
+    return _declared_name(enum_node)
 
 
 FUNC_ARG_RULES: Set[str] = {"func_arg_regular", "func_arg_typed", "func_arg_inf"}
@@ -396,6 +436,25 @@ def check_doc_presence(lines: List[str], insert_line: int) -> List[str]:
         doc_lines.insert(0, lines[idx])
         idx -= 1
     return doc_lines
+
+
+def doc_anchor_line(lines: List[str], anno_line: Optional[int], decl_line: int) -> int:
+    """Returns the line a member's docstring must sit directly above.
+
+    Mirrors update_gdscript_docs.resolve_declaration_block (keep in sync): with
+    annotations, the anchor moves up over ordinary `#` comments directly above
+    the first annotation, because the generator inserts docs above them.
+    """
+    if not anno_line:
+        return decl_line
+    top = anno_line
+    while top > 1:
+        above = lines[top - 2]
+        if above.strip().startswith("#") and not RE_DOC_LINE.match(above):
+            top -= 1
+        else:
+            break
+    return top
 
 
 def check_detached_docs(
@@ -500,13 +559,26 @@ def validate_file(file_path: Path) -> List[str]:
     for anno_node in ast.find_data("annotation"):
         line = get_first_token_line(anno_node)
         anno_name = extract_annotation_name(anno_node)
-        if line and anno_name:
+        if line and anno_name and anno_name not in STANDALONE_ANNOTATIONS:
             annotations.append((line, anno_name))
+
+    # An annotation on the same line as a top-level declaration is that
+    # declaration's inline annotation (`@export var a`). It is not a standalone
+    # annotation line above the next declaration, so it must not join that
+    # declaration's block (mirrors update_gdscript_docs.parse_declarations_from_ast).
+    stmt_lines: Set[int] = set()
+    for stmt in statements:
+        if isinstance(stmt, Tree) and stmt.data != "annotation":
+            stmt_line = get_first_token_line(stmt)
+            if stmt_line:
+                stmt_lines.add(stmt_line)
+    standalone_annos = [(l, n) for l, n in annotations if l not in stmt_lines]
+    inline_annos_by_stmt = map_inline_annotations(statements)
 
     def find_associated_annotation_line(target_line: int) -> Optional[int]:
         curr = target_line - 1
         earliest_line = None
-        anno_map = {l: name for l, name in annotations}
+        anno_map = {l: name for l, name in standalone_annos}
         while curr > 0:
             line_str = lines[curr - 1].strip()
             if curr in anno_map:
@@ -533,7 +605,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "function", func_name
@@ -591,15 +663,17 @@ def validate_file(file_path: Path) -> List[str]:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
 
-            is_export = False
-            if anno_line:
-                for l, name in annotations:
-                    if (
-                        anno_line <= l < decl_line
-                        and name in PROPERTY_EXPORT_ANNOTATIONS
-                    ):
-                        is_export = True
-                        break
+            # Standalone annotation lines above the var, plus an inline
+            # `@export var x` (gdtoolkit emits it as its own statement on the
+            # var's line, so it is not a child of the var node).
+            is_export = any(
+                name in PROPERTY_EXPORT_ANNOTATIONS
+                and (anno_line is not None and anno_line <= l < decl_line)
+                for l, name in standalone_annos
+            ) or any(
+                name in PROPERTY_EXPORT_ANNOTATIONS
+                for name in inline_annos_by_stmt.get(id(node), [])
+            )
 
             if not is_export:
                 for child in node.children:
@@ -611,7 +685,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not is_export:
                 continue
 
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "exported property", var_name
             ):
@@ -639,7 +713,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "signal", sig_name
@@ -687,7 +761,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "constant", const_name
@@ -716,7 +790,7 @@ def validate_file(file_path: Path) -> List[str]:
             if not decl_line:
                 continue
             anno_line = find_associated_annotation_line(decl_line)
-            insert_line = anno_line if anno_line else decl_line
+            insert_line = doc_anchor_line(lines, anno_line, decl_line)
 
             for detached_err in check_detached_docs(
                 lines, anno_line, decl_line, "enum", enum_name
