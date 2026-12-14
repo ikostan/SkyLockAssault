@@ -14,6 +14,40 @@ extends RefCounted
 ## [code]key:[/code] string. Any other token makes [method deserialize_event] return null.
 const KEY_MODIFIER_TOKENS: PackedStringArray = ["shift", "ctrl", "alt", "meta"]
 
+## Xbox-style names for joypad buttons, used by [method get_event_label] for every
+## controller brand. Other buttons are labeled "Button N".
+const _JOY_BUTTON_LABELS: Dictionary = {
+	JOY_BUTTON_A: "A",
+	JOY_BUTTON_B: "B",
+	JOY_BUTTON_X: "X",
+	JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_BACK: "Back",
+	JOY_BUTTON_GUIDE: "Guide",
+	JOY_BUTTON_START: "Start",
+	JOY_BUTTON_LEFT_STICK: "LS Press",
+	JOY_BUTTON_RIGHT_STICK: "RS Press",
+	JOY_BUTTON_LEFT_SHOULDER: "LB",
+	JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_DPAD_UP: "D-Pad Up",
+	JOY_BUTTON_DPAD_DOWN: "D-Pad Down",
+	JOY_BUTTON_DPAD_LEFT: "D-Pad Left",
+	JOY_BUTTON_DPAD_RIGHT: "D-Pad Right",
+}
+
+## Stick axis labels for [method get_event_label]: [negative or zero value, positive value].
+const _JOY_STICK_LABELS: Dictionary = {
+	JOY_AXIS_LEFT_X: ["Left Stick (Left)", "Left Stick (Right)"],
+	JOY_AXIS_LEFT_Y: ["Left Stick (Up)", "Left Stick (Down)"],
+	JOY_AXIS_RIGHT_X: ["Right Stick (Left)", "Right Stick (Right)"],
+	JOY_AXIS_RIGHT_Y: ["Right Stick (Up)", "Right Stick (Down)"],
+}
+
+## Trigger axis names for [method get_event_label]; the label adds " (+)" or " (-)".
+const _JOY_TRIGGER_LABELS: Dictionary = {
+	JOY_AXIS_TRIGGER_LEFT: "Left Trigger",
+	JOY_AXIS_TRIGGER_RIGHT: "Right Trigger",
+}
+
 
 ## Serializes an InputEvent to string for ConfigFile storage.
 ##
@@ -213,80 +247,55 @@ static func get_event_device_type(event: InputEvent) -> String:
 ## Returns the label, "Unbound" for a key with no keycode, or "Unknown" for other events.
 static func get_event_label(ev: InputEvent) -> String:
 	if ev is InputEventKey:
-		var modifiers: Array[String] = []
-		if ev.ctrl_pressed:
-			modifiers.append("Ctrl")
-		if ev.alt_pressed:
-			modifiers.append("Alt")
-		if ev.shift_pressed:
-			modifiers.append("Shift")
-		if ev.meta_pressed:
-			modifiers.append("Meta")
-		# Prefer physical_keycode (layout-independent),
-		# but it can be 0 for project defaults/migration.
-		var code: int = int(ev.physical_keycode) if ev.physical_keycode != 0 else int(ev.keycode)
-		if code == 0:
-			return "Unbound"
-
-		var key_name: String = OS.get_keycode_string(code)
-		if modifiers.is_empty():
-			return key_name
-
-		return "+".join(modifiers) + "+" + key_name
-
+		return _key_label(ev)
 	if ev is InputEventJoypadButton:
-		match ev.button_index:
-			JOY_BUTTON_A:
-				return "A"
-			JOY_BUTTON_B:
-				return "B"
-			JOY_BUTTON_X:
-				return "X"
-			JOY_BUTTON_Y:
-				return "Y"
-			JOY_BUTTON_BACK:
-				return "Back"
-			JOY_BUTTON_GUIDE:
-				return "Guide"
-			JOY_BUTTON_START:
-				return "Start"
-			JOY_BUTTON_LEFT_STICK:
-				return "LS Press"
-			JOY_BUTTON_RIGHT_STICK:
-				return "RS Press"
-			JOY_BUTTON_LEFT_SHOULDER:
-				return "LB"
-			JOY_BUTTON_RIGHT_SHOULDER:
-				return "RB"
-			JOY_BUTTON_DPAD_UP:
-				return "D-Pad Up"
-			JOY_BUTTON_DPAD_DOWN:
-				return "D-Pad Down"
-			JOY_BUTTON_DPAD_LEFT:
-				return "D-Pad Left"
-			JOY_BUTTON_DPAD_RIGHT:
-				return "D-Pad Right"
-			_:
-				return "Button " + str(ev.button_index)
+		return _JOY_BUTTON_LABELS.get(ev.button_index, "Button " + str(ev.button_index))
 	if ev is InputEventJoypadMotion:
-		var dir: String = " (+)" if ev.axis_value > 0 else " (-)"
-		match ev.axis:
-			JOY_AXIS_LEFT_X:
-				return "Left Stick (Right)" if ev.axis_value > 0 else "Left Stick (Left)"
-			JOY_AXIS_LEFT_Y:
-				return "Left Stick (Down)" if ev.axis_value > 0 else "Left Stick (Up)"
-			JOY_AXIS_RIGHT_X:
-				return "Right Stick (Right)" if ev.axis_value > 0 else "Right Stick (Left)"
-			JOY_AXIS_RIGHT_Y:
-				return "Right Stick (Down)" if ev.axis_value > 0 else "Right Stick (Up)"
-			JOY_AXIS_TRIGGER_LEFT:
-				Globals.log_message("Left Trigger dir: " + str(dir), Globals.LogLevel.DEBUG)
-				return ("Left Trigger" + dir).strip_edges()
-			JOY_AXIS_TRIGGER_RIGHT:
-				Globals.log_message("Right Trigger dir: " + str(dir), Globals.LogLevel.DEBUG)
-				return ("Right Trigger" + dir).strip_edges()
-			_:
-				# return "Axis " + str(ev.axis) + dir
-				# normalize the non-trigger fallback line:
-				return ("Axis " + str(ev.axis) + dir).strip_edges()
+		return _joy_axis_label(ev)
 	return "Unknown"
+
+
+## Returns the label for a key event: the key name with Ctrl, Alt, Shift and Meta prefixes.
+##
+## [param ev]: The key event to label.
+## Returns the label, or "Unbound" when both keycodes are 0.
+static func _key_label(ev: InputEventKey) -> String:
+	var modifiers: Array[String] = []
+	if ev.ctrl_pressed:
+		modifiers.append("Ctrl")
+	if ev.alt_pressed:
+		modifiers.append("Alt")
+	if ev.shift_pressed:
+		modifiers.append("Shift")
+	if ev.meta_pressed:
+		modifiers.append("Meta")
+	# Prefer physical_keycode (layout-independent),
+	# but it can be 0 for project defaults/migration.
+	var code: int = int(ev.physical_keycode) if ev.physical_keycode != 0 else int(ev.keycode)
+	if code == 0:
+		return "Unbound"
+
+	var key_name: String = OS.get_keycode_string(code)
+	if modifiers.is_empty():
+		return key_name
+
+	return "+".join(modifiers) + "+" + key_name
+
+
+## Returns the label for a joypad axis event: a stick direction, a trigger with its sign, or
+## "Axis N" with its sign for any other axis.
+##
+## [param ev]: The joypad motion event to label.
+## Returns the label.
+static func _joy_axis_label(ev: InputEventJoypadMotion) -> String:
+	var positive: bool = ev.axis_value > 0
+	if _JOY_STICK_LABELS.has(ev.axis):
+		return _JOY_STICK_LABELS[ev.axis][1] if positive else _JOY_STICK_LABELS[ev.axis][0]
+
+	var dir: String = " (+)" if positive else " (-)"
+	if _JOY_TRIGGER_LABELS.has(ev.axis):
+		var trigger: String = _JOY_TRIGGER_LABELS[ev.axis]
+		Globals.log_message(trigger + " dir: " + str(dir), Globals.LogLevel.DEBUG)
+		return (trigger + dir).strip_edges()
+
+	return ("Axis " + str(ev.axis) + dir).strip_edges()
