@@ -12,9 +12,10 @@ const GAMEPLAY_OVERLAY_IDS: Array[String] = [
 	"difficulty-slider", "gameplay-back-button", "gameplay-reset-button"
 ]
 
-var _change_difficulty_cb: JavaScriptObject
-var _gameplay_back_button_pressed_cb: JavaScriptObject
-var _gameplay_reset_cb: JavaScriptObject
+# Variant (not JavaScriptObject) so tests can inject wrapper doubles, like the other menus.
+var _change_difficulty_cb: Variant
+var _gameplay_back_button_pressed_cb: Variant
+var _gameplay_reset_cb: Variant
 var _default_difficulty: float = 1.0
 
 @onready var difficulty_slider: HSlider = get_node(

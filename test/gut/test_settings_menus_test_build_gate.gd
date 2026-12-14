@@ -46,8 +46,9 @@ class FeatureOSWrapper:
 		return features.has(feature)
 
 
-## Records every eval() and returns a Dictionary as `window`. create_callback() returns null:
-## Gameplay types its callback refs as JavaScriptObject, which only null fits off web.
+## Records every eval() and returns a Dictionary as `window`. create_callback() returns the
+## Callable itself as the "JS callback", so a test can check that each `window` entry is the
+## right menu handler (not null).
 class SpyJSBridgeWrapper:
 	extends JavaScriptBridgeWrapper
 	var eval_calls: Array[String] = []
@@ -63,9 +64,9 @@ class SpyJSBridgeWrapper:
 		get_interface_calls += 1
 		return window
 
-	func create_callback(_callable: Callable) -> Variant:
+	func create_callback(callable: Callable) -> Variant:
 		create_callback_calls += 1
-		return null
+		return callable
 
 
 # ==========================================
@@ -81,28 +82,62 @@ const PLAYER_BUILD: Array[String] = ["web"]
 const BENCHMARK_BUILD: Array[String] = ["web", "benchmark"]
 
 ## Written out here, not taken from the scripts, so the expectations are independent.
+## `window` callback name -> the menu method it must call.
+const OPTIONS_HANDLERS: Dictionary = {
+	"optionsBackPressed": "_on_options_back_button_pressed_js",
+	"controlsPressed": "_on_controls_pressed_js",
+	"audioPressed": "_on_audio_pressed_js",
+	"advancedPressed": "_on_advanced_pressed_js",
+	"gameplayPressed": "_on_gameplay_settings_pressed_js",
+}
 const OPTIONS_CALLBACKS: Array[String] = [
 	"optionsBackPressed", "controlsPressed", "audioPressed", "advancedPressed", "gameplayPressed"
 ]
 const OPTIONS_BUTTON_IDS: Array[String] = [
 	"controls-button", "audio-button", "advanced-button", "gameplay-button", "options-back-button"
 ]
+const GAMEPLAY_HANDLERS: Dictionary = {
+	"changeDifficulty": "_on_change_difficulty_js",
+	"gameplayBackPressed": "_on_gameplay_back_button_pressed_js",
+	"gameplayResetPressed": "_on_gameplay_reset_js",
+}
 const GAMEPLAY_CALLBACKS: Array[String] = [
 	"changeDifficulty", "gameplayBackPressed", "gameplayResetPressed"
 ]
 const GAMEPLAY_OVERLAY_IDS: Array[String] = [
 	"difficulty-slider", "gameplay-back-button", "gameplay-reset-button"
 ]
+const ADVANCED_HANDLERS: Dictionary = {
+	"changeLogLevel": "_on_change_log_level_js",
+	"toggleFps": "_on_fps_toggle_js",
+	"advancedBackPressed": "_on_advanced_back_button_pressed_js",
+	"advancedResetPressed": "_on_advanced_reset_js",
+}
 const ADVANCED_CALLBACKS: Array[String] = [
 	"changeLogLevel", "toggleFps", "advancedBackPressed", "advancedResetPressed"
 ]
 const ADVANCED_OVERLAY_IDS: Array[String] = [
 	"log-level-select", "advanced-back-button", "advanced-reset-button", "fps-toggle"
 ]
+const KEY_MAPPING_HANDLERS: Dictionary = {
+	"controlsBackPressed": "_on_controls_back_button_pressed_js",
+}
 const KEY_MAPPING_CALLBACKS: Array[String] = ["controlsBackPressed"]
 
 var _orig_settings: GameSettingsResource
 var _js: SpyJSBridgeWrapper
+## One DOM display assignment, direct: document.getElementById('<id>').style.display = '<v>'
+var _direct_display_regex: RegEx = RegEx.create_from_string(
+	"document\\.getElementById\\('([^']*)'\\)\\.style\\.display\\s*=\\s*'([^']*)'"
+)
+## An element alias: var <name> = document.getElementById('<id>')
+var _alias_regex: RegEx = RegEx.create_from_string(
+	"var\\s+(\\w+)\\s*=\\s*document\\.getElementById\\('([^']*)'\\)"
+)
+## A display assignment through an alias: <name>.style.display = '<v>'
+var _alias_display_regex: RegEx = RegEx.create_from_string(
+	"\\b(\\w+)\\.style\\.display\\s*=\\s*'([^']*)'"
+)
 
 
 func before_each() -> void:
@@ -176,22 +211,44 @@ func _open_key_mapping(features: Array[String]) -> Control:
 	return menu
 
 
-## Asserts that each id was set to display 'block' by some eval().
+## The display value each element ends up with after every eval(), oldest first: id -> value.
+## Each assignment is matched to its own element, directly or through a `var x =
+## document.getElementById(...)` alias (Advanced's fps-toggle), so another element's 'block'
+## in the same batch can't count for this one.
+func _final_display_values() -> Dictionary:
+	var values: Dictionary = {}
+	for code: String in _js.eval_calls:
+		var aliases: Dictionary = {}
+		for hit: RegExMatch in _alias_regex.search_all(code):
+			aliases[hit.get_string(1)] = hit.get_string(2)
+		var assignments: Array = []  # [position, id, value], applied in source order
+		for hit: RegExMatch in _direct_display_regex.search_all(code):
+			assignments.append([hit.get_start(), hit.get_string(1), hit.get_string(2)])
+		for hit: RegExMatch in _alias_display_regex.search_all(code):
+			if aliases.has(hit.get_string(1)):
+				var id: String = aliases[hit.get_string(1)]
+				assignments.append([hit.get_start(), id, hit.get_string(2)])
+		assignments.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		for assignment: Array in assignments:
+			values[assignment[1]] = assignment[2]
+	return values
+
+
+## Asserts that each id's own display assignment ends up 'block'.
 func _assert_shown(ids: Array[String], context: String) -> void:
+	var values: Dictionary = _final_display_values()
 	for id: String in ids:
-		var shown: bool = false
-		for code: String in _js.eval_calls:
-			if code.contains("getElementById('%s')" % id) and code.contains("'block'"):
-				shown = true
-				break
-		assert_true(shown, context + ": %s shown" % id)
+		assert_eq(values.get(id, "unset"), "block", context + ": %s shown" % id)
 
 
-## Asserts one callback was created per name and each name was set on `window`.
-func _assert_registered(names: Array[String], context: String) -> void:
-	assert_eq(_js.create_callback_calls, names.size(), context + ": callbacks created")
-	for callback_name: String in names:
-		assert_true(_js.window.has(callback_name), context + ": window." + callback_name)
+## Asserts one callback was created per name, and each `window` entry is the callback for
+## the menu's own handler: not null, not another menu's, not another handler's.
+func _assert_registered(menu: Node, handlers: Dictionary, context: String) -> void:
+	assert_eq(_js.create_callback_calls, handlers.size(), context + ": callbacks created")
+	for callback_name: String in handlers.keys():
+		var expected: Callable = Callable(menu, handlers[callback_name])
+		assert_true(menu.has_method(handlers[callback_name]), context + ": handler exists")
+		assert_eq(_js.window.get(callback_name), expected, context + ": window." + callback_name)
 
 
 ## Asserts the menu touched no JS at all: no window lookup, callback, key or eval().
@@ -279,7 +336,7 @@ func test_tbg_03_update_web_overlays_needs_ci() -> void:
 func test_tbg_04_options_test_build_registers_and_shows() -> void:
 	var menu: CanvasLayer = await _open_options(TEST_BUILD)
 
-	_assert_registered(OPTIONS_CALLBACKS, "Options test build")
+	_assert_registered(menu, OPTIONS_HANDLERS, "Options test build")
 	_assert_shown(OPTIONS_BUTTON_IDS, "Options test build")
 	assert_eq(menu.js_window, _js.window, "js_window stored")
 
@@ -321,7 +378,7 @@ func test_tbg_06_options_cleanup_needs_ci() -> void:
 func test_tbg_07_gameplay_test_build_registers_and_shows() -> void:
 	var menu: Control = await _open_gameplay(TEST_BUILD)
 
-	_assert_registered(GAMEPLAY_CALLBACKS, "Gameplay test build")
+	_assert_registered(menu, GAMEPLAY_HANDLERS, "Gameplay test build")
 	_assert_shown(GAMEPLAY_OVERLAY_IDS, "Gameplay test build")
 	assert_eq(menu.js_window, _js.window, "js_window stored")
 
@@ -361,7 +418,7 @@ func test_tbg_09_gameplay_cleanup_needs_ci() -> void:
 func test_tbg_10_advanced_test_build_registers_and_shows() -> void:
 	var menu: Control = await _open_advanced(TEST_BUILD)
 
-	_assert_registered(ADVANCED_CALLBACKS, "Advanced test build")
+	_assert_registered(menu, ADVANCED_HANDLERS, "Advanced test build")
 	_assert_shown(ADVANCED_OVERLAY_IDS, "Advanced test build")
 	assert_eq(menu.js_window, _js.window, "js_window stored")
 
@@ -409,7 +466,7 @@ func test_tbg_12_advanced_cleanup_needs_ci() -> void:
 func test_tbg_13_key_mapping_test_build_registers_and_shows() -> void:
 	var menu: Control = await _open_key_mapping(TEST_BUILD)
 
-	_assert_registered(KEY_MAPPING_CALLBACKS, "Key Mapping test build")
+	_assert_registered(menu, KEY_MAPPING_HANDLERS, "Key Mapping test build")
 	_assert_shown(["controls-back-button"] as Array[String], "Key Mapping test build")
 	assert_eq(menu.js_window, _js.window, "js_window stored")
 
