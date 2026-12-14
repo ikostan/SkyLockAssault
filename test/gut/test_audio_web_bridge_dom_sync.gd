@@ -13,11 +13,11 @@ extends "res://addons/gut/test.gd"
 # MOCKS
 # ==========================================
 
-## WHY: Mocks the OS environment to bypass the self-destruction check in 
-## AudioWebBridge._ready() when running tests in a non-web environment.
+## WHY: Mocks a web test build ("web" and "ci") to bypass the self-destruction check in
+## AudioWebBridge._ready() when running tests in a non-web environment (#1190).
 class MockOSWrapper extends OSWrapper:
 	func has_feature(feature: String) -> bool:
-		return feature == "web"
+		return feature == "web" or feature == "ci"
 
 ## WHY: Mocks the JavaScriptBridge to record the exact strings passed to the browser.
 class MockJSBridgeWrapper extends JavaScriptBridgeWrapper:

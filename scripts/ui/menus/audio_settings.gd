@@ -18,7 +18,9 @@ const LABEL_IDLE_COLOR: Color = Color("ffffff")
 # Test flags for warning popups
 var master_warning_shown: bool = false
 var sfx_warning_shown: bool = false
-## The AudioWebBridge autoload, or null off web (it frees itself there). Cached in _ready()
+
+## The AudioWebBridge autoload, or null outside web test builds (it frees itself there,
+## including the player build, #1190). Cached in _ready()
 ## so _cleanup() can hide the overlay after this menu has left the tree.
 var _audio_web_bridge: Node = null
 

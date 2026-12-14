@@ -66,12 +66,13 @@ class CallableJSBridgeWrapper:
 		return callable
 
 
-## WHY: Lets _ready() run its web branch outside a web build.
+## WHY: Lets _ready() run its web branch outside a web build. Reports a web test build:
+## the bridge starts only with both "web" and "ci" (#1190).
 class WebOSWrapper:
 	extends OSWrapper
 
 	func has_feature(feature: String) -> bool:
-		return feature == "web"
+		return feature == "web" or feature == "ci"
 
 
 func before_each() -> void:
@@ -789,3 +790,79 @@ func test_tc_awb_32_saves_go_to_test_config() -> void:
 	assert_eq(AudioManager.current_config_path, TEST_CONFIG_PATH, "Saves target the test file")
 	assert_true(FileAccess.file_exists(TEST_CONFIG_PATH), "The volume change was saved there")
 	assert_ne(TEST_CONFIG_PATH, Settings.CONFIG_PATH, "The test file is not the real settings file")
+
+
+
+
+# ==========================================
+# TEST-BUILD GATE (#1190)
+# ==========================================
+
+
+## WHY: Reports exactly the given feature tags, so a test can stand in for one export preset.
+class FeatureOSWrapper:
+	extends OSWrapper
+	var features: Array = []
+
+	func _init(p_features: Array = []) -> void:
+		features = p_features
+
+	func has_feature(feature: String) -> bool:
+		return features.has(feature)
+
+
+## AWB-33 | Web test build ("web" and "ci", like Web_test and Web_thread_off): the bridge
+## stays, registers all 14 window.* callbacks and connects to both AudioManager signals,
+## even when the build also has an unrelated feature tag.
+func test_tc_awb_33_web_and_ci_starts_bridge(
+	params: Array = use_parameters([["web", "ci"], ["web", "ci", "threads"]])
+) -> void:
+	var bridge: Node = AudioWebBridge.new()
+	bridge.os_wrapper = FeatureOSWrapper.new(params)
+	bridge.js_bridge_wrapper = CallableJSBridgeWrapper.new()
+	add_child_autofree(bridge)
+
+	assert_false(bridge.is_queued_for_deletion(), "The bridge stays in a web test build")
+	var expected_names: Array[String] = [
+		AudioWebBridge.BACK_CALLBACK_NAME, AudioWebBridge.RESET_CALLBACK_NAME
+	]
+	for bus: String in EXPECTED_BUS_DOM.keys():
+		expected_names.append(EXPECTED_BUS_DOM[bus][0])
+		expected_names.append(EXPECTED_BUS_DOM[bus][1])
+	assert_eq(bridge._js_callbacks.size(), 14, "14 callbacks registered")
+	for window_name: String in expected_names:
+		assert_true(bridge.js_window.has(window_name), "window.%s registered" % window_name)
+		assert_true(bridge._js_callbacks.has(window_name), "window.%s kept referenced" % window_name)
+	assert_true(AudioManager.volume_changed.is_connected(bridge._on_godot_volume_changed))
+	assert_true(AudioManager.mute_toggled.is_connected(bridge._on_godot_mute_toggled))
+
+
+## AWB-34 | Any build without both "web" and "ci" frees the bridge before it touches
+## JavaScript or AudioManager: the player build (Web: "web" only), Web_benchmark ("web" and
+## "benchmark"), "ci" without "web", desktop (no tags), and a web build with a similar tag
+## ("ci_preview"). A later volume or mute change runs no eval().
+func test_tc_awb_34_without_web_and_ci_frees_bridge_untouched(
+	params: Array = use_parameters([["web"], ["web", "benchmark"], ["ci"], [], ["web", "ci_preview"]])
+) -> void:
+	var bridge: Node = AudioWebBridge.new()
+	bridge.os_wrapper = FeatureOSWrapper.new(params)
+	var mock_js_bridge: Variant = double(JavaScriptBridgeWrapper).new()
+	stub(mock_js_bridge, "get_interface").to_return({"is_valid_mock": true})
+	stub(mock_js_bridge, "create_callback").to_return("mock_callback")
+	bridge.js_bridge_wrapper = mock_js_bridge
+	add_child_autofree(bridge)
+
+	assert_true(bridge.is_queued_for_deletion(), "Features %s: the bridge frees itself" % [params])
+	assert_not_called(mock_js_bridge, "get_interface")
+	assert_not_called(mock_js_bridge, "create_callback")
+	assert_null(bridge.js_window, "No window interface")
+	assert_true(bridge._js_callbacks.is_empty(), "No window.* callbacks registered")
+	assert_false(AudioManager.volume_changed.is_connected(bridge._on_godot_volume_changed))
+	assert_false(AudioManager.mute_toggled.is_connected(bridge._on_godot_mute_toggled))
+
+	AudioManager.volume_changed.emit(AudioConstants.BUS_MUSIC, 0.5)
+	AudioManager.mute_toggled.emit(AudioConstants.BUS_SFX, true)
+	assert_not_called(mock_js_bridge, "eval")
+
+	await wait_process_frames(1)
+	assert_false(is_instance_valid(bridge), "Features %s: the bridge was freed" % [params])

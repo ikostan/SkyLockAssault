@@ -16,11 +16,12 @@ extends "res://addons/gut/test.gd"
 
 
 ## WHY: Bypasses the self-destruction check in AudioWebBridge._ready() outside web builds.
+## Reports a web test build: the bridge starts only with both "web" and "ci" (#1190).
 class MockOSWrapper:
 	extends OSWrapper
 
 	func has_feature(feature: String) -> bool:
-		return feature == "web"
+		return feature == "web" or feature == "ci"
 
 
 ## WHY: Records the JavaScript the bridge sends to the DOM.

@@ -1,8 +1,10 @@
-## Copyright (C) 2026 Egor Kostan
-## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ## audio_web_bridge.gd
-## Autoload singleton for Web/JS integration.
-## Bridges JavaScript DOM events to the AudioManager, and syncs Godot state to the DOM.
+## Test-only autoload for the Playwright audio tests.
+## Bridges the hidden Audio test controls in the HTML page to the AudioManager, and syncs
+## Godot state to those controls. It starts only in test builds (web with the "ci" feature:
+## Web_test, Web_thread_off) and frees itself everywhere else, including the player build
+## (Web) and Web_benchmark (#1190). The game works without it: every caller checks that
+## /root/AudioWebBridge exists before using it.
 extends Node
 
 # Custom signals for the UI to listen to
@@ -59,12 +61,14 @@ const BUS_DOM: Dictionary = {
 	}
 }
 
-## DOM IDs of the Audio overlay's two buttons.
+## DOM ID of the Audio overlay's Back button.
 const BACK_BUTTON_ID: String = "audio-back-button"
+## DOM ID of the Audio overlay's Reset button.
 const RESET_BUTTON_ID: String = "audio-reset-button"
 
-## window.* names of the two button callbacks.
+## window.* name of the Back button callback.
 const BACK_CALLBACK_NAME: String = "audioBackPressed"
+## window.* name of the Reset button callback.
 const RESET_CALLBACK_NAME: String = "audioResetPressed"
 
 var os_wrapper: OSWrapper = OSWrapper.new()
@@ -76,13 +80,15 @@ var js_window: Variant
 var _js_callbacks: Dictionary[String, Variant] = {}
 
 
-## Initializes the web bridge.
-## Destroys itself if not running in a web environment.
+## Initializes the test bridge.
+## Frees itself unless this is a web test build (both the "web" and "ci" features), so the
+## player build and the benchmark build register no window.* callbacks, make no AudioManager
+## connections and run no eval() (#1190).
 ## Otherwise, registers JS callbacks and connects to AudioManager signals.
 ## :rtype: void
 func _ready() -> void:
-	# 1. Self-Destruct if not on web
-	if not os_wrapper.has_feature("web"):
+	# 1. Self-destruct unless this is a web test build
+	if not (os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")):
 		queue_free()
 		return
 
