@@ -50,8 +50,8 @@ func _ready() -> void:
 	## Populates the log level options, sets initial values, connects signals,
 	## and configures process mode.
 	##
-	## Toggles web overlays to visible layout (but still invisible visually) if on web.
-	## Exposes functions to JS for web overlays if on web.
+	## In test builds only (web + "ci", see _is_test_build()): shows the web overlays (laid
+	## out but invisible) and exposes their functions to JS for Playwright.
 	##
 	## :rtype: void
 
@@ -78,7 +78,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # Ignore pause
 	Globals.log_message("Options menu loaded.", Globals.LogLevel.DEBUG)
 
-	if os_wrapper.has_feature("web"):
+	if _is_test_build():
 		# Toggle overlays...
 		(
 			js_bridge_wrapper
@@ -240,19 +240,29 @@ func _teardown() -> void:
 	Globals.log_message("Options menu exited.", Globals.LogLevel.DEBUG)
 
 
-## Detaches the Options JS entry points from `window` (web only) and drops the callback refs.
+## Detaches the Options JS entry points from `window` (test builds only) and drops the
+## callback refs.
 ## Idempotent; runs from _teardown() on every exit path (#1166).
 func _unset_options_menu_window_callbacks() -> void:
 	# This can run inside one of these callbacks (a JS press that frees the menu), so drop the
 	# refs after the call returns: a callback must not be freed during its own call.
 	_drop_options_menu_callback_refs.call_deferred()
-	if not os_wrapper.has_feature("web") or not js_window:
+	if not _is_test_build() or not js_window:
 		return
 	js_window.optionsBackPressed = null
 	js_window.controlsPressed = null
 	js_window.audioPressed = null
 	js_window.advancedPressed = null
 	js_window.gameplayPressed = null
+
+
+## True only in a web test build: both the "web" and "ci" features (`Web_test`,
+## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
+## no test buttons and no `window.*` callbacks (#1191). Options doesn't extend
+## SettingsMenuBase, so it checks the same two features itself.
+## :rtype: bool
+func _is_test_build() -> bool:
+	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
 func _drop_options_menu_callback_refs() -> void:
@@ -386,10 +396,10 @@ func _on_options_back_button_pressed_js(args: Array) -> void:
 func _hide_web_overlays() -> void:
 	## Hides web overlays for options menu buttons.
 	##
-	## Executes JS to set display none for specific elements.
+	## Executes JS to set display none for specific elements (test builds only).
 	##
 	## :rtype: void
-	if os_wrapper.has_feature("web") and js_bridge_wrapper:
+	if _is_test_build() and js_bridge_wrapper:
 		(
 			js_bridge_wrapper
 			. eval(

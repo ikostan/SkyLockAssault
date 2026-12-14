@@ -23,12 +23,13 @@ extends "res://addons/gut/test.gd"
 # ==========================================
 
 
-## Reports the web feature, so the menu and the bridge take their web paths off web.
+## Reports a web test build ("web" and "ci", like Web_test and Web_thread_off), so the menu
+## and the bridge take their test-only web paths off web (#1191).
 class MockOSWrapper:
 	extends OSWrapper
 
 	func has_feature(feature: String) -> bool:
-		return feature == "web"
+		return feature == "web" or feature == "ci"
 
 
 ## Records every eval() instead of running JavaScript.
@@ -527,6 +528,9 @@ func test_asl_18_player_web_build_works_without_bridge() -> void:
 		"mute-rotors",
 		"mute-menu",
 	]
+	# Player build (#1191): the menus make no overlay eval() at all, so the loop below has
+	# nothing to check; this assert is what proves it.
+	assert_eq(_js.eval_calls, [] as Array[String], "No overlay JavaScript in the player build")
 	for code: String in _js.eval_calls:
 		for id: String in AUDIO_OVERLAY_IDS:
 			assert_false(code.contains("'%s'" % id), "No Audio overlay JavaScript (%s)" % id)

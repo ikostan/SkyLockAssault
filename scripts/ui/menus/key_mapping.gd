@@ -85,7 +85,8 @@ func _ready() -> void:
 
 	Globals.log_message("Controls menu loaded.", Globals.LogLevel.DEBUG)
 
-	if _is_web():
+	# Test builds only (web + "ci"): the overlay and `window` callback exist for Playwright.
+	if _is_test_build():
 		js_window = js_bridge_wrapper.get_interface("window")
 		if js_window:
 			update_web_overlays(KEY_MAPPING_OVERLAY_IDS, [])
@@ -329,7 +330,8 @@ func _owns_web_back_button() -> bool:
 	return _window_callback_owner_id == 0 or _window_callback_owner_id == get_instance_id()
 
 
-## Detaches the Key Mapping JS entry point from `window` (web only) and drops the callback ref.
+## Detaches the Key Mapping JS entry point from `window` (test builds only) and drops the
+## callback ref.
 ##
 ## Clears the slot only while this instance owns it. Another Key Mapping can take it over before
 ## this one exits: one reopened in the same frame as Back (this instance's teardown runs at
@@ -339,7 +341,7 @@ func _unset_key_mapping_window_callbacks() -> void:
 	# This can run inside one of these callbacks (a JS press that frees the menu), so drop the
 	# refs after the call returns: a callback must not be freed during its own call.
 	_drop_key_mapping_callback_refs.call_deferred()
-	if not os_wrapper.has_feature("web") or not js_window:
+	if not _is_test_build() or not js_window:
 		return
 	if _window_callback_owner_id != get_instance_id():
 		return
