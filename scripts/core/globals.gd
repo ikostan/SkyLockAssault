@@ -163,10 +163,6 @@ func _ready() -> void:
 			js_bridge_wrapper.eval(
 				"window.currentLogLevel = " + JSON.stringify(settings.current_log_level)
 			)
-		if is_instance_valid(settings):
-			js_bridge_wrapper.eval(
-				"window.currentLogLevel = " + JSON.stringify(settings.current_log_level)
-			)
 
 
 ## Reactive handler for the Observer Pattern connected to GameSettingsResource signals.
@@ -177,8 +173,6 @@ func _ready() -> void:
 ## never writes them and each save is a full decrypt + encrypt + write of settings.cfg
 ## (issue #616). Live fuel is not on the settings resource at all: it lives on the
 ## player's FuelResource (#1143).
-## On web builds, current_log_level is also mirrored to window.currentLogLevel for
-## Playwright E2E tests.
 ## In web test builds (see _is_test_build()), current_log_level is also mirrored to
 ## window.currentLogLevel for Playwright E2E tests.
 ##

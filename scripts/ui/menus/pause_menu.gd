@@ -43,7 +43,6 @@ func _ready() -> void:
 	visible = false
 	Globals.log_message("Pause menu is ready.", Globals.LogLevel.DEBUG)
 
-	# Expose JS Web callbacks for automated testing & browser interaction
 	# Expose JS callbacks for Playwright, in web test builds only (web + "ci", #1192).
 	# The player build (`Web`) and `Web_benchmark` have no "ci", so `window` gets nothing.
 	if _is_test_build():
