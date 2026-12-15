@@ -114,10 +114,10 @@ func _ready() -> void:
 	# 1. Instantiate the adapter
 	web_telemetry_adapter = WebTelemetryAdapter.new()
 
-	# 2. Add it to the Scene Tree so _ready() fires (allowing it to self-destruct if not on web)
+	# 2. Add it to the Scene Tree so _ready() fires (it frees itself outside web test builds)
 	add_child(web_telemetry_adapter)
 
-	# 3. Inject the active resource from the player (the adapter ignores this off web)
+	# 3. Inject the active resource from the player (ignored outside web test builds)
 	web_telemetry_adapter.setup(player.fuel_resource)
 
 	# First check at level start; later checks run on the Settings signals (see _enter_tree).

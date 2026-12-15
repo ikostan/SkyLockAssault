@@ -34,6 +34,8 @@ func test_main_scene_passes_player_fuel_when_adapter_reports_web() -> void:
 	scene.process_mode = Node.PROCESS_MODE_DISABLED
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(true).when_passed("web")
+	# The adapter runs only in a web test build (web + "ci", #1192).
+	stub(mock_os, "has_feature").to_return(true).when_passed("ci")
 	var mock_bridge: Variant = double(JavaScriptBridgeWrapper).new()
 	# Give the adapter a web environment without changing the host platform.
 	var configure_adapter := func(child: Node) -> void:

@@ -24,8 +24,10 @@ func before_each() -> void:
 	_adapter = TelemetryAdapter.new()
 	_bridge = RecordingBridge.new()
 	_adapter.js_bridge_wrapper = _bridge
+	# A web test build (web + "ci"): without "ci" the adapter frees itself (#1192).
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(true).when_passed("web")
+	stub(mock_os, "has_feature").to_return(true).when_passed("ci")
 	_adapter.os_wrapper = mock_os
 	_fuel = FuelResource.new()
 	add_child_autofree(_adapter)
@@ -42,13 +44,16 @@ func _assert_published(expected: Array) -> void:
 func test_web_adapter_waits_for_setup_without_publishing() -> void:
 	assert_false(_adapter.is_queued_for_deletion())
 	assert_called(_adapter.os_wrapper.has_feature.bind("web"))
+	assert_called(_adapter.os_wrapper.has_feature.bind("ci"))
 	_assert_published([])
 
 
 func test_native_adapter_is_freed_without_publishing() -> void:
 	var native_adapter: Node = TelemetryAdapter.new()
+	# Native: no "web". "ci" is on (as in a desktop CI run), so only the missing "web" frees it.
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(false).when_passed("web")
+	stub(mock_os, "has_feature").to_return(true).when_passed("ci")
 	native_adapter.os_wrapper = mock_os
 	native_adapter.js_bridge_wrapper = _bridge
 	add_child_autoqfree(native_adapter)
@@ -60,8 +65,10 @@ func test_native_adapter_is_freed_without_publishing() -> void:
 
 func test_native_setup_does_not_connect_or_publish() -> void:
 	var native_adapter: Node = TelemetryAdapter.new()
+	# Native: no "web". "ci" is on (as in a desktop CI run), so only the missing "web" frees it.
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(false).when_passed("web")
+	stub(mock_os, "has_feature").to_return(true).when_passed("ci")
 	native_adapter.os_wrapper = mock_os
 	native_adapter.js_bridge_wrapper = _bridge
 	add_child_autoqfree(native_adapter)

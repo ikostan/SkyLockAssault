@@ -62,7 +62,9 @@ func after_each() -> void:
 # ==============================================================================
 
 
-## An OSWrapper double whose has_feature() reports [param on_web].
+## An OSWrapper double whose has_feature() reports [param on_web] for every feature, so "web"
+## also comes with "ci": the web cases here run as a web test build. The web-without-"ci"
+## cases (player and benchmark builds) are in test_core_web_test_build_gate.gd (#1192).
 func _os_double(on_web: bool) -> Variant:
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(on_web)

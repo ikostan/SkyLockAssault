@@ -5,8 +5,10 @@
 ## WCB: menus clear their `window.*` callbacks when freed (#1166).
 ##
 ## Options and Key Mapping use wrapper doubles, so they run their real web paths here. The Main
-## and Pause tests inject the `window` Dictionary that _ready() would store on web; their web
-## registration through the wrappers is covered by WWR-01/08 (test_web_wrapper_routing.gd).
+## and Pause tests inject the `window` Dictionary that _ready() would store in a web test build,
+## and mark the menu as one (_as_test_build()), because their clean-up only touches `window`
+## with both "web" and "ci" (#1192). Their web registration through the wrappers is covered by
+## WWR-01/08 (test_web_wrapper_routing.gd) and CTG-02/08 (test_core_web_test_build_gate.gd).
 
 extends "res://addons/gut/test.gd"
 
@@ -52,6 +54,14 @@ func _inject_wrappers(menu: Node, on_web: bool, callback: String = "mock_callbac
 	menu.js_bridge_wrapper = mock_js
 
 
+## Makes an already-added Main or Pause menu report a web test build ("web" + "ci"), so its
+## clean-up treats the injected `window` as its own. Set after _ready(), so nothing registers.
+func _as_test_build(menu: Node) -> void:
+	var mock_os: Variant = double(OSWrapper).new()
+	stub(mock_os, "has_feature").to_return(true)
+	menu.os_wrapper = mock_os
+
+
 func _add_options(on_web: bool = true) -> CanvasLayer:
 	var menu: CanvasLayer = load(GamePaths.OPTIONS_MENU_SCENE).instantiate()
 	_inject_wrappers(menu, on_web)
@@ -93,7 +103,8 @@ func _eval_codes(menu: Node) -> Array[String]:
 	return codes
 
 
-## Puts registered-looking callbacks on the fake window, as Main/Pause _ready() would on web.
+## Puts registered-looking callbacks on the fake window, as Main/Pause _ready() would in a web
+## test build.
 func _fill_window(names: Array[String]) -> void:
 	for callback_name: String in names:
 		_window[callback_name] = "registered"
@@ -378,9 +389,10 @@ func test_wcb_22_key_mapping_repeated_cleanup_keeps_later_owner() -> void:
 func test_wcb_11_main_menu_exit_clears_callbacks() -> void:
 	var menu: Control = load(MAIN_MENU_SCENE).instantiate()
 	add_child_autofree(menu)
-	menu._js_window = _window  # what _ready() stores on web
+	_as_test_build(menu)
+	menu._js_window = _window  # what _ready() stores in a web test build
 	_fill_window(MAIN_CALLBACKS)
-	# What _ready() stores on web (off web they stay null, which would prove nothing).
+	# What _ready() stores in a web test build (elsewhere they stay null, proving nothing).
 	menu._start_pressed_cb = "start_cb"
 	menu._options_pressed_cb = "options_cb"
 	menu._quit_pressed_cb = "quit_cb"
@@ -414,6 +426,7 @@ func test_wcb_12_main_menu_off_web_no_window_changes() -> void:
 func test_wcb_13_old_main_menu_deferred_cleanup_keeps_new_callbacks() -> void:
 	var old_menu: Control = load(MAIN_MENU_SCENE).instantiate()
 	add_child_autofree(old_menu)
+	_as_test_build(old_menu)
 	old_menu._js_window = _window
 	old_menu._start_pressed_cb = "old_start_cb"
 	_fill_window(MAIN_CALLBACKS)
@@ -457,9 +470,10 @@ func test_wcb_23_main_menu_missing_window_still_drops_refs() -> void:
 func test_wcb_14_pause_menu_exit_clears_callbacks() -> void:
 	var menu: CanvasLayer = load(GamePaths.PAUSE_MENU_SCENE).instantiate()
 	add_child_autofree(menu)
+	_as_test_build(menu)
 	menu._js_window = _window
 	_fill_window(PAUSE_CALLBACKS)
-	# What _ready() stores on web (off web they stay null, which would prove nothing).
+	# What _ready() stores in a web test build (elsewhere they stay null, proving nothing).
 	menu._toggle_pause_cb = "toggle_cb"
 	menu._back_to_main_cb = "back_cb"
 	menu._resume_cb = "resume_cb"
@@ -494,6 +508,7 @@ func test_wcb_15_pause_menu_off_web_and_twice_is_safe() -> void:
 func test_wcb_24_pause_deferred_cleanup_keeps_later_registration() -> void:
 	var menu: CanvasLayer = load(GamePaths.PAUSE_MENU_SCENE).instantiate()
 	add_child_autofree(menu)
+	_as_test_build(menu)
 	menu._js_window = _window
 	_fill_window(PAUSE_CALLBACKS)
 	menu._resume_cb = "active_resume"

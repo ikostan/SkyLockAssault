@@ -46,7 +46,8 @@ var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
 var _start_pressed_cb: Variant
 var _options_pressed_cb: Variant
 var _quit_pressed_cb: Variant
-## JS `window` interface; only set on web. Variant so tests can inject a Dictionary.
+## JS `window` interface; only set in web test builds (see _is_test_build()). Variant so
+## tests can inject a Dictionary.
 var _js_window: Variant
 ## True once Start has requested the game scene. Later presses before the menu is freed (a
 ## double click or a burst of JS calls) are ignored, so Start makes one transition request.
@@ -66,7 +67,7 @@ func _ready() -> void:
 	## Initializes the main menu when the node enters the scene tree.
 	##
 	## Connects button signals and sets up the quit dialog.
-	## Exposes functions to JS for web overlays if on web.
+	## Exposes functions to JS for the web test overlays, in web test builds only (web + "ci").
 	##
 	## :rtype: void
 	Globals.log_message("Initializing main menu...", Globals.LogLevel.DEBUG)
@@ -85,8 +86,9 @@ func _ready() -> void:
 	_setup_quit_dialog()
 	_setup_unbound_dialog()
 
-	# 3. Expose JS Web callbacks right away if on Web platform
-	if os_wrapper.has_feature("web"):
+	# 3. Expose JS callbacks for Playwright, in web test builds only (web + "ci", #1192).
+	# The player build (`Web`) and `Web_benchmark` have no "ci", so `window` gets nothing.
+	if _is_test_build():
 		_js_window = js_bridge_wrapper.get_interface("window")
 		if _js_window:
 			_start_pressed_cb = js_bridge_wrapper.create_callback(
@@ -148,12 +150,12 @@ func _exit_tree() -> void:
 
 
 ## Detaches the main menu JS entry points from `window` and drops the callback refs.
-## _js_window is only set on web, so this does nothing off web. Idempotent.
+## Does nothing to `window` outside a web test build (see _is_test_build()). Idempotent.
 func _unset_main_menu_window_callbacks() -> void:
 	# This can run inside one of these callbacks (a JS press that frees the menu), so drop the
 	# refs after the call returns: a callback must not be freed during its own call.
 	_drop_main_menu_callback_refs.call_deferred()
-	if not _js_window:
+	if not _is_test_build() or not _js_window:
 		return
 	_js_window.startPressed = null
 	_js_window.optionsPressed = null
@@ -164,6 +166,15 @@ func _drop_main_menu_callback_refs() -> void:
 	_start_pressed_cb = null
 	_options_pressed_cb = null
 	_quit_pressed_cb = null
+
+
+## True only in a web test build: both the "web" and "ci" features (`Web_test`,
+## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
+## no `window.*` test callbacks (#1192). The first-input music start and the itch.io quit
+## redirect stay on plain "web": players need them.
+## :rtype: bool
+func _is_test_build() -> bool:
+	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
 func _run_fade_in_sequence() -> void:
