@@ -280,6 +280,8 @@ def test_player_shell_keyboard_activation_of_main_menu_overlays(
 
     assert errors == []
     expected = (
-        [[hook, [[]]] for hook in buttons.values()] if hook_state == "registered" else []
+        [[hook, [[]]] for hook in buttons.values()]
+        if hook_state == "registered"
+        else []
     )
     assert shell_page.evaluate("boot.calls") == expected
