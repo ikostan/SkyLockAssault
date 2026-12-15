@@ -35,12 +35,13 @@ extends "res://addons/gut/test.gd"
 # ==========================================
 
 
-## Reports the web feature, so the menu takes its web paths off web.
+## Reports a web test build ("web" and "ci", like Web_test and Web_thread_off), so the menu
+## takes its test-only web paths off web (#1191).
 class MockOSWrapper:
 	extends OSWrapper
 
 	func has_feature(feature: String) -> bool:
-		return feature == "web"
+		return feature == "web" or feature == "ci"
 
 
 ## Records every eval(), returns a Dictionary as `window`, and returns the Callable itself as

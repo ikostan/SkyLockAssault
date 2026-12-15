@@ -12,9 +12,10 @@ const GAMEPLAY_OVERLAY_IDS: Array[String] = [
 	"difficulty-slider", "gameplay-back-button", "gameplay-reset-button"
 ]
 
-var _change_difficulty_cb: JavaScriptObject
-var _gameplay_back_button_pressed_cb: JavaScriptObject
-var _gameplay_reset_cb: JavaScriptObject
+# Variant (not JavaScriptObject) so tests can inject wrapper doubles, like the other menus.
+var _change_difficulty_cb: Variant
+var _gameplay_back_button_pressed_cb: Variant
+var _gameplay_reset_cb: Variant
 var _default_difficulty: float = 1.0
 
 @onready var difficulty_slider: HSlider = get_node(
@@ -49,7 +50,8 @@ func _ready() -> void:
 	if is_instance_valid(settings_res):
 		safe_connect(settings_res.setting_changed, _on_external_setting_changed)
 
-	if os_wrapper.has_feature("web"):
+	# Test builds only (web + "ci"): the overlays and `window.*` callbacks exist for Playwright.
+	if _is_test_build():
 		update_web_overlays(_get_overlay_ids(), [])
 		# Expose callbacks to JS (store refs to prevent GC)
 		js_window = js_bridge_wrapper.get_interface("window")
@@ -128,9 +130,9 @@ func _cleanup() -> void:
 	_gameplay_reset_cb = null
 
 
-## Detaches the gameplay JS entry points from `window` (web only). Idempotent.
+## Detaches the gameplay JS entry points from `window` (test builds only). Idempotent.
 func _unset_gameplay_settings_window_callbacks() -> void:
-	if not os_wrapper.has_feature("web") or not js_window:
+	if not _is_test_build() or not js_window:
 		return
 	js_window.changeDifficulty = null
 	js_window.gameplayBackPressed = null

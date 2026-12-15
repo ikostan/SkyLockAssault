@@ -8,7 +8,9 @@
 ##   * Signal cleanup: connections created by safe_connect() are tracked and removed on
 ##     teardown (pre-existing connections are never touched). safe_disconnect() tolerates a
 ##     freed emitter or a missing connection.
-##   * Web overlays: update_web_overlays() shows/hides DOM elements through the bridge.
+##   * Web overlays: update_web_overlays() shows/hides DOM elements through the bridge, in
+##     test builds only (_is_test_build(): web with the "ci" feature). The player build
+##     (`Web`) and `Web_benchmark` make no overlay eval() (#1191).
 ##   * Menu stack: the nearest live Globals.hidden_menus entry is popped and re-shown on
 ##     exit (freed entries above it are discarded).
 ##   * Focus: _grab_initial_focus() routes through Globals.ensure_initial_focus().
@@ -19,7 +21,7 @@
 ##                  tree_exited that follows does NOT pop.
 ##   Unexpected  -> tree_exited -> _teardown(): pops and shows the previous menu on every
 ##                  platform, returns focus to it (_on_previous_menu_restored()), then swaps
-##                  overlays (web only).
+##                  overlays (test builds only: web + "ci").
 ##
 ## Teardown runs at most once per instance: the subclass _cleanup() hook first, then the
 ## tracked signals are disconnected, then (unexpected exit only) the stack/overlay handling
@@ -41,7 +43,8 @@ const OPTIONS_MENU_OVERLAY_IDS: Array[String] = [
 ## The wrappers abstract the JavaScriptBridge and OS singletons so tests can inject doubles.
 var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
 var os_wrapper: OSWrapper = OSWrapper.new()
-## JS `window` interface; only set on web. Variant so tests can inject a Dictionary.
+## JS `window` interface; only set in test builds (web + "ci"). Variant so tests can inject a
+## Dictionary.
 var js_window: Variant
 ## True once the exit was requested through the Back button (_go_back()).
 var _intentional_exit: bool = false
@@ -118,16 +121,18 @@ func _disconnect_tracked_signals() -> void:
 
 ## Shows visible_ids and hides hidden_ids in the DOM with a single eval() call.
 ##
-## No-op off web, without a bridge, or when both lists are empty. Every id is escaped for a
-## single-quoted JS string (see _escape_js_single_quoted()), so an id containing an
-## apostrophe, backslash or line break cannot break out of the generated script.
+## No-op outside a test build (see _is_test_build()), or when both lists are empty. The
+## overlays are test-only DOM controls for Playwright, so players never get this eval() (#1191).
+## Every id is escaped for a single-quoted JS string (see _escape_js_single_quoted()), so an
+## id containing an apostrophe, backslash or line break cannot break out of the generated
+## script.
 ##
 ## [param visible_ids]: DOM element ids to set to display 'block'.
 ## [param hidden_ids]: DOM element ids to set to display 'none'.
 func update_web_overlays(visible_ids: Array, hidden_ids: Array) -> void:
 	if visible_ids.is_empty() and hidden_ids.is_empty():
 		return
-	if not _is_web():
+	if not _is_test_build():
 		return
 	js_bridge_wrapper.eval(_build_overlay_js(visible_ids, hidden_ids), true)
 
@@ -136,6 +141,15 @@ func update_web_overlays(visible_ids: Array, hidden_ids: Array) -> void:
 ## :rtype: bool
 func _is_web() -> bool:
 	return os_wrapper != null and os_wrapper.has_feature("web") and js_bridge_wrapper != null
+
+
+## True only in a web test build: _is_web() plus the "ci" feature (the `Web_test` and
+## `Web_thread_off` presets). The player build (`Web`) and `Web_benchmark` have no "ci", so
+## they get no test buttons, no overlay eval() and no `window.*` test callbacks (#1191).
+## Subclasses use this, not _is_web(), for everything that exists only for Playwright.
+## :rtype: bool
+func _is_test_build() -> bool:
+	return _is_web() and os_wrapper.has_feature("ci")
 
 
 ## Builds the DOM display toggles used by update_web_overlays().

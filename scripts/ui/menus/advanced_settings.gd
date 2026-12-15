@@ -77,9 +77,9 @@ func _ready() -> void:
 	_grab_initial_focus()
 
 	# ==============================================================================
-	# SINGLE CONSOLIDATED WEB BRIDGE GUARD
+	# SINGLE CONSOLIDATED WEB BRIDGE GUARD (test builds only: web + "ci", #1191)
 	# ==============================================================================
-	if _is_web():
+	if _is_test_build():
 		# 1. Sync DOM overlays and initial state
 		var initial_fps_state: String = "true" if Globals.settings.show_fps else "false"
 		(
@@ -184,12 +184,12 @@ func _cleanup() -> void:
 	_advanced_reset_cb = null
 
 
-## Detaches the Advanced JS entry points from `window` (web only), only while this menu owns
-## them (a newer Advanced may have replaced them). Idempotent. Safe inside one of these
-## callbacks: it clears the `window` slots but keeps the refs, so no callback is freed during
-## its own call.
+## Detaches the Advanced JS entry points from `window` (test builds only), only while this
+## menu owns them (a newer Advanced may have replaced them). Idempotent. Safe inside one of
+## these callbacks: it clears the `window` slots but keeps the refs, so no callback is freed
+## during its own call.
 func _unset_advanced_window_callbacks() -> void:
-	if not os_wrapper.has_feature("web") or not js_window:
+	if not _is_test_build() or not js_window:
 		return
 	if _window_callback_owner_id != get_instance_id():
 		return
@@ -213,8 +213,8 @@ func _on_advanced_reset_button_pressed() -> void:
 	Globals.settings.show_fps = false
 	fps_toggle.set_pressed_no_signal(false)
 
-	# Sync DOM overlay state
-	if os_wrapper.has_feature("web") and js_bridge_wrapper:
+	# Sync DOM overlay state (test builds only)
+	if _is_test_build():
 		js_bridge_wrapper.eval(
 			"var fpsEl = document.getElementById('fps-toggle'); if (fpsEl) fpsEl.checked = false;",
 			true
@@ -343,8 +343,8 @@ func _on_fps_toggle_toggled(toggled_on: bool) -> void:
 	Globals.log_message("FPS Toggle set to: " + str(toggled_on), Globals.LogLevel.DEBUG)
 	Globals.settings.show_fps = toggled_on
 
-	# Synchronize the DOM element when toggled via native keyboard/gamepad
-	if os_wrapper.has_feature("web") and js_bridge_wrapper:
+	# Synchronize the DOM element when toggled via native keyboard/gamepad (test builds only)
+	if _is_test_build():
 		var js_bool: String = "true" if toggled_on else "false"
 		js_bridge_wrapper.eval(
 			(

@@ -5,7 +5,8 @@
 ## Handles log level selection, difficulty adjustment, and back navigation
 ## in the options menu.
 ##
-## Supports web overlays for UI interactions and ignores pause mode.
+## In test builds only (web + "ci", see _is_test_build()), exposes web overlays and
+## `window.*` callbacks for Playwright; players get neither (#1191). Ignores pause mode.
 ##
 ## :vartype log_level_display_to_enum: Dictionary
 ## :vartype log_lvl_option: OptionButton
@@ -25,7 +26,8 @@ var audio_scene: PackedScene = preload("res://scenes/audio_settings.tscn")
 var controls_scene: PackedScene = preload("res://scenes/key_mapping_menu.tscn")
 var advanced_scene: PackedScene = preload("res://scenes/advanced_settings.tscn")
 var gameplay_settings_scene: PackedScene = preload("res://scenes/gameplay_settings.tscn")
-## JS `window` interface; only set on web. Variant so tests can inject a Dictionary.
+## JS `window` interface; only set in test builds (web + "ci"). Variant so tests can inject a
+## Dictionary.
 var js_window: Variant
 # Variant (not JavaScriptObject) so tests can inject wrapper doubles.
 var _options_back_button_pressed_cb: Variant
@@ -50,8 +52,8 @@ func _ready() -> void:
 	## Populates the log level options, sets initial values, connects signals,
 	## and configures process mode.
 	##
-	## Toggles web overlays to visible layout (but still invisible visually) if on web.
-	## Exposes functions to JS for web overlays if on web.
+	## In test builds only (web + "ci", see _is_test_build()): shows the web overlays (laid
+	## out but invisible) and exposes their functions to JS for Playwright.
 	##
 	## :rtype: void
 
@@ -74,11 +76,10 @@ func _ready() -> void:
 	if not advanced_settings_button.pressed.is_connected(_on_advanced_settings_button_pressed):
 		advanced_settings_button.pressed.connect(_on_advanced_settings_button_pressed)
 
-	# Configure for web overlays (invisible but positioned)
 	process_mode = Node.PROCESS_MODE_ALWAYS  # Ignore pause
 	Globals.log_message("Options menu loaded.", Globals.LogLevel.DEBUG)
 
-	if os_wrapper.has_feature("web"):
+	if _is_test_build():
 		# Toggle overlays...
 		(
 			js_bridge_wrapper
@@ -240,19 +241,29 @@ func _teardown() -> void:
 	Globals.log_message("Options menu exited.", Globals.LogLevel.DEBUG)
 
 
-## Detaches the Options JS entry points from `window` (web only) and drops the callback refs.
+## Detaches the Options JS entry points from `window` (test builds only) and drops the
+## callback refs.
 ## Idempotent; runs from _teardown() on every exit path (#1166).
 func _unset_options_menu_window_callbacks() -> void:
 	# This can run inside one of these callbacks (a JS press that frees the menu), so drop the
 	# refs after the call returns: a callback must not be freed during its own call.
 	_drop_options_menu_callback_refs.call_deferred()
-	if not os_wrapper.has_feature("web") or not js_window:
+	if not _is_test_build() or not js_window:
 		return
 	js_window.optionsBackPressed = null
 	js_window.controlsPressed = null
 	js_window.audioPressed = null
 	js_window.advancedPressed = null
 	js_window.gameplayPressed = null
+
+
+## True only in a web test build: both the "web" and "ci" features (`Web_test`,
+## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
+## no test buttons and no `window.*` callbacks (#1191). Options doesn't extend
+## SettingsMenuBase, so it checks the same two features itself.
+## :rtype: bool
+func _is_test_build() -> bool:
+	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
 func _drop_options_menu_callback_refs() -> void:
@@ -354,7 +365,7 @@ func _on_options_back_button_pressed() -> void:
 	## Handles the Back button press from the signal.
 	##
 	## Shows hidden menu if valid, logs the action, removes the options menu,
-	## and hides web overlays if on web.
+	## and hides the web overlays in test builds.
 	##
 	## :rtype: void
 	Globals.log_message("Options Back button pressed.", Globals.LogLevel.DEBUG)
@@ -384,12 +395,12 @@ func _on_options_back_button_pressed_js(args: Array) -> void:
 
 
 func _hide_web_overlays() -> void:
-	## Hides web overlays for options menu buttons.
+	## Hides the Options web overlays, in test builds only (web + "ci").
 	##
-	## Executes JS to set display none for specific elements.
+	## Executes JS to set display none for specific elements; a no-op in player builds.
 	##
 	## :rtype: void
-	if os_wrapper.has_feature("web") and js_bridge_wrapper:
+	if _is_test_build() and js_bridge_wrapper:
 		(
 			js_bridge_wrapper
 			. eval(
@@ -409,7 +420,7 @@ func _open_sub_menu(scene: PackedScene, log_msg: String) -> void:
 	## Opens a sub-menu by instantiating and adding the scene.
 	##
 	## Logs the action, adds instance to root, hides current menu,
-	## and hides web overlays if applicable.
+	## and hides the web overlays in test builds.
 	##
 	## Ignored while Options is hidden behind a sub-menu it already opened. The JS callbacks
 	## (window.controlsPressed etc.) stay registered after the DOM buttons are hidden, so a
