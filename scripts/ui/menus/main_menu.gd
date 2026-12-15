@@ -21,13 +21,16 @@
 
 extends Control
 
-# Default relative path; override in Inspector if needed
+## Default path to the quit confirmation dialog, relative to the main menu.
 const QUIT_DIALOG_DEFAULT_PATH: String = "VideoStreamPlayer/Panel/VBoxContainer/QuitDialog"
+## Path to the quit confirmation dialog; override in the Inspector if the scene changes.
 @export var quit_dialog_path: NodePath = NodePath(QUIT_DIALOG_DEFAULT_PATH)
-# Add a safety boundary constraint to the inspector variable at the top of main_menu.gd
-# to completely eliminate input range bugs:
+## Seconds before the menu panel starts fading in. The Inspector range keeps it in bounds.
 @export_range(0.0, 5.0, 0.1) var intro_delay: float = 3.0
+## Seconds the menu panel takes to fade in.
 @export_range(0.0, 3.0, 0.1) var fade_duration: float = 1.0
+## Seconds to wait after the quit is confirmed, so the confirmation sound finishes before the
+## game closes (desktop) or redirects to itch.io (web).
 @export_range(0.0, 2.0, 0.05) var audio_flush_delay: float = 0.2
 ## Seconds the settings reset notice stays visible (#1144).
 @export_range(0.0, 30.0, 0.1) var settings_reset_notice_duration: float = 5.0

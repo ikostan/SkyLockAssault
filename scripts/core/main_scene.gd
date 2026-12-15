@@ -8,6 +8,9 @@
 class_name MainScene
 extends Node2D
 
+## Kinds of on-screen message for [method show_message]. CRITICAL_UNBOUND: a required control
+## has no binding. KEY_PRESS_UNBOUND: the player pressed an unbound key; its flag resets when
+## the message hides.
 enum MessageType { CRITICAL_UNBOUND, KEY_PRESS_UNBOUND }
 
 ## How long [method show_message] keeps a message on screen, in seconds.
@@ -15,7 +18,8 @@ const MESSAGE_DURATION: float = 4.0
 ## Cardinal rotations, in degrees, that decor sprites pick from.
 const DECOR_ROTATIONS: Array[float] = [0.0, 90.0, 180.0, -90.0]
 
-# At the top of main_scene.gd
+## Height of each parallax layer, in viewport heights. 8 screens is the sweet spot between a
+## seamless endless scroll and CPU overhead.
 @export var parallax_screens_tall: float = 8.0
 
 var web_telemetry_adapter: WebTelemetryAdapter

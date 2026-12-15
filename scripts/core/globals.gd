@@ -24,6 +24,8 @@
 @tool
 extends Node
 
+## Log severity levels for log_message(), lowest to highest. Messages below
+## settings.current_log_level are skipped; NONE silences all logging.
 enum LogLevel { DEBUG, INFO, WARNING, ERROR, NONE = 4 }
 
 ## ConfigFile section owned by Globals. The audio and input managers write their own
