@@ -21,7 +21,7 @@
 ##                  tree_exited that follows does NOT pop.
 ##   Unexpected  -> tree_exited -> _teardown(): pops and shows the previous menu on every
 ##                  platform, returns focus to it (_on_previous_menu_restored()), then swaps
-##                  overlays (web only).
+##                  overlays (test builds only: web + "ci").
 ##
 ## Teardown runs at most once per instance: the subclass _cleanup() hook first, then the
 ## tracked signals are disconnected, then (unexpected exit only) the stack/overlay handling
@@ -43,7 +43,8 @@ const OPTIONS_MENU_OVERLAY_IDS: Array[String] = [
 ## The wrappers abstract the JavaScriptBridge and OS singletons so tests can inject doubles.
 var js_bridge_wrapper: JavaScriptBridgeWrapper = JavaScriptBridgeWrapper.new()
 var os_wrapper: OSWrapper = OSWrapper.new()
-## JS `window` interface; only set on web. Variant so tests can inject a Dictionary.
+## JS `window` interface; only set in test builds (web + "ci"). Variant so tests can inject a
+## Dictionary.
 var js_window: Variant
 ## True once the exit was requested through the Back button (_go_back()).
 var _intentional_exit: bool = false
