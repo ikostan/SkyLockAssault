@@ -13,18 +13,18 @@
 ##
 ## CTG-01: every _is_test_build() is true only with both "web" and "ci".
 ## CTG-02: Main menu, test build: registers startPressed, optionsPressed, quitPressed.
-## CTG-03: Main menu, player and benchmark builds: registers nothing, no window lookup.
-## CTG-04: Main menu clean-up does nothing to `window` without "ci".
+## CTG-03: Main menu, outside web test builds: registers nothing, no window lookup.
+## CTG-04: Main menu clean-up does nothing to `window` outside web test builds.
 ## CTG-05: Main menu clean-up clears its callbacks in a test build.
 ## CTG-06: Main menu, web without "ci": the first input still starts the music.
 ## CTG-07: Main menu, web without "ci": quitting still schedules the itch.io redirect.
 ## CTG-08: Pause menu, test build: registers its four callbacks.
-## CTG-09: Pause menu, player and benchmark builds: registers nothing, no window lookup.
-## CTG-10: Pause menu clean-up does nothing to `window` without "ci".
+## CTG-09: Pause menu, outside web test builds: registers nothing, no window lookup.
+## CTG-10: Pause menu clean-up does nothing to `window` outside web test builds.
 ## CTG-11: Pause menu clean-up clears its callbacks in a test build.
 ## CTG-12: Globals, test build: startup sets godotInitialized and currentLogLevel, and a log
 ##         level change updates currentLogLevel.
-## CTG-13: Globals, player and benchmark builds: no eval() at startup or on a log level change.
+## CTG-13: Globals, outside web test builds: no eval() at startup or on a log level change.
 ## CTG-14: Globals, web without "ci": the encryption key still uses "web_fallback".
 ## CTG-15: Telemetry adapter, player and benchmark builds: frees itself, publishes nothing.
 ## CTG-16: Telemetry adapter, player and benchmark builds: setup() doesn't connect or eval().
@@ -268,9 +268,11 @@ func test_ctg_02_main_menu_test_build_registers_callbacks() -> void:
 	_assert_registered(menu, MAIN_CALLBACKS, "Main menu test build")
 
 
-## CTG-03 | Main menu, player and benchmark builds: no window lookup, no callbacks
-func test_ctg_03_main_menu_player_and_benchmark_register_nothing(
-	params: Array = use_parameters([[PLAYER_BUILD], [BENCHMARK_BUILD]])
+## CTG-03 | Main menu, outside web test builds: no window lookup, no callbacks
+func test_ctg_03_main_menu_non_test_builds_register_nothing(
+	params: Array = use_parameters(
+		[[PLAYER_BUILD], [BENCHMARK_BUILD], [DESKTOP_BUILD], [CI_ONLY]]
+	)
 ) -> void:
 	var features: Array[String] = params[0]
 	var menu: Control = _add_main_menu(features)
@@ -279,14 +281,17 @@ func test_ctg_03_main_menu_player_and_benchmark_register_nothing(
 	assert_null(menu._start_pressed_cb, "No callback refs kept")
 
 
-## CTG-04 | Main menu clean-up leaves `window` alone without "ci"
-func test_ctg_04_main_menu_cleanup_needs_ci() -> void:
-	var menu: Control = _add_main_menu(PLAYER_BUILD)
+## CTG-04 | Main menu clean-up leaves `window` alone outside web test builds
+func test_ctg_04_main_menu_cleanup_needs_web_and_ci(
+	params: Array = use_parameters([[PLAYER_BUILD], [CI_ONLY]])
+) -> void:
+	var features: Array[String] = params[0]
+	var menu: Control = _add_main_menu(features)
 	_prefill_window(menu, MAIN_CALLBACKS.keys())
 
 	menu._unset_main_menu_window_callbacks()
 
-	_assert_window_still_prefilled(MAIN_CALLBACKS.keys(), "Main menu clean-up without ci")
+	_assert_window_still_prefilled(MAIN_CALLBACKS.keys(), "Preserve callbacks for " + str(features))
 
 
 ## CTG-05 | Main menu clean-up clears its callbacks in a test build (#1166 still holds)
@@ -333,9 +338,11 @@ func test_ctg_08_pause_menu_test_build_registers_callbacks() -> void:
 	_assert_registered(menu, PAUSE_CALLBACKS, "Pause menu test build")
 
 
-## CTG-09 | Pause menu, player and benchmark builds: no window lookup, no callbacks
-func test_ctg_09_pause_menu_player_and_benchmark_register_nothing(
-	params: Array = use_parameters([[PLAYER_BUILD], [BENCHMARK_BUILD]])
+## CTG-09 | Pause menu, outside web test builds: no window lookup, no callbacks
+func test_ctg_09_pause_menu_non_test_builds_register_nothing(
+	params: Array = use_parameters(
+		[[PLAYER_BUILD], [BENCHMARK_BUILD], [DESKTOP_BUILD], [CI_ONLY]]
+	)
 ) -> void:
 	var features: Array[String] = params[0]
 	var menu: CanvasLayer = _add_pause_menu(features)
@@ -344,14 +351,17 @@ func test_ctg_09_pause_menu_player_and_benchmark_register_nothing(
 	assert_null(menu._toggle_pause_cb, "No callback refs kept")
 
 
-## CTG-10 | Pause menu clean-up leaves `window` alone without "ci"
-func test_ctg_10_pause_menu_cleanup_needs_ci() -> void:
-	var menu: CanvasLayer = _add_pause_menu(PLAYER_BUILD)
+## CTG-10 | Pause menu clean-up leaves `window` alone outside web test builds
+func test_ctg_10_pause_menu_cleanup_needs_web_and_ci(
+	params: Array = use_parameters([[PLAYER_BUILD], [CI_ONLY]])
+) -> void:
+	var features: Array[String] = params[0]
+	var menu: CanvasLayer = _add_pause_menu(features)
 	_prefill_window(menu, PAUSE_CALLBACKS.keys())
 
 	menu._unset_pause_menu_window_callbacks()
 
-	_assert_window_still_prefilled(PAUSE_CALLBACKS.keys(), "Pause menu clean-up without ci")
+	_assert_window_still_prefilled(PAUSE_CALLBACKS.keys(), "Preserve callbacks for " + str(features))
 
 
 ## CTG-11 | Pause menu clean-up clears its callbacks in a test build (#1166 still holds)
@@ -390,9 +400,11 @@ func test_ctg_12_globals_test_build_sets_window_state() -> void:
 	)
 
 
-## CTG-13 | Globals, player and benchmark builds: no eval() at startup or on a log level change
-func test_ctg_13_globals_player_and_benchmark_make_no_eval(
-	params: Array = use_parameters([[PLAYER_BUILD], [BENCHMARK_BUILD]])
+## CTG-13 | Globals, outside web test builds: no eval() at startup or on a log level change
+func test_ctg_13_globals_non_test_builds_make_no_eval(
+	params: Array = use_parameters(
+		[[PLAYER_BUILD], [BENCHMARK_BUILD], [DESKTOP_BUILD], [CI_ONLY]]
+	)
 ) -> void:
 	var features: Array[String] = params[0]
 	_globals = _make_globals(features)

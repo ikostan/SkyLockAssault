@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # tests/ci/test_web_test_shell.py
 
-"""Exercise the Web_test shell with a real DOM and a stubbed Godot engine."""
+"""Exercise the web shells with a real DOM and a stubbed Godot engine."""
 
 import json
 from collections.abc import Iterator
@@ -32,10 +32,11 @@ window.Engine = class {
 
 
 @pytest.fixture(scope="module")
-def exported_shell() -> str:
+def exported_shell(request: pytest.FixtureRequest) -> str:
     """Supply the two template substitutions needed by the inline script."""
+    shell_path = getattr(request, "param", SHELL_PATH)
     return (
-        SHELL_PATH.read_text(encoding="utf-8")
+        shell_path.read_text(encoding="utf-8")
         .replace("$GODOT_URL", "index.js")
         .replace("$GODOT_CONFIG", '{"executable": "index", "args": ["--example"]}')
     )
@@ -237,3 +238,48 @@ def test_guarded_overlay_controls_tolerate_missing_hooks(shell_page: Page) -> No
     shell_page.locator("#fps-toggle").dispatch_event("change")
 
     assert errors == []
+
+
+@pytest.mark.parametrize(
+    "exported_shell", [SHELL_PATH.with_name("custom_shell.html")], indirect=True
+)
+@pytest.mark.parametrize("hook_state", ["absent", "registered", "cleared"])
+def test_player_shell_keyboard_activation_of_main_menu_overlays(
+    shell_page: Page, hook_state: str
+) -> None:
+    """Enter is safe without hooks and forwards one empty array to each live hook."""
+    buttons = {
+        "start-button": "startPressed",
+        "options-button": "optionsPressed",
+        "quit-button": "quitPressed",
+    }
+    errors: list[str] = []
+    shell_page.on("pageerror", lambda error: errors.append(str(error)))
+    _open_shell(shell_page)
+
+    shell_page.evaluate("boot.finish()")
+    expect(shell_page.locator("#canvas")).to_be_focused()
+    shell_page.evaluate(
+        """({ hooks, state }) => {
+            boot.calls = [];
+            for (const hook of hooks) {
+                if (state === "registered") {
+                    window[hook] = (...args) => boot.calls.push([hook, args]);
+                } else if (state === "cleared") {
+                    window[hook] = null;
+                }
+            }
+        }""",
+        {"hooks": list(buttons.values()), "state": hook_state},
+    )
+
+    for button_id in buttons:
+        shell_page.keyboard.press("Tab")
+        expect(shell_page.locator(f"#{button_id}")).to_be_focused()
+        shell_page.keyboard.press("Enter")
+
+    assert errors == []
+    expected = (
+        [[hook, [[]]] for hook in buttons.values()] if hook_state == "registered" else []
+    )
+    assert shell_page.evaluate("boot.calls") == expected
