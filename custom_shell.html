@@ -46,21 +46,28 @@
             animation-timing-function: linear;
           }
 
-          /* Directions: CW, CCW, CW, CCW, CW */
-          .g1 { animation-name: spin-cw; animation-duration: 9.5s; }
-          .g2 { animation-name: spin-ccw; animation-duration: 16.5s; }
-          .g3 { animation-name: spin-cw; animation-duration: 9.5s; }
-          .g4 { animation-name: spin-ccw; animation-duration: 6s; }
-          .g5 { animation-name: spin-cw; animation-duration: 3s; }
+          /*
+           * The five gears mesh in a chain (g1-g2-g3-g4-g5) and all have 12 teeth,
+           * so they must all turn at the same speed, in alternating directions, or
+           * their teeth drift into each other. The start angles (transform) line
+           * up each gear's teeth with its neighbour's gaps; the animation turns
+           * the separate rotate property, which adds to that start angle.
+           */
+          .g1, .g2, .g3, .g4, .g5 { animation-duration: 6s; }
+          .g1 { animation-name: spin-cw; }
+          .g2 { animation-name: spin-ccw; transform: rotate(2.5deg); }
+          .g3 { animation-name: spin-cw; transform: rotate(-1deg); }
+          .g4 { animation-name: spin-ccw; transform: rotate(-1deg); }
+          .g5 { animation-name: spin-cw; transform: rotate(4deg); }
 
           @keyframes spin-cw {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
+            from { rotate: 0deg; }
+            to { rotate: 360deg; }
           }
 
           @keyframes spin-ccw {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(-360deg); }
+            from { rotate: 0deg; }
+            to { rotate: -360deg; }
           }
 
         /* Grayed out background backdrop & left-aligned modal */
