@@ -12,6 +12,14 @@ import pytest
 from playwright.sync_api import Browser, ConsoleMessage, Page, expect
 
 SHELL_PATH = Path(__file__).resolve().parents[2] / "test_shell.html"
+PLAYER_SHELL_PATH = SHELL_PATH.with_name("custom_shell.html")
+BOTH_SHELLS = pytest.mark.parametrize(
+    "exported_shell",
+    [SHELL_PATH, PLAYER_SHELL_PATH],
+    ids=["test_shell", "custom_shell"],
+    indirect=True,
+)
+"""Runs a test on the test page and on the player page (#1193)."""
 SHELL_URL = "https://shell.test/index.html"
 ENGINE_STUB = """
 window.boot = { starts: 0, alerts: [] };
@@ -83,8 +91,21 @@ def _open_shell(page: Page, gpu: str = "hardware") -> None:
     page.goto(SHELL_URL, timeout=5_000)
 
 
-def test_success_publishes_readiness_after_start_resolves(shell_page: Page) -> None:
-    """Consumers cannot see the ready flag while the loading screen is busy."""
+@pytest.mark.parametrize(
+    ("exported_shell", "ready_flag"),
+    [(SHELL_PATH, True), (PLAYER_SHELL_PATH, None)],
+    ids=["test_shell", "custom_shell"],
+    indirect=["exported_shell"],
+)
+def test_success_publishes_readiness_after_start_resolves(
+    shell_page: Page, ready_flag: bool | None
+) -> None:
+    """Consumers cannot see the ready flag while the loading screen is busy.
+
+    Only the test page sets ``window.godotInitialized``, the signal Playwright
+    waits for. The player page hides the loading screen the same way but never
+    sets the flag.
+    """
     _open_shell(shell_page)
     loading = shell_page.locator("#loading")
 
@@ -103,10 +124,11 @@ def test_success_publishes_readiness_after_start_resolves(shell_page: Page) -> N
     assert loading.get_attribute("role") is None
     assert loading.get_attribute("aria-live") is None
     expect(shell_page.locator("#canvas")).to_be_focused()
-    assert shell_page.evaluate("window.godotInitialized") is True
+    assert shell_page.evaluate("window.godotInitialized") is ready_flag
     assert shell_page.evaluate("boot.alerts") == []
 
 
+@BOTH_SHELLS
 def test_rejected_start_does_not_signal_readiness(shell_page: Page) -> None:
     """A rejected start leaves the loading screen visible and prompts a refresh."""
     _open_shell(shell_page)
@@ -121,6 +143,7 @@ def test_rejected_start_does_not_signal_readiness(shell_page: Page) -> None:
     ]
 
 
+@BOTH_SHELLS
 @pytest.mark.parametrize(
     ("gpu", "dismiss_with"),
     [("software", "click"), ("software", "Enter"), ("software-fallback", "Space")],
@@ -151,6 +174,7 @@ def test_software_renderer_waits_for_dismissal_and_starts_once(
     assert shell_page.evaluate("boot.starts") == 1
 
 
+@BOTH_SHELLS
 @pytest.mark.parametrize("gpu", ["hardware", "no-context", "probe-error"])
 def test_gpu_probe_can_bypass_warning(shell_page: Page, gpu: str) -> None:
     """A missing or inaccessible GPU context must not block startup."""
@@ -160,6 +184,7 @@ def test_gpu_probe_can_bypass_warning(shell_page: Page, gpu: str) -> None:
     assert shell_page.evaluate("boot.starts") == 1
 
 
+@BOTH_SHELLS
 def test_progress_reports_valid_percentages_only(shell_page: Page) -> None:
     """Indeterminate transfers emit nothing and overshoots report at most 100%."""
     transfers: list[str] = []
@@ -240,14 +265,16 @@ def test_guarded_overlay_controls_tolerate_missing_hooks(shell_page: Page) -> No
     assert errors == []
 
 
-@pytest.mark.parametrize(
-    "exported_shell", [SHELL_PATH.with_name("custom_shell.html")], indirect=True
-)
 @pytest.mark.parametrize("hook_state", ["absent", "registered", "cleared"])
-def test_player_shell_keyboard_activation_of_main_menu_overlays(
+def test_test_shell_keyboard_activation_of_main_menu_overlays(
     shell_page: Page, hook_state: str
 ) -> None:
-    """Enter is safe without hooks and forwards one empty array to each live hook."""
+    """Enter is safe without hooks and forwards one empty array to each live hook.
+
+    The invisible START, OPTIONS and QUIT buttons can be focused with Tab. This
+    ran on the player page until #1193 removed the overlay from it; the guards
+    moved to the test page with it.
+    """
     buttons = {
         "start-button": "startPressed",
         "options-button": "optionsPressed",
@@ -285,3 +312,92 @@ def test_player_shell_keyboard_activation_of_main_menu_overlays(
         else []
     )
     assert shell_page.evaluate("boot.calls") == expected
+
+
+@pytest.mark.parametrize(
+    "exported_shell", [PLAYER_SHELL_PATH], ids=["custom_shell"], indirect=True
+)
+@pytest.mark.parametrize("hook_state", ["absent", "registered"])
+def test_player_shell_keyboard_reaches_no_overlay(
+    shell_page: Page, hook_state: str
+) -> None:
+    """Tab and Enter on the player page can't reach a test button or a hook.
+
+    The same key presses that activate START, OPTIONS and QUIT on the test page
+    (see the test above) leave the page's controls and call nothing here.
+    """
+    hooks = ["startPressed", "optionsPressed", "quitPressed"]
+    errors: list[str] = []
+    shell_page.on("pageerror", lambda error: errors.append(str(error)))
+    _open_shell(shell_page)
+
+    shell_page.evaluate("boot.finish()")
+    expect(shell_page.locator("#canvas")).to_be_focused()
+    shell_page.evaluate(
+        """({ hooks, state }) => {
+            boot.calls = [];
+            if (state === "registered") {
+                for (const hook of hooks) {
+                    window[hook] = (...args) => boot.calls.push([hook, args]);
+                }
+            }
+        }""",
+        {"hooks": hooks, "state": hook_state},
+    )
+
+    focused: list[str] = []
+    for _ in hooks:
+        shell_page.keyboard.press("Tab")
+        focused.append(
+            shell_page.evaluate(
+                "document.activeElement ? document.activeElement.tagName : ''"
+            )
+        )
+        shell_page.keyboard.press("Enter")
+
+    assert errors == []
+    assert not {"BUTTON", "INPUT", "SELECT"} & set(focused), focused
+    assert shell_page.evaluate("boot.calls") == []
+
+
+GPU_BUTTON_LOOK = {
+    "border-top-style": "none",
+    "border-top-width": "0px",
+    "background-color": "rgb(231, 76, 60)",
+    "color": "rgb(255, 255, 255)",
+    "font-size": "14px",
+    "padding-top": "10px",
+    "padding-left": "24px",
+    "border-top-left-radius": "4px",
+    "opacity": "1",
+    "display": "block",
+    "position": "static",
+    "transform": "none",
+    "cursor": "pointer",
+    "pointer-events": "auto",
+    "text-align": "center",
+}
+"""Computed style of the GPU warning button before #1193, measured on both pages."""
+
+
+@BOTH_SHELLS
+def test_gpu_warning_button_looks_the_same(shell_page: Page) -> None:
+    """The dismiss button keeps its look without the overlay's button rule.
+
+    The overlay rule for every ``button`` in test_shell.html also hit this
+    button. Its own rule overrides most of it, and ``border: none !important``
+    covers the rest, so both pages must give the same computed style.
+    """
+    _open_shell(shell_page, "software")
+    dismiss = shell_page.locator("#gpu-warning-dismiss-btn")
+    expect(dismiss).to_be_visible()
+
+    style = dismiss.evaluate(
+        """(button, keys) => {
+            const style = getComputedStyle(button);
+            return Object.fromEntries(keys.map(key => [key, style.getPropertyValue(key)]));
+        }""",
+        list(GPU_BUTTON_LOOK),
+    )
+
+    assert style == GPU_BUTTON_LOOK
