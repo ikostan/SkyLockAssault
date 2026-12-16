@@ -192,7 +192,11 @@ This PR removes those four parts from the player page and adds two CI checks tha
 ### Bots / AI contributions
 
 - **@claude (Opus 5.5)**
-  - Ran the confirm-first checks; wrote the player page change, `test_player_shell.py` and the shell-test updates (committed in `98031ab2`), and `b9610a5b`, `6994d925` and `43c465af`.
+  - Ran the confirm-first checks and wrote the player page change, `test_player_shell.py` and the shell-test updates that @ikostan committed in `98031ab2`.
+  - Pushed three commits to this PR:
+    - `b9610a5b` (`test_shell.html`): GPU button border reset and the START, OPTIONS and QUIT guards, fixing the 4 CI failures of the first push.
+    - `6994d925` (`custom_shell.html`, `test_shell.html`): one 6 s period and start angles for the five gears (#1381).
+    - `43c465af` (`custom_shell.html`, `test_shell.html`): `transform` keyframes and negative delays, so the gears turn in Chrome/Edge 90–103 (CodeRabbit's finding).
   - Measured the gear overlap before and after, compared the GPU modal, broke the code on purpose to show each new check catches it, drafted #1381 and wrote this note.
 - **@coderabbitai**
   - Reviewed the PR: 1 major (border reset missing on the test page, fixed and marked addressed) and 1 minor (the `rotate` property needs Chrome/Edge 104+, fixed and confirmed on re-check). Flagged the empty description.
