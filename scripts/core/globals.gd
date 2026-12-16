@@ -24,6 +24,8 @@
 @tool
 extends Node
 
+## Log severity levels for log_message(), lowest to highest. Messages below
+## settings.current_log_level are skipped; NONE silences all logging.
 enum LogLevel { DEBUG, INFO, WARNING, ERROR, NONE = 4 }
 
 ## ConfigFile section owned by Globals. The audio and input managers write their own
@@ -155,8 +157,9 @@ func _ready() -> void:
 	if is_instance_valid(settings):
 		settings.setting_changed.connect(_on_setting_changed)
 
-	# Signal Playwright that the engine is ready and initialize current log level state
-	if os_wrapper.has_feature("web"):
+	# Signal Playwright that the engine is ready and initialize current log level state.
+	# Web test builds only (web + "ci", #1192): players and the benchmark get no eval() here.
+	if _is_test_build():
 		js_bridge_wrapper.eval("window.godotInitialized = true")
 		if is_instance_valid(settings):
 			js_bridge_wrapper.eval(
@@ -172,8 +175,8 @@ func _ready() -> void:
 ## never writes them and each save is a full decrypt + encrypt + write of settings.cfg
 ## (issue #616). Live fuel is not on the settings resource at all: it lives on the
 ## player's FuelResource (#1143).
-## On web builds, current_log_level is also mirrored to window.currentLogLevel for
-## Playwright E2E tests.
+## In web test builds (see _is_test_build()), current_log_level is also mirrored to
+## window.currentLogLevel for Playwright E2E tests.
 ##
 ## :param setting_name: The string identifier of the modified setting property.
 ## :type setting_name: String
@@ -187,8 +190,9 @@ func _on_setting_changed(setting_name: String, new_value: Variant) -> void:
 		return
 
 	# Web / E2E state synchronization: Expose current log level to window.currentLogLevel
+	# (web test builds only, #1192)
 	if setting_name == "current_log_level":
-		if os_wrapper.has_feature("web"):
+		if _is_test_build():
 			js_bridge_wrapper.eval("window.currentLogLevel = " + JSON.stringify(new_value))
 
 	# Runtime state is not persisted: no log, no disk I/O.
@@ -197,6 +201,15 @@ func _on_setting_changed(setting_name: String, new_value: Variant) -> void:
 
 	log_message("Setting '%s' updated to: %s" % [setting_name, str(new_value)], LogLevel.DEBUG)
 	_save_settings()
+
+
+## True only in a web test build: both the "web" and "ci" features (`Web_test`,
+## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
+## no `window.godotInitialized` / `window.currentLogLevel` from GDScript and no eval() on a
+## log-level change (#1192). The encryption key's device ID check stays on plain "web".
+## :rtype: bool
+func _is_test_build() -> bool:
+	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
 ## Ensures keyboard or controller focus is set correctly within this menu.

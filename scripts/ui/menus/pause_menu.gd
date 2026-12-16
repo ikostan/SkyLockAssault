@@ -18,7 +18,8 @@ var _toggle_pause_cb: Variant
 var _back_to_main_cb: Variant
 var _resume_cb: Variant
 var _options_cb: Variant
-## JS `window` interface; only set on web. Variant so tests can inject a Dictionary.
+## JS `window` interface; only set in web test builds (see _is_test_build()). Variant so
+## tests can inject a Dictionary.
 var _js_window: Variant
 
 @onready var resume_button: Button = $VBoxContainer/ResumeButton
@@ -42,8 +43,9 @@ func _ready() -> void:
 	visible = false
 	Globals.log_message("Pause menu is ready.", Globals.LogLevel.DEBUG)
 
-	# Expose JS Web callbacks for automated testing & browser interaction
-	if os_wrapper.has_feature("web"):
+	# Expose JS callbacks for Playwright, in web test builds only (web + "ci", #1192).
+	# The player build (`Web`) and `Web_benchmark` have no "ci", so `window` gets nothing.
+	if _is_test_build():
 		_js_window = js_bridge_wrapper.get_interface("window")
 		if _js_window:
 			_toggle_pause_cb = js_bridge_wrapper.create_callback(
@@ -73,12 +75,12 @@ func _exit_tree() -> void:
 
 
 ## Detaches the pause menu JS entry points from `window` and drops the callback refs.
-## _js_window is only set on web, so this does nothing off web. Idempotent.
+## Does nothing to `window` outside a web test build (see _is_test_build()). Idempotent.
 func _unset_pause_menu_window_callbacks() -> void:
 	# This can run inside one of these callbacks (a JS press that frees the menu), so drop the
 	# refs after the call returns: a callback must not be freed during its own call.
 	_drop_pause_menu_callback_refs.call_deferred()
-	if not _js_window:
+	if not _is_test_build() or not _js_window:
 		return
 	_js_window.togglePause = null
 	_js_window.mainMenuPressed = null
@@ -91,6 +93,14 @@ func _drop_pause_menu_callback_refs() -> void:
 	_back_to_main_cb = null
 	_resume_cb = null
 	_options_cb = null
+
+
+## True only in a web test build: both the "web" and "ci" features (`Web_test`,
+## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
+## no `window.*` test callbacks (#1192).
+## :rtype: bool
+func _is_test_build() -> bool:
+	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
 func _unhandled_input(event: InputEvent) -> void:

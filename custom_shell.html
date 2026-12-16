@@ -365,11 +365,11 @@
         // Hook buttons/sliders to exposed Godot functions
         document.getElementById('controls-button').onclick = () => window.controlsPressed([]);
         document.getElementById('audio-button').onclick = () => window.audioPressed([]);
-        document.getElementById('start-button').onclick = () => window.startPressed([]);
-        document.getElementById('options-button').onclick = () => window.optionsPressed([]);
+        document.getElementById('start-button').onclick = () => window.startPressed && window.startPressed([]);
+        document.getElementById('options-button').onclick = () => window.optionsPressed && window.optionsPressed([]);
         document.getElementById('gameplay-button').onclick = () => window.gameplayPressed([]);
         document.getElementById('advanced-button').onclick = () => window.advancedPressed([]);
-        document.getElementById('quit-button').onclick = () => window.quitPressed([]);
+        document.getElementById('quit-button').onclick = () => window.quitPressed && window.quitPressed([]);
         document.getElementById('difficulty-slider').onchange = (e) => window.changeDifficulty([parseFloat(e.target.value)]);
         document.getElementById('log-level-select').onchange = (e) => window.changeLogLevel([e.target.selectedIndex]);
         document.getElementById('master-slider').onchange = (e) => window.changeMasterVolume([parseFloat(e.target.value)]);
