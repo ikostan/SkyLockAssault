@@ -470,3 +470,55 @@ def test_pump_moves_with_gear_1(shell_page: Page) -> None:
     # y points down, so counter-clockwise on screen is a falling angle: 0.25 s of 6 s is -15 degrees
     assert math.degrees(turned) == pytest.approx(-15, abs=3)
     assert abs(head_2[0] - head_0[0]) > 5, "the piston did not move"
+
+
+@BOTH_SHELLS
+def test_pump_spring_and_gauge_follow_piston(shell_page: Page) -> None:
+    """At opposite ends of the stroke the spring and pressure move together."""
+    _open_shell(shell_page)
+
+    def read_stroke(seconds: float) -> tuple[float, float, float]:
+        _seek(shell_page, seconds)
+        return tuple(
+            shell_page.evaluate(
+                """() => {
+                    const transform = selector => new DOMMatrixReadOnly(
+                        getComputedStyle(document.querySelector(selector)).transform
+                    );
+                    const gauge = transform(".pump-needle");
+                    return [
+                        transform(".pump-head").e,
+                        transform(".pump-spring").a,
+                        Math.atan2(gauge.b, gauge.a) * 180 / Math.PI
+                    ];
+                }"""
+            )
+        )
+
+    # Use the generated frames closest to the left and right dead centers.
+    compressed_x, compressed_scale, high_pressure = read_stroke(0.375)
+    extended_x, extended_scale, low_pressure = read_stroke(3.375)
+
+    assert compressed_x < extended_x
+    assert 0 < compressed_scale < extended_scale
+    assert extended_scale == pytest.approx(1, abs=0.01)
+    assert high_pressure == pytest.approx(60, abs=1)
+    assert low_pressure == pytest.approx(-60, abs=1)
+
+
+@BOTH_SHELLS
+def test_pump_steam_appears_late_and_clears_for_next_turn(shell_page: Page) -> None:
+    """The two puffs peak at staggered times and the first clears for the next turn."""
+    _open_shell(shell_page)
+    first = shell_page.locator(".pump-puff:not(.late)")
+    second = shell_page.locator(".pump-puff.late")
+
+    _seek(shell_page, 3.37)
+    assert float(first.evaluate("(puff) => getComputedStyle(puff).opacity")) < 0.2
+    expect(second).to_have_css("opacity", "0.9")
+
+    _seek(shell_page, 3.72)
+    expect(first).to_have_css("opacity", "0.9")
+
+    _seek(shell_page, 6)
+    expect(first).to_have_css("opacity", "0")

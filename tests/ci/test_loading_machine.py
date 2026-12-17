@@ -12,6 +12,7 @@ generator in step, and hold the generator to its rules: keyframe stops within
 """
 
 import importlib.util
+import math
 import re
 import subprocess
 import sys
@@ -62,18 +63,16 @@ def test_check_passes_on_the_committed_pages() -> None:
 def test_check_fails_on_a_hand_edited_page(shell_file: Path, tmp_path: Path) -> None:
     """A change inside the markers that the generator didn't write fails, naming the page."""
     copy = tmp_path / shell_file.name
-    copy.write_text(
-        shell_file.read_text(encoding="utf-8").replace('r="48"', 'r="50"', 1),
-        encoding="utf-8",
-    )
+    original = shell_file.read_bytes()
+    stale = original.replace(b'r="48"', b'r="50"', 1)
+    assert stale != original
+    copy.write_bytes(stale)
 
     result = _run("--check", copy)
 
     assert result.returncode == 1
     assert shell_file.name in result.stderr
-    assert copy.read_text(encoding="utf-8") != shell_file.read_text(
-        encoding="utf-8"
-    ), "--check must not write"
+    assert copy.read_bytes() == stale, "--check must not write"
 
 
 def test_check_ignores_changes_outside_the_markers(tmp_path: Path) -> None:
@@ -207,12 +206,13 @@ def test_only_transform_is_animated(generator: ModuleType) -> None:
 @pytest.mark.parametrize(
     ("bad_css", "message"),
     [
-        ("@keyframes x { 0% { opacity: 0; } 105% { opacity: 1; } }", "outside 0-100%"),
+        ("@keyframes x { -0.001% { transform: none; } }", "outside 0-100%"),
+        ("@keyframes x { 100.001% { transform: none; } }", "outside 0-100%"),
         (".x { rotate: 10deg; }", "Chrome/Edge 104+"),
         (".x { translate: 1px 2px; }", "Chrome/Edge 104+"),
         (".x { scale: 2; }", "Chrome/Edge 104+"),
     ],
-    ids=["stop-past-100", "rotate", "translate", "scale"],
+    ids=["stop-before-0", "stop-past-100", "rotate", "translate", "scale"],
 )
 def test_validator_rejects_broken_css(
     generator: ModuleType, bad_css: str, message: str
@@ -239,3 +239,68 @@ def test_pump_does_one_stroke_per_gear_turn(generator: ModuleType) -> None:
 
     assert start == pytest.approx(end)
     assert abs(half[2] - start[2]) > 100
+
+
+def test_check_reports_all_stale_pages_without_writing(tmp_path: Path) -> None:
+    """An up to date page between two stale pages does not stop the check."""
+    original = PAGES[0].read_bytes()
+    stale = original.replace(b'width="829"', b'width="828"', 1)
+    assert stale != original
+    pages = {
+        tmp_path / "stale-player.html": stale,
+        tmp_path / "up-to-date.html": original,
+        tmp_path / "stale-test.html": stale,
+    }
+    for path, content in pages.items():
+        path.write_bytes(content)
+
+    result = _run("--check", *pages)
+
+    assert result.returncode == 1, result.stderr
+    for path, content in pages.items():
+        assert (path.name in result.stderr) == (content == stale)
+        assert path.read_bytes() == content
+
+
+def test_write_leaves_page_untouched_when_generated_css_is_invalid(
+    generator: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Write mode validates the generated CSS before replacing stale content."""
+    path = tmp_path / "shell.html"
+    stale = PAGES[0].read_bytes().replace(b'width="829"', b'width="828"', 1)
+    path.write_bytes(stale)
+    css, svg = generator.pump()
+    broken_css = [*css, "@keyframes broken { -1% { transform: none; } }"]
+    monkeypatch.setattr(generator, "pump", lambda: (broken_css, svg))
+
+    assert generator.main([str(path)]) == 2
+    error = capsys.readouterr().err
+    assert path.name in error
+    assert "outside 0-100%" in error
+    assert path.read_bytes() == stale
+
+
+@pytest.mark.parametrize(
+    ("seconds", "pin_offset"),
+    [
+        (1 / 3, (-95, 0)),
+        (11 / 6, (0, 95)),
+        (10 / 3, (95, 0)),
+        (29 / 6, (0, -95)),
+    ],
+    ids=["left", "bottom", "right", "top"],
+)
+def test_crank_tracks_gear_and_keeps_rod_length(
+    generator: ModuleType, seconds: float, pin_offset: tuple[int, int]
+) -> None:
+    """The pin follows gear 1 counter-clockwise; the rod stays on the piston."""
+    gear_x, axis_y = 280.4, 265
+    pin_x, pin_y, piston_x = generator.crank(seconds)
+    dx, dy = pin_offset
+
+    assert (pin_x, pin_y) == pytest.approx((gear_x + dx, axis_y + dy))
+    assert piston_x < pin_x, "the piston must stay on the cylinder side of the pin"
+    assert math.hypot(pin_x - piston_x, pin_y - axis_y) == pytest.approx(420)
