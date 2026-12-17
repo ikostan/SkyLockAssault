@@ -366,3 +366,55 @@ def test_gears_turn_on_the_generator_clock(
         f"gears turn every {durations} s but the machine runs on "
         f"PERIOD = {generator.PERIOD} s"
     )
+
+
+@pytest.mark.parametrize(
+    ("bad_css", "message"),
+    [
+        ("@keyframes x { -0.001% { transform: none; } }", "outside 0-100%"),
+        ("@keyframes x { 100.001% { transform: none; } }", "outside 0-100%"),
+        (
+            "@keyframes x { -.5% { opacity: 0; } 100% { opacity: 1; } }",
+            "outside 0-100%",
+        ),
+        (
+            "@keyframes x {\n  0% { opacity: 0; }\n  -1% { opacity: 1; }\n}",
+            "outside 0-100%",
+        ),
+        ("@keyframes x { 0%, 120% { opacity: 0; } }", "outside 0-100%"),
+        ("@keyframes x { half { opacity: 0; } }", "not a percentage"),
+        ("@keyframes x { 0% { opacity: 0; }", "could not be read"),
+        (".x { rotate: 10deg; }", "Chrome/Edge 104+"),
+        (".x { translate: 1px 2px; }", "Chrome/Edge 104+"),
+        (".x { scale: 2; }", "Chrome/Edge 104+"),
+    ],
+    ids=[
+        "stop-before-0",
+        "stop-past-100",
+        "leading-dot-negative",
+        "multiline",
+        "second-in-a-list",
+        "not-a-percentage",
+        "unclosed-rule",
+        "rotate",
+        "translate",
+        "scale",
+    ],
+)
+def test_validator_rejects_broken_css(
+    generator: ModuleType, bad_css: str, message: str
+) -> None:
+    """The generator refuses to write CSS that breaks its rules."""
+    with pytest.raises(ValueError, match=message):
+        generator.validate_css([bad_css])
+
+
+def test_validator_accepts_good_css(generator: ModuleType) -> None:
+    """Boundary stops, from / to, lists, several lines and % values in declarations pass."""
+    generator.validate_css(
+        [
+            "@keyframes a { 0% { opacity: 0; } 100.000% { opacity: 1; } }",
+            "@keyframes b {\n  from { transform: translate(-50%, 0); }\n"
+            "  .5%, 55% { opacity: 0; }\n  to { transform: none; }\n}",
+        ]
+    )
