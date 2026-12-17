@@ -5,6 +5,7 @@
 """Exercise the web shells with a real DOM and a stubbed Godot engine."""
 
 import json
+import math
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -401,3 +402,61 @@ def test_gpu_warning_button_looks_the_same(shell_page: Page) -> None:
     )
 
     assert style == GPU_BUTTON_LOOK
+
+
+def _seek(page: Page, seconds: float) -> None:
+    """Pause every animation on the page at the same moment."""
+    page.evaluate(
+        "t => document.getAnimations().forEach(a => { a.pause(); a.currentTime = t; })",
+        seconds * 1000,
+    )
+
+
+def _centre(page: Page, selector: str) -> tuple[float, float]:
+    """Centre of an element's box on the page, in CSS pixels."""
+    box = page.locator(selector).first.bounding_box()
+    assert box, f"{selector} has no box"
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+@BOTH_SHELLS
+def test_loading_machine_renders(shell_page: Page) -> None:
+    """The bigger gears and the pump are drawn and fit in a 1280 x 720 window (#1383)."""
+    _open_shell(shell_page)
+    gears = shell_page.locator("#loading svg").nth(1)
+
+    assert gears.get_attribute("width") == "829"
+    for part in (
+        ".pump",
+        ".pump-pin",
+        ".pump-rod",
+        ".pump-head",
+        ".pump-spring",
+        ".pump-needle",
+    ):
+        box = shell_page.locator(part).first.bounding_box()
+        assert box and box["width"] > 0 and box["height"] > 0, part
+    box = gears.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 1280
+    assert box["y"] + box["height"] <= 720
+
+
+@BOTH_SHELLS
+def test_pump_moves_with_gear_1(shell_page: Page) -> None:
+    """The crank pin turns counter-clockwise with gear 1, 6 s per turn, and drives the piston."""
+    _open_shell(shell_page)
+    _seek(shell_page, 0)
+    gear = _centre(shell_page, ".g1")
+    pin_0, head_0 = _centre(shell_page, ".pump-pin"), _centre(shell_page, ".pump-head")
+    _seek(shell_page, 0.25)
+    pin_1 = _centre(shell_page, ".pump-pin")
+    _seek(shell_page, 1.5)
+    head_2 = _centre(shell_page, ".pump-head")
+
+    def angle(point: tuple[float, float]) -> float:
+        return math.atan2(point[1] - gear[1], point[0] - gear[0])
+
+    turned = (angle(pin_1) - angle(pin_0) + math.pi) % (2 * math.pi) - math.pi
+    # y points down, so counter-clockwise on screen is a falling angle: 0.25 s of 6 s is -15 degrees
+    assert math.degrees(turned) == pytest.approx(-15, abs=3)
+    assert abs(head_2[0] - head_0[0]) > 5, "the piston did not move"

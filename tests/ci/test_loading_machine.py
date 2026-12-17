@@ -5,7 +5,7 @@
 """
 Checks for the loading-screen machine generator (#1383).
 
-``tools/loading_screen/build_loading_machine.py`` writes the machine into both
+``.github/scripts/build_loading_machine.py`` writes the machine into both
 web pages between marker pairs. These tests keep the committed pages and the
 generator in step, and hold the generator to its rules: keyframe stops within
 0-100%, and only the ``transform`` property animated (Chrome/Edge 90+).
@@ -21,7 +21,7 @@ from types import ModuleType
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = PROJECT_ROOT / "tools" / "loading_screen" / "build_loading_machine.py"
+SCRIPT = PROJECT_ROOT / ".github" / "scripts" / "build_loading_machine.py"
 PAGES = [PROJECT_ROOT / "custom_shell.html", PROJECT_ROOT / "test_shell.html"]
 TEST_ONLY = re.compile(r"TEST-ONLY:(START|END)")
 

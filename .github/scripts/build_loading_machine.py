@@ -33,8 +33,8 @@ Parts so far (#1383): a pump worked by a crank pin on gear 1.
 
 Usage::
 
-    python tools/loading_screen/build_loading_machine.py          # write both pages
-    python tools/loading_screen/build_loading_machine.py --check  # CI: verify only
+    python .github/scripts/build_loading_machine.py          # write both pages
+    python .github/scripts/build_loading_machine.py --check  # CI: verify only
 """
 
 from __future__ import annotations
@@ -247,7 +247,7 @@ def build_css() -> list[str]:
     """
     pump_css, _ = pump()
     css = [
-        "/* Loading-screen machine (#1382), written by tools/loading_screen/build_loading_machine.py */",
+        "/* Loading-screen machine (#1382), written by .github/scripts/build_loading_machine.py */",
         ".machine * { transform-box: view-box; }",
         f".machine .anim {{ animation-duration: {PERIOD:g}s; animation-timing-function: linear; "
         "animation-iteration-count: infinite; }",
@@ -381,7 +381,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"wrote {path}")
     for path in stale:
         print(
-            f"{path} is out of date: run python tools/loading_screen/build_loading_machine.py",
+            f"{path} is out of date: run python .github/scripts/build_loading_machine.py",
             file=sys.stderr,
         )
     return 1 if stale else 0
