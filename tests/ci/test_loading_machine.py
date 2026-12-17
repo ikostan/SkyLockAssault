@@ -365,6 +365,8 @@ def test_gears_turn_on_the_generator_clock(
         ),
         ("@keyframes x { 0%, 120% { opacity: 0; } }", "outside 0-100%"),
         ("@keyframes x { half { opacity: 0; } }", "not a percentage"),
+        ("@keyframes x { 55.% { opacity: 0; } }", "not a percentage"),
+        ("@keyframes x { \u0665\u0665% { opacity: 0; } }", "not a percentage"),
         ("@keyframes x { 0% { opacity: 0; }", "could not be read"),
         (".x { rotate: 10deg; }", "Chrome/Edge 104+"),
         (".x { translate: 1px 2px; }", "Chrome/Edge 104+"),
@@ -377,6 +379,8 @@ def test_gears_turn_on_the_generator_clock(
         "multiline",
         "second-in-a-list",
         "not-a-percentage",
+        "trailing-decimal-point",
+        "non-ascii-digits",
         "unclosed-rule",
         "rotate",
         "translate",
@@ -397,6 +401,6 @@ def test_validator_accepts_good_css(generator: ModuleType) -> None:
         [
             "@keyframes a { 0% { opacity: 0; } 100.000% { opacity: 1; } }",
             "@keyframes b {\n  from { transform: translate(-50%, 0); }\n"
-            "  .5%, 55% { opacity: 0; }\n  to { transform: none; }\n}",
+            "  .5%, 55.0% { opacity: 0; }\n  to { transform: none; }\n}",
         ]
     )

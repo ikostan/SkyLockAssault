@@ -295,8 +295,13 @@ KEYFRAMES = re.compile(
 )
 """One ``@keyframes`` rule, over any number of lines: its name and its body."""
 
-STOP = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)%")
-"""One keyframe selector given as a percentage, including ``.5%`` and ``-.5%``."""
+STOP = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)%")
+"""
+One keyframe selector given as a percentage, including ``.5%`` and ``-.5%``.
+
+ASCII digits only, and at least one digit after a decimal point: CSS reads
+``55.%`` as a number and a stray ``.``, so a browser drops that stop.
+"""
 
 
 def validate_css(lines: Sequence[str]) -> None:
