@@ -291,9 +291,13 @@ BLOCKS: dict[str, Callable[[], list[str]]] = {
 }
 
 KEYFRAMES = re.compile(
-    r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}", re.DOTALL
+    r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}",
+    re.DOTALL | re.IGNORECASE,
 )
 """One ``@keyframes`` rule, over any number of lines: its name and its body."""
+
+SEPARATE = re.compile(r"(?<![\w-])(rotate|translate|scale)\s*:", re.IGNORECASE)
+"""A separate ``rotate`` / ``translate`` / ``scale`` property, in any letter case."""
 
 STOP = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)%")
 """
@@ -309,7 +313,8 @@ def validate_css(lines: Sequence[str]) -> None:
     Stop if the CSS breaks one of the rules in the module docstring.
 
     Only keyframe selectors are checked, so a percentage inside a declaration
-    such as ``translate(-50%, 0)`` is not taken for a stop.
+    such as ``translate(-50%, 0)`` is not taken for a stop. CSS ignores letter
+    case in at-rules, property names and ``from`` / ``to``, and so does this check.
 
     Args:
         lines: Generated CSS lines.
@@ -321,14 +326,14 @@ def validate_css(lines: Sequence[str]) -> None:
     """
     css = "\n".join(lines)
     rules = KEYFRAMES.findall(css)
-    if len(rules) != css.count("@keyframes"):
+    if len(rules) != css.lower().count("@keyframes"):
         raise ValueError(
             "a @keyframes rule could not be read; its stops were not checked"
         )
     for name, body in rules:
         for selectors in re.findall(r"([^{}]*)\{[^{}]*\}", body):
             for stop in (s.strip() for s in selectors.split(",")):
-                if stop in ("from", "to"):
+                if stop.lower() in ("from", "to"):
                     continue
                 if not STOP.fullmatch(stop):
                     raise ValueError(
@@ -336,7 +341,7 @@ def validate_css(lines: Sequence[str]) -> None:
                     )
                 if not 0 <= float(stop[:-1]) <= 100:
                     raise ValueError(f"keyframe stop {stop} outside 0-100% in {name}")
-    separate = re.findall(r"(?<![\w-])(rotate|translate|scale)\s*:", css)
+    separate = SEPARATE.findall(css)
     if separate:
         raise ValueError(
             f"separate transform properties need Chrome/Edge 104+: {sorted(set(separate))}"

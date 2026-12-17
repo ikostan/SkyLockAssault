@@ -197,9 +197,7 @@ def test_keyframe_stops_are_within_0_and_100_percent(generator: ModuleType) -> N
 
 def test_no_separate_transform_properties(generator: ModuleType) -> None:
     """No separate rotate / translate / scale properties: they need Chrome/Edge 104+."""
-    found = re.findall(
-        r"(?<![\w-])(rotate|translate|scale)\s*:", _machine_css(generator)
-    )
+    found = generator.SEPARATE.findall(_machine_css(generator))
 
     assert found == []
 
@@ -371,6 +369,9 @@ def test_gears_turn_on_the_generator_clock(
         (".x { rotate: 10deg; }", "Chrome/Edge 104+"),
         (".x { translate: 1px 2px; }", "Chrome/Edge 104+"),
         (".x { scale: 2; }", "Chrome/Edge 104+"),
+        (".x { ROTATE: 30deg; }", "Chrome/Edge 104+"),
+        (".x { Translate: 1px 2px; }", "Chrome/Edge 104+"),
+        ("@KEYFRAMES x { 120% { opacity: 0; } }", "outside 0-100%"),
     ],
     ids=[
         "stop-before-0",
@@ -385,6 +386,9 @@ def test_gears_turn_on_the_generator_clock(
         "rotate",
         "translate",
         "scale",
+        "rotate-upper-case",
+        "translate-mixed-case",
+        "keyframes-upper-case",
     ],
 )
 def test_validator_rejects_broken_css(
@@ -402,6 +406,7 @@ def test_validator_accepts_good_css(generator: ModuleType) -> None:
             "@keyframes a { 0% { opacity: 0; } 100.000% { opacity: 1; } }",
             "@keyframes b {\n  from { transform: translate(-50%, 0); }\n"
             "  .5%, 55.0% { opacity: 0; }\n  to { transform: none; }\n}",
+            "@KEYFRAMES c { FROM { opacity: 0; } To { opacity: 1; } }",
         ]
     )
 
