@@ -339,7 +339,13 @@ def render(page: str) -> str:
                 f"found {starts} START and {ends} END"
             )
         body = "".join(f"{INDENT[key]}{line}\n" for line in BLOCKS[key]())
-        page = pattern.sub(lambda m, body=body: m["head"] + body + m["tail"], page)
+        page, count = pattern.subn(
+            lambda m, body=body: m["head"] + body + m["tail"], page
+        )
+        # A single, ordered pair can still miss the pattern (text after START on
+        # its line): nothing is replaced, and --check would call a stale block current.
+        if count != 1:
+            raise ValueError(f"{start} must be the last thing on its line")
     return page
 
 

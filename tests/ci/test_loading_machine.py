@@ -304,3 +304,21 @@ def test_crank_tracks_gear_and_keeps_rod_length(
     assert (pin_x, pin_y) == pytest.approx((gear_x + dx, axis_y + dy))
     assert piston_x < pin_x, "the piston must stay on the cylinder side of the pin"
     assert math.hypot(pin_x - piston_x, pin_y - axis_y) == pytest.approx(420)
+
+
+def test_text_after_a_start_marker_stops_the_generator(tmp_path: Path) -> None:
+    """A START that is not the last thing on its line is an error, not "up to date"."""
+    copy = tmp_path / "custom_shell.html"
+    original = PAGES[0].read_bytes()
+    start = b"<!-- LOADING-MACHINE:PARTS:START -->"
+    stale = original.replace(start + b"\n", start + b" \n", 1).replace(
+        b'r="48"', b'r="50"', 1
+    )
+    assert stale.count(start + b" \n") == 1 and b'r="50"' in stale
+    copy.write_bytes(stale)
+
+    result = _run("--check", copy)
+
+    assert result.returncode == 2
+    assert "LOADING-MACHINE:PARTS:START" in result.stderr
+    assert copy.read_bytes() == stale, "--check must not write"
