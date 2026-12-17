@@ -215,8 +215,6 @@ def test_no_separate_transform_properties(generator: ModuleType) -> None:
     ],
     ids=["stop-before-0", "stop-past-100", "rotate", "translate", "scale"],
 )
-
-
 def test_gears_svg_has_the_fixed_size(generator: ModuleType) -> None:
     """1.45x the old 256 px gears, with room for the whole machine (#1382)."""
     tag = generator.build_svg_tag()[0]
