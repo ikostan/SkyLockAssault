@@ -322,3 +322,47 @@ def test_text_after_a_start_marker_stops_the_generator(tmp_path: Path) -> None:
     assert result.returncode == 2
     assert "LOADING-MACHINE:PARTS:START" in result.stderr
     assert copy.read_bytes() == stale, "--check must not write"
+
+
+def test_a_broken_page_stops_every_write(tmp_path: Path) -> None:
+    """A stale page is not written when a later page has broken markers."""
+    stale_page = tmp_path / "custom_shell.html"
+    broken_page = tmp_path / "test_shell.html"
+    stale = PAGES[0].read_bytes().replace(b'r="48"', b'r="50"', 1)
+    broken = PAGES[1].read_bytes().replace(b"LOADING-MACHINE:PARTS:END", b"BROKEN")
+    assert stale != PAGES[0].read_bytes() and broken != PAGES[1].read_bytes()
+    stale_page.write_bytes(stale)
+    broken_page.write_bytes(broken)
+
+    result = _run(stale_page, broken_page)
+
+    assert result.returncode == 2
+    assert broken_page.name in result.stderr
+    assert stale_page.read_bytes() == stale, "nothing is written when a page fails"
+    assert broken_page.read_bytes() == broken
+
+
+GEAR_DURATION = re.compile(
+    r"((?:\.g[1-5]\s*,?\s*)+)\{\s*animation-duration:\s*([\d.]+)s\s*;"
+)
+"""A gear rule that sets ``animation-duration``: its selector list and seconds."""
+
+
+@pytest.mark.parametrize("shell_file", PAGES, ids=lambda p: p.name)
+def test_gears_turn_on_the_generator_clock(
+    generator: ModuleType, shell_file: Path
+) -> None:
+    """The hand-written gear CSS and the generated machine use the same period."""
+    durations = {
+        gear: float(seconds)
+        for selectors, seconds in GEAR_DURATION.findall(
+            shell_file.read_text(encoding="utf-8")
+        )
+        for gear in re.findall(r"\.(g[1-5])", selectors)
+    }
+
+    assert sorted(durations) == ["g1", "g2", "g3", "g4", "g5"], durations
+    assert set(durations.values()) == {generator.PERIOD}, (
+        f"gears turn every {durations} s but the machine runs on "
+        f"PERIOD = {generator.PERIOD} s"
+    )

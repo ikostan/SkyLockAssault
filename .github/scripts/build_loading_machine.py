@@ -358,7 +358,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         int: 0 when written or up to date, 1 when ``--check`` finds a stale page,
-        2 when a page has broken markers.
+        2 when a page has broken markers or the CSS breaks a rule (nothing is
+        written then).
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -375,7 +376,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    stale = []
+    # Render every page before writing any, so a broken page later in the list
+    # can't leave an earlier one rewritten and the two shells out of step.
+    stale: dict[Path, str] = {}
     for path in args.pages:
         text = path.read_text(encoding="utf-8")
         try:
@@ -383,19 +386,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         except ValueError as error:
             print(f"{path}: {error}", file=sys.stderr)
             return 2
-        if fresh == text:
-            continue
-        if args.check:
-            stale.append(path)
-        else:
-            path.write_text(fresh, encoding="utf-8", newline="\n")
-            print(f"wrote {path}")
-    for path in stale:
-        print(
-            f"{path} is out of date: run python .github/scripts/build_loading_machine.py",
-            file=sys.stderr,
-        )
-    return 1 if stale else 0
+        if fresh != text:
+            stale[path] = fresh
+    if args.check:
+        for path in stale:
+            print(
+                f"{path} is out of date: run python .github/scripts/build_loading_machine.py",
+                file=sys.stderr,
+            )
+        return 1 if stale else 0
+    for path, fresh in stale.items():
+        path.write_text(fresh, encoding="utf-8", newline="\n")
+        print(f"wrote {path}")
+    return 0
 
 
 if __name__ == "__main__":
