@@ -330,9 +330,14 @@ def render(page: str) -> str:
             rf"(?P<head>[ \t]*{re.escape(start)}\n)(?P<body>.*?)(?P<tail>[ \t]*{re.escape(end)})",
             re.DOTALL,
         )
-        found = pattern.findall(page)
-        if len(found) != 1:
-            raise ValueError(f"expected one {start} … {end} pair, found {len(found)}")
+        # Count each marker on its own: the lazy pattern would match START, START, END
+        # once and delete the second START, and it never sees an extra END.
+        starts, ends = page.count(start), page.count(end)
+        if starts != 1 or ends != 1 or page.index(start) > page.index(end):
+            raise ValueError(
+                f"expected one {start} … {end} pair in that order, "
+                f"found {starts} START and {ends} END"
+            )
         body = "".join(f"{INDENT[key]}{line}\n" for line in BLOCKS[key]())
         page = pattern.sub(lambda m, body=body: m["head"] + body + m["tail"], page)
     return page

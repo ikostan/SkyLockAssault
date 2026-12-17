@@ -115,6 +115,27 @@ def test_missing_markers_stop_the_generator(tmp_path: Path) -> None:
     assert "LOADING-MACHINE:PARTS:START" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "broken",
+    ["duplicate-start", "extra-end", "swapped"],
+)
+def test_broken_marker_pairs_stop_the_generator(
+    generator: ModuleType, broken: str
+) -> None:
+    """Each marker must appear exactly once, START before END (CodeRabbit, #1389)."""
+    page = PAGES[0].read_text(encoding="utf-8")
+    start, end = generator.MARKERS["parts"]
+    indent = " " * 12
+    page = {
+        "duplicate-start": page.replace(start, f"{start}\n{indent}{start}", 1),
+        "extra-end": page.replace(end, f"{end}\n{indent}{end}", 1),
+        "swapped": page.replace(start, "@@").replace(end, start).replace("@@", end),
+    }[broken]
+
+    with pytest.raises(ValueError, match="pair in that order"):
+        generator.render(page)
+
+
 @pytest.mark.parametrize("shell_file", PAGES, ids=lambda p: p.name)
 def test_generator_is_idempotent(generator: ModuleType, shell_file: Path) -> None:
     """Rendering a page twice gives the same page."""
