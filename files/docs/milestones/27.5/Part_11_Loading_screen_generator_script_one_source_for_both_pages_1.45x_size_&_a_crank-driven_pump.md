@@ -22,7 +22,7 @@ This PR adds `.github/scripts/build_loading_machine.py`, which writes the loadin
 
 | Preset | Page | Before | After |
 |---|---|---|---|
-| `Web` (players) | `custom_shell.html` | Five gears, 256 px wide, driving nothing | Gears 829 px wide; pump driven by gear 1 |
+| `Web` (players) | `custom_shell.html` | Five gears, 256 px wide, driving nothing | Gears drawn 1.45x bigger in an 829 px `<svg>`; pump driven by gear 1 |
 | `Web_benchmark` | `custom_shell.html` | Same as `Web` | Same as `Web` |
 | `Web_test` | `test_shell.html` | Same gears | Same as `Web`: the generated blocks are identical in both pages |
 | `Web_thread_off` | `test_shell.html` | Same as `Web_test` | Same as `Web_test` |
@@ -45,7 +45,8 @@ This PR adds `.github/scripts/build_loading_machine.py`, which writes the loadin
 
 ### 2. Bigger gears and the pump (both pages, `f812742b`)
 
-- Gears `<svg>`: `viewBox="-650 0 2860 960"`, `width="829"` (1.45x), `overflow: visible`. Fixed, not tied to the window.
+- Gears `<svg>`: `viewBox="-650 0 2860 960"`, `width="829"`, `overflow: visible`. Fixed, not tied to the window.
+- The gears themselves are drawn 1.45x bigger (their 1280-unit area: 256 → about 371 px). The `<svg>` grew more, 256 → 829 px (about 3.24x), because the `viewBox` grew too, to make room for the machine.
 - Pump, on the gears' 6 s clock (`PERIOD`):
   - crank pin on gear 1 (radius 95), turning counter-clockwise on screen with the gear;
   - connecting rod (420 units) to a piston that slides in a cylinder on gear 1's centre line; the crank-slider motion is computed in the script and written as 48 keyframes per turn;
@@ -90,7 +91,7 @@ This PR adds `.github/scripts/build_loading_machine.py`, which writes the loadin
 
 **Behavior changes to expect:**
 
-- All four presets: the loading-screen gears are 829 px wide and a pump moves with gear 1 while the WASM loads. The GPU warning modal, the loading progress and the hand-off to the game are unchanged. No JavaScript added.
+- All four presets: the loading-screen gears are drawn 1.45x bigger, in an 829 px wide `<svg>`, and a pump moves with gear 1 while the WASM loads. The GPU warning modal, the loading progress and the hand-off to the game are unchanged. No JavaScript added.
 
 ---
 

@@ -80,7 +80,9 @@ rule is broken:
 
 ## Size
 
-The gears `<svg>` is 829 px wide (1.45x its old size) with
+The gears are drawn 1.45x their old size: the traced gears' 1280-unit-wide
+area, 256 px wide before, is now about 371 px. The gears `<svg>` itself grew
+more, from 256 to 829 px wide (about 3.24x), because its `viewBox` grew too, to
 `viewBox="-650 0 2860 960"`: room on the left for the pump, and on the right and
 below for the parts that #1382 adds next. The size is fixed, not tied to the
 window, so a part drawn over the logo (the oil tear, #1385) keeps its place.
