@@ -454,6 +454,16 @@ def test_pump_moves_with_gear_1(shell_page: Page) -> None:
     head_2 = _centre(shell_page, ".pump-head")
 
     def angle(point: tuple[float, float]) -> float:
+        """
+        Angle of a point around gear 1's centre, in screen coordinates.
+
+        Args:
+            point: A point on the page, in CSS pixels.
+
+        Returns:
+            float: The angle in radians; y points down, so it falls when the point
+            turns counter-clockwise on screen.
+        """
         return math.atan2(point[1] - gear[1], point[0] - gear[0])
 
     turned = (angle(pin_1) - angle(pin_0) + math.pi) % (2 * math.pi) - math.pi
