@@ -8,7 +8,8 @@ Checks for the loading-screen machine generator (#1383).
 ``.github/scripts/build_loading_machine.py`` writes the machine into both
 web pages between marker pairs. These tests keep the committed pages and the
 generator in step, and hold the generator to its rules: keyframe stops within
-0-100%, and only the ``transform`` property animated (Chrome/Edge 90+).
+0-100%, and motion only through the ``transform`` property, never the separate
+``rotate`` / ``translate`` / ``scale`` properties (Chrome/Edge 90+).
 """
 
 import importlib.util
@@ -194,7 +195,7 @@ def test_keyframe_stops_are_within_0_and_100_percent(generator: ModuleType) -> N
     assert all(0 <= stop <= 100 for stop in stops), sorted(set(stops))
 
 
-def test_only_transform_is_animated(generator: ModuleType) -> None:
+def test_no_separate_transform_properties(generator: ModuleType) -> None:
     """No separate rotate / translate / scale properties: they need Chrome/Edge 104+."""
     found = re.findall(
         r"(?<![\w-])(rotate|translate|scale)\s*:", _machine_css(generator)

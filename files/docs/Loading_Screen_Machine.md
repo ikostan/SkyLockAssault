@@ -62,10 +62,11 @@ rule is broken:
 
 - **Every `@keyframes` stop is between 0% and 100%.** A browser silently drops a
   stop outside that range; in a draft this sent a cart backwards.
-- **Only `transform` is animated** (`translate()`, `rotate()` and `scale()`
-  inside it). The separate `rotate` / `translate` / `scale` properties need
-  Chrome/Edge 104+, and the README supports Chrome and Edge 90+. A static start
-  angle becomes a negative `animation-delay`.
+- **Motion uses `transform` only** (`translate()`, `rotate()` and `scale()`
+  inside it), never the separate `rotate` / `translate` / `scale` properties:
+  those need Chrome/Edge 104+, and the README supports Chrome and Edge 90+.
+  Other properties, such as the steam's `opacity`, may be animated too. A static
+  start angle becomes a negative `animation-delay`.
 
 ## Adding a part
 

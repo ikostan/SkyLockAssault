@@ -25,9 +25,11 @@ Rules the output keeps, checked before anything is written:
 
 * Every ``@keyframes`` stop is between 0% and 100%. A browser silently drops a
   stop outside that range.
-* Only the ``transform`` property is animated (``translate()``, ``rotate()`` and
-  ``scale()`` inside it). The separate ``rotate`` / ``translate`` / ``scale``
-  properties need Chrome/Edge 104+, and the README supports Chrome and Edge 90+.
+* Motion is animated with the ``transform`` property only (``translate()``,
+  ``rotate()`` and ``scale()`` inside it), never with the separate ``rotate`` /
+  ``translate`` / ``scale`` properties: those need Chrome/Edge 104+, and the
+  README supports Chrome and Edge 90+. Other properties, such as the steam's
+  ``opacity``, may be animated too.
 
 Parts so far (#1383): a pump worked by a crank pin on gear 1.
 
