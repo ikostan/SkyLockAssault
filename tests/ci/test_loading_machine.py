@@ -411,6 +411,22 @@ def test_validator_accepts_good_css(generator: ModuleType) -> None:
     )
 
 
+def _line_with(lines: list[str], marker: str) -> int:
+    """
+    Index of the one line that holds a marker.
+
+    Args:
+        lines: A page's lines.
+        marker: The marker to find.
+
+    Returns:
+        int: The index of the line that holds ``marker``.
+    """
+    found = [index for index, text in enumerate(lines) if marker in text]
+    assert len(found) == 1, f"{marker} is on {len(found)} lines"
+    return found[0]
+
+
 @pytest.mark.parametrize(
     ("outer", "inner"),
     [("parts", "svg"), ("svg", "parts")],
@@ -426,18 +442,12 @@ def test_overlapping_marker_blocks_stop_the_generator(
     lines = page.splitlines(True)
     if page.index(outer_start) > page.index(inner_start):
         # Move the outer START line up, just above the inner START line.
-        moved = next(line for line in lines if outer_start in line)
-        lines.remove(moved)
-        lines.insert(
-            next(i for i, text in enumerate(lines) if inner_start in text), moved
-        )
+        moved = lines.pop(_line_with(lines, outer_start))
+        lines.insert(_line_with(lines, inner_start), moved)
     else:
         # Move the outer END line down, just below the inner END line.
-        moved = next(line for line in lines if outer_end in line)
-        lines.remove(moved)
-        lines.insert(
-            next(i for i, text in enumerate(lines) if inner_end in text) + 1, moved
-        )
+        moved = lines.pop(_line_with(lines, outer_end))
+        lines.insert(_line_with(lines, inner_end) + 1, moved)
     page = "".join(lines)
     assert (
         page.index(outer_start)
