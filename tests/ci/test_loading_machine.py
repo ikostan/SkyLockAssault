@@ -204,17 +204,6 @@ def test_no_separate_transform_properties(generator: ModuleType) -> None:
     assert found == []
 
 
-@pytest.mark.parametrize(
-    ("bad_css", "message"),
-    [
-        ("@keyframes x { -0.001% { transform: none; } }", "outside 0-100%"),
-        ("@keyframes x { 100.001% { transform: none; } }", "outside 0-100%"),
-        (".x { rotate: 10deg; }", "Chrome/Edge 104+"),
-        (".x { translate: 1px 2px; }", "Chrome/Edge 104+"),
-        (".x { scale: 2; }", "Chrome/Edge 104+"),
-    ],
-    ids=["stop-before-0", "stop-past-100", "rotate", "translate", "scale"],
-)
 def test_gears_svg_has_the_fixed_size(generator: ModuleType) -> None:
     """1.45x the old 256 px gears, with room for the whole machine (#1382)."""
     tag = generator.build_svg_tag()[0]
