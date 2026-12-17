@@ -479,9 +479,7 @@ def test_pump_spring_and_gauge_follow_piston(shell_page: Page) -> None:
 
     def read_stroke(seconds: float) -> tuple[float, float, float]:
         _seek(shell_page, seconds)
-        return tuple(
-            shell_page.evaluate(
-                """() => {
+        return tuple(shell_page.evaluate("""() => {
                     const transform = selector => new DOMMatrixReadOnly(
                         getComputedStyle(document.querySelector(selector)).transform
                     );
@@ -491,9 +489,7 @@ def test_pump_spring_and_gauge_follow_piston(shell_page: Page) -> None:
                         transform(".pump-spring").a,
                         Math.atan2(gauge.b, gauge.a) * 180 / Math.PI
                     ];
-                }"""
-            )
-        )
+                }"""))
 
     # Use the generated frames closest to the left and right dead centers.
     compressed_x, compressed_scale, high_pressure = read_stroke(0.375)
