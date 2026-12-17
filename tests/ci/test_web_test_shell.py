@@ -478,6 +478,16 @@ def test_pump_spring_and_gauge_follow_piston(shell_page: Page) -> None:
     _open_shell(shell_page)
 
     def read_stroke(seconds: float) -> tuple[float, float, float]:
+        """
+        Piston, spring and gauge at one moment of the gear turn.
+
+        Args:
+            seconds: Time into the gear's turn to pause every animation at.
+
+        Returns:
+            tuple[float, float, float]: Piston head x (CSS px), spring x scale,
+            and gauge needle angle in degrees.
+        """
         _seek(shell_page, seconds)
         return tuple(shell_page.evaluate("""() => {
                     const transform = selector => new DOMMatrixReadOnly(
@@ -516,5 +526,6 @@ def test_pump_steam_appears_late_and_clears_for_next_turn(shell_page: Page) -> N
     _seek(shell_page, 3.72)
     expect(first).to_have_css("opacity", "0.9")
 
-    _seek(shell_page, 6)
-    expect(first).to_have_css("opacity", "0")
+    # Just before the turn ends: at exactly 6 s the next turn's 0% stop already shows 0.
+    _seek(shell_page, 5.99)
+    assert float(first.evaluate("(puff) => getComputedStyle(puff).opacity")) < 0.01
