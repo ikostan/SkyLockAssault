@@ -88,12 +88,21 @@
             animation-timing-function: linear;
           }
 
-          /* Directions: CW, CCW, CW, CCW, CW */
-          .g1 { animation-name: spin-cw; animation-duration: 9.5s; }
-          .g2 { animation-name: spin-ccw; animation-duration: 16.5s; }
-          .g3 { animation-name: spin-cw; animation-duration: 9.5s; }
-          .g4 { animation-name: spin-ccw; animation-duration: 6s; }
-          .g5 { animation-name: spin-cw; animation-duration: 3s; }
+          /*
+           * The five gears mesh in a chain (g1-g2-g3-g4-g5) and all have 12 teeth,
+           * so they must all turn at the same speed, in alternating directions, or
+           * their teeth drift into each other. A negative animation-delay starts
+           * each gear part-way through its turn, so its teeth sit in its
+           * neighbour's gaps: start angle / 360deg x 6s (g2 +2.5deg, g3 -1deg,
+           * g4 -1deg, g5 +4deg). Plain transform keyframes, so this works in every
+           * supported browser (the rotate property needs Chrome/Edge 104+).
+           */
+          .g1, .g2, .g3, .g4, .g5 { animation-duration: 6s; }
+          .g1 { animation-name: spin-cw; }
+          .g2 { animation-name: spin-ccw; animation-delay: -5.9583s; }
+          .g3 { animation-name: spin-cw; animation-delay: -5.9833s; }
+          .g4 { animation-name: spin-ccw; animation-delay: -0.0167s; }
+          .g5 { animation-name: spin-cw; animation-delay: -0.0667s; }
 
           @keyframes spin-cw {
             from { transform: rotate(0deg); }
@@ -154,6 +163,7 @@
             padding: 10px 24px !important;
             font-size: 14px !important;
             border-radius: 4px !important;
+            border: none !important;
             display: block !important;
             margin: 0 auto !important;
             cursor: pointer;
@@ -374,11 +384,11 @@
         // Hook buttons/sliders to exposed Godot functions
         document.getElementById('controls-button').onclick = () => window.controlsPressed([]);
         document.getElementById('audio-button').onclick = () => window.audioPressed([]);
-        document.getElementById('start-button').onclick = () => window.startPressed([]);
-        document.getElementById('options-button').onclick = () => window.optionsPressed([]);
+        document.getElementById('start-button').onclick = () => window.startPressed && window.startPressed([]);
+        document.getElementById('options-button').onclick = () => window.optionsPressed && window.optionsPressed([]);
         document.getElementById('gameplay-button').onclick = () => window.gameplayPressed([]);
         document.getElementById('advanced-button').onclick = () => window.advancedPressed([]);
-        document.getElementById('quit-button').onclick = () => window.quitPressed([]);
+        document.getElementById('quit-button').onclick = () => window.quitPressed && window.quitPressed([]);
         document.getElementById('difficulty-slider').onchange = (e) => window.changeDifficulty([parseFloat(e.target.value)]);
         document.getElementById('log-level-select').onchange = (e) => window.changeLogLevel([e.target.selectedIndex]);
         document.getElementById('master-slider').onchange = (e) => window.changeMasterVolume([parseFloat(e.target.value)]);
