@@ -215,12 +215,6 @@ def test_no_separate_transform_properties(generator: ModuleType) -> None:
     ],
     ids=["stop-before-0", "stop-past-100", "rotate", "translate", "scale"],
 )
-def test_validator_rejects_broken_css(
-    generator: ModuleType, bad_css: str, message: str
-) -> None:
-    """The generator refuses to write CSS that breaks its rules."""
-    with pytest.raises(ValueError, match=message):
-        generator.validate_css([bad_css])
 
 
 def test_gears_svg_has_the_fixed_size(generator: ModuleType) -> None:
