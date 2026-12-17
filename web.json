@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-16T01:16:13Z",
-  "commit": "729b896de9694b486ac629a5c8e80c3208f7a612",
-  "runner": "GitHub Actions 1000047615",
+  "created": "2026-12-17T00:55:32Z",
+  "commit": "fe1d5b0d6e663517445d383448ad77e1f33a2cf8",
+  "runner": "GitHub Actions 1000047674",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -13,25 +13,6 @@
     "reload_object_growth": -3.0
   },
   "history": [
-    {
-      "run_id": "48682661644",
-      "commit": "7b2ed06f3f3660e87925f9e35370504bf4a458cf",
-      "date": "2026-12-11T00:55:46Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2218.1666666666665,
-        "nodes_avg": 484.1666666666667,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -3.0,
-        "frame_p95_ms": 32.3,
-        "frames_over_33.4ms": 40.0,
-        "proc_worst_avg_ms": 5.2433,
-        "phys_worst_avg_ms": 0.8233,
-        "mem_static_growth": 674376.0
-      }
-    },
     {
       "run_id": "49062855454",
       "commit": "b1aa76fdffb90b5f69c74206bb6ac87b4b3146cc",
@@ -107,6 +88,25 @@
         "phys_worst_avg_ms": 0.8433,
         "mem_static_growth": 640084.0
       }
+    },
+    {
+      "run_id": "49942686634",
+      "commit": "fe1d5b0d6e663517445d383448ad77e1f33a2cf8",
+      "date": "2026-12-17T00:55:32Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2195.633333333333,
+        "nodes_avg": 485.0833333333333,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -3.0,
+        "frame_p95_ms": 31.7,
+        "frames_over_33.4ms": 29.0,
+        "proc_worst_avg_ms": 5.1533,
+        "phys_worst_avg_ms": 0.64,
+        "mem_static_growth": 651884.0
+      }
     }
   ],
   "accepted": {
@@ -159,7 +159,8 @@
     "49062855454",
     "49207359000",
     "49443343837",
-    "49687987161"
+    "49687987161",
+    "49942686634"
   ],
   "profile": "web"
 }
