@@ -354,13 +354,11 @@ def render(page: str) -> str:
         str: The page with fresh blocks; unchanged outside the markers.
 
     Raises:
-        ValueError: A marker pair is missing or appears more than once.
+        ValueError: A marker pair is missing, appears more than once, is out of
+            order or not laid out as expected, or overlaps another pair.
     """
-    for key, (start, end) in MARKERS.items():
-        pattern = re.compile(
-            rf"(?P<head>[ \t]*{re.escape(start)}\n)(?P<body>.*?)(?P<tail>[ \t]*{re.escape(end)})",
-            re.DOTALL,
-        )
+    spans: list[tuple[int, int, str]] = []
+    for start, end in MARKERS.values():
         # Count each marker on its own: the lazy pattern would match START, START, END
         # once and delete the second START, and it never sees an extra END.
         starts, ends = page.count(start), page.count(end)
@@ -369,6 +367,18 @@ def render(page: str) -> str:
                 f"expected one {start} … {end} pair in that order, "
                 f"found {starts} START and {ends} END"
             )
+        spans.append((page.index(start), page.index(end) + len(end), start))
+    # Check every pair before replacing anything: a block that contains another
+    # pair would be rewritten over it, deleting that pair and what it holds.
+    spans.sort()
+    for (_, outer_end, outer), (inner_start, _, inner) in zip(spans, spans[1:]):
+        if inner_start < outer_end:
+            raise ValueError(f"{inner} sits inside the {outer} block")
+    for key, (start, end) in MARKERS.items():
+        pattern = re.compile(
+            rf"(?P<head>[ \t]*{re.escape(start)}\n)(?P<body>.*?)(?P<tail>[ \t]*{re.escape(end)})",
+            re.DOTALL,
+        )
         body = "".join(f"{INDENT[key]}{line}\n" for line in BLOCKS[key]())
         page, count = pattern.subn(
             lambda m, body=body: m["head"] + body + m["tail"], page

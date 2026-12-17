@@ -404,3 +404,42 @@ def test_validator_accepts_good_css(generator: ModuleType) -> None:
             "  .5%, 55.0% { opacity: 0; }\n  to { transform: none; }\n}",
         ]
     )
+
+
+@pytest.mark.parametrize(
+    ("outer", "inner"),
+    [("parts", "svg"), ("svg", "parts")],
+    ids=["parts-start-moved-up", "svg-end-moved-down"],
+)
+def test_overlapping_marker_blocks_stop_the_generator(
+    generator: ModuleType, outer: str, inner: str
+) -> None:
+    """A pair inside another pair's block is an error before anything is replaced."""
+    page = PAGES[0].read_text(encoding="utf-8")
+    inner_start, inner_end = generator.MARKERS[inner]
+    outer_start, outer_end = generator.MARKERS[outer]
+    lines = page.splitlines(True)
+    if page.index(outer_start) > page.index(inner_start):
+        # Move the outer START line up, just above the inner START line.
+        moved = next(line for line in lines if outer_start in line)
+        lines.remove(moved)
+        lines.insert(
+            next(i for i, text in enumerate(lines) if inner_start in text), moved
+        )
+    else:
+        # Move the outer END line down, just below the inner END line.
+        moved = next(line for line in lines if outer_end in line)
+        lines.remove(moved)
+        lines.insert(
+            next(i for i, text in enumerate(lines) if inner_end in text) + 1, moved
+        )
+    page = "".join(lines)
+    assert (
+        page.index(outer_start)
+        < page.index(inner_start)
+        < page.index(inner_end)
+        < page.index(outer_end)
+    )
+
+    with pytest.raises(ValueError, match=r"sits inside the .* block"):
+        generator.render(page)
