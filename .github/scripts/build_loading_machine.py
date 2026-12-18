@@ -33,10 +33,13 @@ Rules the output keeps, checked before anything is written:
 
 Parts so far:
 
-* #1383: a pump worked by a crank pin on gear 1;
+* #1383: a pump worked by a crank pin on gear 1 (more steam puffs added in
+  #1385);
 * #1384: a conveyor under gear 5, driven by gear 5 through a crossed drive
   belt. Both belts loop on a whole number of mark pairs, so their marks show no
-  seam where the path starts and ends.
+  seam where the path starts and ends;
+* #1385: an oil tear from Godot's right eye onto gear 1, once every 12 s (two
+  gear turns), the only part on a 12 s clock.
 
 Usage::
 
@@ -121,6 +124,19 @@ WALL, BORE, HEAD_W = 22.0, 80.0, 60.0
 
 GAUGE = (-330.0, AXIS_Y - 150.0)
 """Pressure gauge centre, on a stem above the cylinder."""
+
+STEAM = (
+    (-6.0, -12.0, 24.0, 0.7),
+    (8.0, -20.0, 18.0, 1.05),
+    (-10.0, -4.0, 22.0, 1.4),
+    (10.0, -16.0, 16.0, 1.75),
+)
+"""
+More steam puffs from the chimney, after the first two: each one's offset from
+the chimney's centre line and top puff (x, y), radius, and how many seconds
+earlier in the stroke it starts. They rise and fade like the first two
+(``pump-puff``), so each stroke puts out a small cloud.
+"""
 
 
 def crank(t: float) -> tuple[float, float, float]:
@@ -210,6 +226,11 @@ def pump() -> tuple[list[str], list[str]]:
         f".pump-needle {{ animation-name: pump-needle; transform-origin: {gx:g}px {gy:g}px; }}",
         ".pump-puff { animation-name: pump-puff; transform-box: fill-box; transform-origin: center; }",
         ".pump-puff.late { animation-delay: -0.35s; }",
+        ".pump-steam { animation-name: pump-puff; transform-box: fill-box; transform-origin: center; }",
+        *(
+            f".pump-steam.s{number} {{ animation-delay: {-early:g}s; }}"
+            for number, (*_, early) in enumerate(STEAM, start=1)
+        ),
     ]
 
     zigzag = " ".join(
@@ -240,6 +261,11 @@ def pump() -> tuple[list[str], list[str]]:
         f'  <rect x="{CYL_X0 + 60:g}" y="{top - 70:g}" width="26" height="70" fill="{BLACK}"/>',
         f'  <circle class="pump-puff anim" cx="{CYL_X0 + 73:g}" cy="{top - 95:g}" r="20" fill="{PUFF}"/>',
         f'  <circle class="pump-puff anim late" cx="{CYL_X0 + 83:g}" cy="{top - 105:g}" r="14" fill="{PUFF}"/>',
+        *(
+            f'  <circle class="pump-steam anim s{number}" cx="{CYL_X0 + 73 + dx:g}" cy="{top - 95 + dy:g}" '
+            f'r="{r:g}" fill="{PUFF}"/>'
+            for number, (dx, dy, r, _) in enumerate(STEAM, start=1)
+        ),
         "</g>",
     ]
     return css, svg
@@ -515,6 +541,170 @@ def conveyor() -> tuple[list[str], list[str]]:
     return css, svg
 
 
+# ---------------------------------------------------------------- oil tear
+
+TEAR_PERIOD = 2 * PERIOD
+"""
+Seconds per tear (12 s): one tear every two gear turns. It is the longest cycle
+in the machine, so the whole scene repeats every 12 s.
+"""
+
+TEAR_EYE = (-24.0, -610.0)
+TEAR_DRIP = (204.0, -296.0)
+TEAR_LAND = (204.0, 150.0)
+"""
+Where the tear forms (the drop's tip, on the grey ring of Godot's right eye, at
+7 o'clock, half way across the ring; the drop hangs below it), where it drips
+(the drop's origin, on the face's lower edge above gear 1) and where it lands
+(the top of gear 1), in the gears ``<svg>``'s units.
+
+The logo is drawn in its own ``<svg>``, so the tear can't be placed in the
+logo's units. Both ``<svg>``s are centred in ``#loading`` and stacked, the logo
+1024 x 414 px and the gears ``<svg>`` WIDTH (829) px wide, both fixed: so the eye
+sits at a fixed point in the gears ``<svg>``'s units, above its top edge (it has
+``overflow: visible``). The points were measured in Chromium at 1280 x 720 on
+the real page: screenshots of the logo alone and of the gears alone, with each
+pixel mapped to these units through the gears ``<svg>``'s box and ``viewBox``.
+The start is the middle of the grey ring (between the pupil, radius 20.47 in the
+logo's units, and the face's eye hole, radius 30.84) on the line from the hole's
+centre at 7 o'clock, mapped the same way.
+If either size changes, measure them again;
+``test_oil_tear_follows_the_face_onto_gear_1`` fails before the drop misses.
+Neither ``<svg>`` may shrink in a short window (``flex-shrink: 0``, in
+``build_css()``): the logo would get smaller and the drop would form on the
+forehead.
+"""
+
+TEAR_DROP = "M0 -48 C11 -25 28 -4 28 14 A28 28 0 0 1 -28 14 C-28 -4 -11 -25 0 -48 Z"
+"""The drop, 56 x 90 units (about 16 x 26 px), drawn round its own origin."""
+
+TEAR_TIP = 48.0
+"""
+How far the drop's tip is above its origin (its path starts at ``M0 -48``). The
+drop is scaled about its origin, so to keep the tip still while the drop grows
+or stretches, the origin is moved TEAR_TIP x the y scale below the tip.
+"""
+
+TEAR_SHINE = (-11.0, 7.0, 5.5, 10.0)
+"""The drop's shine: an ellipse's centre and radii, in the drop's units."""
+
+TEAR_OUTLINE = 4.0
+"""Grey outline of the drop and the droplets, so they show on the black face."""
+
+TEAR_FORMED, TEAR_RUN, TEAR_HANG, TEAR_FALL, TEAR_HIT = 0.8, 1.2, 2.6, 2.9, 3.35
+"""
+The tear's timeline, in seconds into its cycle: it grows under the eye until
+TEAR_FORMED, waits, runs down the cheek from TEAR_RUN, hangs at the face's edge
+and stretches from TEAR_HANG, falls from TEAR_FALL and lands at TEAR_HIT.
+"""
+
+TEAR_FLATTEN = 0.06
+"""Seconds the drop takes to flatten and vanish when it lands."""
+
+SPLASH_TIME = 0.55
+"""Seconds the splash droplets fly and fade."""
+
+SPLASH = (
+    (-80.0, -55.0, 11.0),
+    (-35.0, -100.0, 10.0),
+    (30.0, -105.0, 10.0),
+    (80.0, -65.0, 11.0),
+    (105.0, -15.0, 8.0),
+)
+"""Splash droplets: where each flies to from the landing spot, and its radius."""
+
+EASE_IN = "cubic-bezier(0.55, 0, 1, 0.45)"
+"""Speeding up: running down the cheek and falling."""
+
+EASE_OUT = "cubic-bezier(0.2, 0.8, 0.4, 1)"
+"""Slowing down: the splash droplets."""
+
+
+def tear_stop(seconds: float) -> str:
+    """
+    A keyframe selector for a time in the tear's cycle.
+
+    Args:
+        seconds: Seconds into the 12 s cycle.
+
+    Returns:
+        str: The stop, e.g. ``27.917%``.
+    """
+    return f"{100 * seconds / TEAR_PERIOD:.3f}%"
+
+
+def tear() -> tuple[list[str], list[str]]:
+    """
+    The oil tear: a drop from Godot's right eye onto gear 1, and its splash.
+
+    One tear per TEAR_PERIOD. The drop is black, as it is oil, with a grey
+    outline and shine so it shows on the black face. It is drawn last, over the
+    face and the gears; the logo itself is not changed.
+
+    Returns:
+        tuple[list[str], list[str]]: CSS rules and SVG lines.
+    """
+    (ex, ey), (dx, dy), (lx, ly) = TEAR_EYE, TEAR_DRIP, TEAR_LAND
+    # Half-way down the cheek, a little to the right: a slight curve, like the face.
+    mx, my = (ex + dx) / 2 + 18, (ey + TEAR_TIP + dy) / 2
+
+    def at(x: float, y: float, sx: float, sy: float) -> str:
+        return f"transform: translate({x:g}px, {y:g}px) scale({sx:g}, {sy:g});"
+
+    def hung(x: float, tip_y: float, sx: float, sy: float) -> str:
+        # The tip stays at tip_y however the drop is scaled. Between two stops
+        # both the origin and the scale change linearly, so it stays there in
+        # between too.
+        return at(x, tip_y + TEAR_TIP * sy, sx, sy)
+
+    landed = TEAR_HIT + TEAR_FLATTEN
+    drop = (
+        "@keyframes tear-drop { "
+        f"0% {{ {hung(ex, ey, 0, 0)} opacity: 1; }} "
+        f"{tear_stop(TEAR_FORMED)} {{ {hung(ex, ey, 1, 1)} }} "
+        f"{tear_stop(TEAR_RUN)} {{ {hung(ex, ey, 1, 1)} animation-timing-function: {EASE_IN}; }} "
+        f"{tear_stop((TEAR_RUN + TEAR_HANG) / 2)} {{ {at(mx, my, 1, 1.1)} }} "
+        f"{tear_stop(TEAR_HANG)} {{ {at(dx, dy, 1, 1)} }} "
+        # It hangs from the face's edge by its tip while it stretches.
+        f"{tear_stop(TEAR_FALL)} {{ {hung(dx, dy - TEAR_TIP, 0.9, 1.3)} animation-timing-function: {EASE_IN}; }} "
+        f"{tear_stop(TEAR_HIT)} {{ {at(lx, ly, 0.8, 1.4)} opacity: 1; }} "
+        f"{tear_stop(landed)} {{ {at(lx, ly, 1.6, 0.3)} opacity: 0; }} "
+        f"100% {{ {at(lx, ly, 0, 0)} opacity: 0; }} }}"
+    )
+    css = [
+        drop,
+        f".machine .anim.tear {{ animation-duration: {TEAR_PERIOD:g}s; }}",
+        ".tear-drop { animation-name: tear-drop; }",
+    ]
+    burst = TEAR_HIT + 0.01
+    for number, (fx, fy, _) in enumerate(SPLASH, start=1):
+        css += [
+            f"@keyframes tear-splash-{number} {{ "
+            f"0%, {tear_stop(TEAR_HIT)} {{ transform: translate(0px, 0px); opacity: 0; }} "
+            f"{tear_stop(burst)} {{ transform: translate(0px, 0px); opacity: 1; "
+            f"animation-timing-function: {EASE_OUT}; }} "
+            f"{tear_stop(TEAR_HIT + SPLASH_TIME)}, 100% {{ "
+            f"transform: translate({fx:g}px, {fy:g}px); opacity: 0; }} }}",
+            f".tear-splash.s{number} {{ animation-name: tear-splash-{number}; }}",
+        ]
+
+    outline = f'stroke="{BG}" stroke-width="{TEAR_OUTLINE:g}"'
+    sx, sy, srx, sry = TEAR_SHINE
+    svg = [
+        '<g class="oil-tear">',
+        *(
+            f'  <circle class="tear-splash s{number} anim tear" cx="{lx:g}" cy="{ly:g}" r="{r:g}" '
+            f'fill="{BLACK}" {outline}/>'
+            for number, (_, _, r) in enumerate(SPLASH, start=1)
+        ),
+        f'  <g class="tear-drop anim tear"><path d="{TEAR_DROP}" fill="{BLACK}" {outline} '
+        f'stroke-linejoin="round"/><ellipse cx="{sx:g}" cy="{sy:g}" rx="{srx:g}" ry="{sry:g}" '
+        f'fill="{BG}"/></g>',
+        "</g>",
+    ]
+    return css, svg
+
+
 # ---------------------------------------------------------------- blocks
 
 
@@ -527,13 +717,18 @@ def build_css() -> list[str]:
     """
     pump_css, _ = pump()
     conveyor_css, _ = conveyor()
+    tear_css, _ = tear()
     css = [
         "/* Loading-screen machine (#1382), written by .github/scripts/build_loading_machine.py */",
         ".machine * { transform-box: view-box; }",
         f".machine .anim {{ animation-duration: {PERIOD:g}s; animation-timing-function: linear; "
         "animation-iteration-count: infinite; }",
+        # #loading is a flex column: in a window shorter than the logo and the gears
+        # (about 700 px) it would squeeze the logo, and the tear would miss the eye.
+        "#loading > svg { flex-shrink: 0; }",
         *pump_css,
         *conveyor_css,
+        *tear_css,
     ]
     validate_css(css)
     return css
@@ -562,9 +757,11 @@ def build_parts() -> list[str]:
     """
     _, pump_svg = pump()
     _, conveyor_svg = conveyor()
+    _, tear_svg = tear()
     return [
         '<g class="machine">',
-        *(f"  {line}" for line in (*pump_svg, *conveyor_svg)),
+        # The tear goes last, so it is drawn over the face and the gears.
+        *(f"  {line}" for line in (*pump_svg, *conveyor_svg, *tear_svg)),
         "</g>",
     ]
 

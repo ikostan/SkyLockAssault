@@ -575,6 +575,28 @@ def test_pump_steam_appears_late_and_clears_for_next_turn(shell_page: Page) -> N
     assert float(first.evaluate("(puff) => getComputedStyle(puff).opacity")) < 0.01
 
 
+@BOTH_SHELLS
+def test_pump_steam_cloud_follows_the_stroke(shell_page: Page) -> None:
+    """Each stroke puts out a cloud of six puffs, and it clears before the next one (#1385)."""
+    _open_shell(shell_page)
+    puffs = shell_page.locator(".pump-puff, .pump-steam")
+    expect(puffs).to_have_count(6)
+
+    def shown(seconds: float) -> int:
+        """How many puffs are clearly seen at a moment of the turn."""
+        _seek(shell_page, seconds)
+        return sum(
+            float(opacity) > 0.3
+            for opacity in puffs.evaluate_all(
+                "puffs => puffs.map(puff => getComputedStyle(puff).opacity)"
+            )
+        )
+
+    assert shown(1.0) == 0
+    assert shown(3.0) >= 4, "a cloud, not two puffs"
+    assert shown(5.99) == 0
+
+
 def _turn_and_offsets(page: Page, seconds: float) -> dict[str, float]:
     """
     Angles of the turning parts and offsets of the belt marks at one moment.
@@ -674,3 +696,165 @@ def test_conveyor_motion_is_continuous_across_a_gear_turn(shell_page: Page) -> N
         # allowing for less than 0.2 SVG units of travel in 2 ms.
         phase_change = math.remainder(after[belt] - before[belt], dash_pair)
         assert abs(phase_change) < 0.25, belt
+
+
+ON_LOGO = """([x, y]) => {
+    // Whether the logo paints this page point: each path's fill, tested in the
+    // path's own units, so the face's holes (the eyes' grey rings) don't count.
+    const logo = document.querySelector("#loading svg");
+    return [...logo.querySelectorAll("path")].some(path => {
+        const point = new DOMPoint(x, y).matrixTransform(path.getScreenCTM().inverse());
+        return path.isPointInFill(point);
+    });
+}"""
+"""Whether a page point is on the Godot logo's black shapes."""
+
+
+def _drop_tip(page: Page) -> tuple[float, float]:
+    """
+    Where the oil drop's tip is on the page, in CSS pixels.
+
+    Args:
+        page: The open shell page, its animations paused.
+
+    Returns:
+        tuple[float, float]: The point on the page where the drop's path starts
+        (``M0 -48``), wherever the drop is and however it is scaled.
+    """
+    return tuple(page.locator(".tear-drop").evaluate("""drop => {
+                const tip = new DOMPoint(0, -48).matrixTransform(drop.getScreenCTM());
+                return [tip.x, tip.y];
+            }"""))
+
+
+def _drop_point(page: Page) -> tuple[float, float]:
+    """
+    Where the oil drop is on the page: its own origin, in CSS pixels.
+
+    The drop is drawn round its origin and placed with ``translate()``, so this
+    is the point the generator moves (TEAR_EYE, TEAR_DRIP, TEAR_LAND), whatever
+    its stretch.
+
+    Args:
+        page: The open shell page, its animations paused.
+
+    Returns:
+        tuple[float, float]: The point on the page.
+    """
+    return tuple(
+        page.locator(".tear-drop").evaluate(
+            "drop => { const m = drop.getScreenCTM(); return [m.e, m.f]; }"
+        )
+    )
+
+
+def _assert_tear_starts_on_the_right_eye(page: Page) -> None:
+    """
+    The drop's tip is on the right eye's grey ring at 7 o'clock, and stays still while the drop grows.
+
+    Args:
+        page: The open shell page.
+    """
+    logo = page.locator("#loading svg").first
+    drop = page.locator(".tear-drop")
+    # Right eye: the logo's right pupil, the last path in its last group.
+    pupil_box = logo.locator(":scope > g > path").last.bounding_box()
+    assert pupil_box and pupil_box["width"] == pytest.approx(43.7, abs=1)
+    eye_x = pupil_box["x"] + pupil_box["width"] / 2
+    eye_y = pupil_box["y"] + pupil_box["height"] / 2
+    pupil_r = pupil_box["width"] / 2
+
+    _seek(page, 0.5)
+    x, y = _drop_tip(page)
+    assert drop.evaluate(PAINTED)
+    # The drop hangs below its tip, on the face.
+    assert _drop_point(page)[1] > y
+    # On the eye's grey ring: off the pupil and the face, close round the pupil.
+    assert pupil_r < math.dist((x, y), (eye_x, eye_y)) < 1.5 * pupil_r
+    assert not page.evaluate(ON_LOGO, [x, y]), "on the grey ring"
+    # At 7 o'clock round the eye, read like a watch: 12 up, clockwise.
+    hours = math.degrees(math.atan2(x - eye_x, eye_y - y)) % 360 / 30
+    assert hours == pytest.approx(7, abs=0.5), f"at {hours:.1f} o'clock"
+
+    # The tip doesn't move while the drop grows and waits, before it runs.
+    for seconds in (0.1, 0.3, 0.8, 1.15):
+        _seek(page, seconds)
+        assert _drop_tip(page) == pytest.approx(
+            (x, y), abs=0.3
+        ), f"tip moved at {seconds} s"
+
+
+@BOTH_SHELLS
+def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
+    """The drop forms at 7 o'clock on the right eye's ring, drips from the face's edge, lands on gear 1, then hides (#1385)."""
+    _open_shell(shell_page)
+    logo = shell_page.locator("#loading svg").first
+    gears = shell_page.locator("#loading svg").nth(1)
+    drop = shell_page.locator(".tear-drop")
+
+    # The tear's points were measured for these sizes: a change must fail here,
+    # not make the drop miss the face or the gear.
+    assert (logo.get_attribute("width"), logo.get_attribute("height")) == (
+        "1024",
+        "414",
+    )
+    assert gears.get_attribute("width") == "829"
+    logo_box, gears_box = logo.bounding_box(), gears.bounding_box()
+    assert logo_box and gears_box
+    assert (logo_box["width"], logo_box["height"]) == pytest.approx(
+        (1024, 414), abs=0.5
+    )
+    assert gears_box["width"] == pytest.approx(829, abs=0.5)
+
+    _assert_tear_starts_on_the_right_eye(shell_page)
+
+    _seek(shell_page, 2.7)
+    box = drop.bounding_box()
+    assert box
+    middle = box["x"] + box["width"] / 2
+    assert shell_page.evaluate(ON_LOGO, [middle, box["y"] + 3]), "hanging from the face"
+    assert not shell_page.evaluate(
+        ON_LOGO, [middle, box["y"] + box["height"] + 4]
+    ), "at the face's lower edge"
+
+    gear_x, gear_y = _centre(shell_page, ".g1")
+    # Gear 1's tip radius, 149.3 units, in CSS pixels.
+    gear_r = 149.3 * gears_box["width"] / 2860
+    _seek(shell_page, 3.3)
+    x, y = _drop_point(shell_page)
+    assert abs(x - gear_x) < gear_r and y < gear_y - gear_r, "falling over gear 1"
+    # It speeds up to the end of its fall, so take the moment it lands.
+    _seek(shell_page, 3.35)
+    x, y = _drop_point(shell_page)
+    assert math.dist((x, y), (gear_x, gear_y)) < gear_r, "landing on gear 1"
+
+    _seek(shell_page, 3.5)
+    expect(shell_page.locator(".tear-splash")).to_have_count(5)
+    assert all(
+        splash.evaluate(PAINTED) for splash in shell_page.locator(".tear-splash").all()
+    ), "the splash shows"
+
+    for seconds in (4, 6, 9, 11.99):
+        _seek(shell_page, seconds)
+        for part in (".tear-drop", ".tear-splash"):
+            for element in shell_page.locator(part).all():
+                assert not element.evaluate(PAINTED), f"{part} seen at {seconds} s"
+
+
+@BOTH_SHELLS
+@pytest.mark.parametrize("height", [650, 600, 500])
+def test_oil_tear_stays_on_the_eye_in_a_short_window(
+    shell_page: Page, height: int
+) -> None:
+    """A window shorter than the loading screen doesn't squeeze the logo, so the tear still starts on the eye (#1385)."""
+    shell_page.set_viewport_size({"width": 1280, "height": height})
+    _open_shell(shell_page)
+    logo_box = shell_page.locator("#loading svg").first.bounding_box()
+    gears_box = shell_page.locator("#loading svg").nth(1).bounding_box()
+
+    assert logo_box and gears_box
+    assert (logo_box["width"], logo_box["height"]) == pytest.approx(
+        (1024, 414), abs=0.5
+    ), "the logo was squeezed"
+    assert gears_box["width"] == pytest.approx(829, abs=0.5)
+    _assert_tear_starts_on_the_right_eye(shell_page)
