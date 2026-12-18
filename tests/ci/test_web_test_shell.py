@@ -421,7 +421,7 @@ def _centre(page: Page, selector: str) -> tuple[float, float]:
 
 @BOTH_SHELLS
 def test_loading_machine_renders(shell_page: Page) -> None:
-    """The bigger gears and the pump are drawn and fit in a 1280 x 720 window (#1383)."""
+    """The gears, pump, conveyor and drive belt are drawn and fit in a 1280 x 720 window (#1383, #1384)."""
     _open_shell(shell_page)
     gears = shell_page.locator("#loading svg").nth(1)
 
@@ -433,6 +433,13 @@ def test_loading_machine_renders(shell_page: Page) -> None:
         ".pump-head",
         ".pump-spring",
         ".pump-needle",
+        ".conveyor",
+        ".conveyor-roller.left",
+        ".conveyor-roller.right",
+        ".belt-marks",
+        ".drive",
+        ".drive-pulley",
+        ".drive-marks",
     ):
         box = shell_page.locator(part).first.bounding_box()
         assert box and box["width"] > 0 and box["height"] > 0, part
@@ -529,3 +536,82 @@ def test_pump_steam_appears_late_and_clears_for_next_turn(shell_page: Page) -> N
     # Just before the turn ends: at exactly 6 s the next turn's 0% stop already shows 0.
     _seek(shell_page, 5.99)
     assert float(first.evaluate("(puff) => getComputedStyle(puff).opacity")) < 0.01
+
+
+def _turn_and_offsets(page: Page, seconds: float) -> dict[str, float]:
+    """
+    Angles of the turning parts and offsets of the belt marks at one moment.
+
+    Args:
+        page: The open shell page.
+        seconds: Time into the gear's turn to pause every animation at.
+
+    Returns:
+        dict[str, float]: Screen angles in degrees (y points down, so a rising
+        angle is clockwise on screen) and ``stroke-dashoffset`` in px.
+    """
+    _seek(page, seconds)
+    return page.evaluate("""() => {
+            const angle = selector => {
+                const m = new DOMMatrixReadOnly(
+                    getComputedStyle(document.querySelector(selector)).transform
+                );
+                return Math.atan2(m.b, m.a) * 180 / Math.PI;
+            };
+            // Gear 5 is drawn in a y-flipped group: follow its x axis on screen.
+            const gear = document.querySelector(".g5").getScreenCTM();
+            const offset = selector => parseFloat(
+                getComputedStyle(document.querySelector(selector)).strokeDashoffset
+            );
+            return {
+                gear5: Math.atan2(gear.b, gear.a) * 180 / Math.PI,
+                left: angle(".conveyor-roller.left"),
+                right: angle(".conveyor-roller.right"),
+                pulley: angle(".drive-pulley"),
+                belt: offset(".belt-marks"),
+                drive: offset(".drive-marks"),
+            };
+        }""")
+
+
+def _turned(before: float, after: float) -> float:
+    """Signed turn between two angles in degrees, in -180..180."""
+    return (after - before + 180) % 360 - 180
+
+
+@BOTH_SHELLS
+def test_conveyor_is_driven_by_gear_5(shell_page: Page) -> None:
+    """Gear 5's pulley turns with gear 5; the crossed belt turns the rollers the other way (#1384)."""
+    _open_shell(shell_page)
+    start = _turn_and_offsets(shell_page, 0)
+    later = _turn_and_offsets(shell_page, 0.25)
+
+    # 0.25 s of a 6 s turn: gear 5 and its pulley -15 degrees (counter-clockwise),
+    # the rollers 3 times as far the other way, +45 degrees (clockwise).
+    assert _turned(start["gear5"], later["gear5"]) == pytest.approx(-15, abs=1)
+    assert _turned(start["pulley"], later["pulley"]) == pytest.approx(-15, abs=1)
+    assert _turned(start["left"], later["left"]) == pytest.approx(45, abs=1)
+    assert _turned(start["right"], later["right"]) == pytest.approx(45, abs=1)
+
+
+@BOTH_SHELLS
+def test_belt_marks_move_with_the_belts(shell_page: Page) -> None:
+    """The conveyor's top marks move right at gear 5's tip speed; the drive marks at the pulleys' (#1384)."""
+    _open_shell(shell_page)
+    start = _turn_and_offsets(shell_page, 0)
+    later = _turn_and_offsets(shell_page, 0.5)
+    top = shell_page.evaluate("""() => {
+            const path = document.querySelector(".belt-marks");
+            const a = path.getPointAtLength(0), b = path.getPointAtLength(10);
+            return [b.x - a.x, b.y - a.y];
+        }""")
+
+    # A falling dash offset moves the marks forward along the path, which runs
+    # right along the conveyor's top.
+    assert top[0] == pytest.approx(10, abs=0.01) and top[1] == pytest.approx(
+        0, abs=0.01
+    )
+    belt_speed = (start["belt"] - later["belt"]) / 0.5
+    drive_speed = (start["drive"] - later["drive"]) / 0.5
+    assert belt_speed == pytest.approx(2 * math.pi * 92.2 / 6, abs=0.5)
+    assert drive_speed == pytest.approx(2 * math.pi * 45 / 6, abs=0.5)

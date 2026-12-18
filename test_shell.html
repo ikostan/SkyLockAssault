@@ -131,6 +131,16 @@
           .pump-needle { animation-name: pump-needle; transform-origin: -330px 115px; }
           .pump-puff { animation-name: pump-puff; transform-box: fill-box; transform-origin: center; }
           .pump-puff.late { animation-delay: -0.35s; }
+          @keyframes belt-run { 0% { stroke-dashoffset: 0px; } 100% { stroke-dashoffset: -579.3097px; } }
+          @keyframes roller-turn { 0% { transform: rotate(0deg); } 100% { transform: rotate(1080deg); } }
+          @keyframes drive-run { 0% { stroke-dashoffset: 0px; } 100% { stroke-dashoffset: -282.7433px; } }
+          @keyframes drive-pulley { 0% { transform: rotate(0deg); } 100% { transform: rotate(-360deg); } }
+          .belt-marks { animation-name: belt-run; }
+          .conveyor-roller { animation-name: roller-turn; }
+          .conveyor-roller.left { transform-origin: 1049.87px 791.93px; }
+          .conveyor-roller.right { transform-origin: 1688.53px 791.93px; }
+          .drive-marks { animation-name: drive-run; }
+          .drive-pulley { animation-name: drive-pulley; transform-origin: 1100.5px 653px; }
           /* LOADING-MACHINE:CSS:END */
 
         /* Grayed out background backdrop & left-aligned modal */
@@ -264,6 +274,20 @@
                 <rect x="-550" y="133" width="26" height="70" fill="#000"/>
                 <circle class="pump-puff anim" cx="-537" cy="108" r="20" fill="#5a5a5a"/>
                 <circle class="pump-puff anim late" cx="-527" cy="98" r="14" fill="#5a5a5a"/>
+              </g>
+              <g class="conveyor">
+                <path d="M1049.87 791.93 L1009.87 925 M1688.53 791.93 L1718.53 925" fill="none" stroke="#000" stroke-width="14"/>
+                <rect x="979.87" y="918" width="768.66" height="14" rx="7" fill="#000"/>
+                <path d="M1049.87 753.20 L1688.53 753.20 A38.73 38.73 0 0 1 1688.53 830.67 L1049.87 830.67 A38.73 38.73 0 0 1 1049.87 753.20 Z" fill="none" stroke="#000" stroke-width="16"/>
+                <path class="belt-marks anim" d="M1049.87 753.20 L1688.53 753.20 A38.73 38.73 0 0 1 1688.53 830.67 L1049.87 830.67 A38.73 38.73 0 0 1 1049.87 753.20 Z" fill="none" stroke="#3d3d3d" stroke-width="4" stroke-dasharray="36.2069 36.2069"/>
+                <g class="conveyor-roller left anim"><circle cx="1049.87" cy="791.93" r="30.73" fill="#000"/><circle cx="1049.87" cy="791.93" r="16.90" fill="#3d3d3d"/><circle cx="1049.87" cy="791.93" r="7.68" fill="#000"/><rect x="1046.87" y="775.03" width="6" height="9.22" fill="#000"/><circle cx="1049.87" cy="791.93" r="15" fill="#000"/></g>
+                <g class="conveyor-roller right anim"><circle cx="1688.53" cy="791.93" r="30.73" fill="#000"/><circle cx="1688.53" cy="791.93" r="16.90" fill="#3d3d3d"/><circle cx="1688.53" cy="791.93" r="7.68" fill="#000"/><rect x="1685.53" y="775.03" width="6" height="9.22" fill="#000"/></g>
+              </g>
+              <g class="drive">
+                <g class="drive-pulley anim"><circle cx="1100.50" cy="653.00" r="45.00" fill="#000"/><circle cx="1100.50" cy="653.00" r="24.75" fill="#3d3d3d"/><circle cx="1100.50" cy="653.00" r="11.25" fill="#000"/><rect x="1097.50" y="628.25" width="6" height="13.50" fill="#000"/></g>
+                <path d="M1055.60 656.07 L1064.83 790.91 A15 15 0 1 1 1039.07 781.52 L1132.89 684.24 A45 45 0 1 0 1055.60 656.07 Z" fill="none" stroke="#000" stroke-width="24" stroke-linejoin="round"/>
+                <path d="M1055.60 656.07 L1064.83 790.91 A15 15 0 1 1 1039.07 781.52 L1132.89 684.24 A45 45 0 1 0 1055.60 656.07 Z" fill="none" stroke="#3d3d3d" stroke-width="16" stroke-linejoin="round"/>
+                <path class="drive-marks anim" d="M1055.60 656.07 L1064.83 790.91 A15 15 0 1 1 1039.07 781.52 L1132.89 684.24 A45 45 0 1 0 1055.60 656.07 Z" fill="none" stroke="#000" stroke-width="8" stroke-dasharray="28.2743 28.2743"/>
               </g>
             </g>
             <!-- LOADING-MACHINE:PARTS:END -->
