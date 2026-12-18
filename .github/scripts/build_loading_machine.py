@@ -572,7 +572,7 @@ If either size changes, measure them again;
 ``test_oil_tear_follows_the_face_onto_gear_1`` fails before the drop misses.
 Neither ``<svg>`` may shrink in a short window (``flex-shrink: 0``, in
 ``build_css()``): the logo would get smaller and the drop would form on the
-forehead.
+forehead. In such a window the bottom is cut off; the top stays in view.
 """
 
 TEAR_DROP = "M0 -48 C11 -25 28 -4 28 14 A28 28 0 0 1 -28 14 C-28 -4 -11 -25 0 -48 Z"
@@ -726,6 +726,15 @@ def build_css() -> list[str]:
         # #loading is a flex column: in a window shorter than the logo and the gears
         # (about 700 px) it would squeeze the logo, and the tear would miss the eye.
         "#loading > svg { flex-shrink: 0; }",
+        # Centred when it fits; when it doesn't, its top stays in the window and only
+        # the bottom is cut off. Auto margins share out free space but never go below
+        # 0, while justify-content: center overflows at both ends, and the page's
+        # overflow: hidden keeps the cut-off top out of reach (CodeRabbit, #1397).
+        # justify-content: safe center needs Chrome/Edge 115+; the README supports 90+.
+        # These come after the page's own #loading rule, so they win over it.
+        "#loading { justify-content: flex-start; }",
+        "#loading > :first-child { margin-top: auto; }",
+        "#loading > :last-child { margin-bottom: auto; }",
         *pump_css,
         *conveyor_css,
         *tear_css,

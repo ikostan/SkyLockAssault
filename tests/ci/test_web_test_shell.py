@@ -846,7 +846,7 @@ def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
 def test_oil_tear_stays_on_the_eye_in_a_short_window(
     shell_page: Page, height: int
 ) -> None:
-    """A window shorter than the loading screen doesn't squeeze the logo, so the tear still starts on the eye (#1385)."""
+    """A window shorter than the loading screen doesn't squeeze the logo or cut its top, so the tear still starts on the eye (#1385)."""
     shell_page.set_viewport_size({"width": 1280, "height": height})
     _open_shell(shell_page)
     logo_box = shell_page.locator("#loading svg").first.bounding_box()
@@ -857,4 +857,34 @@ def test_oil_tear_stays_on_the_eye_in_a_short_window(
         (1024, 414), abs=0.5
     ), "the logo was squeezed"
     assert gears_box["width"] == pytest.approx(829, abs=0.5)
+    # The page can't be scrolled (overflow: hidden): only the bottom may be cut
+    # off, never the top (CodeRabbit, #1397).
+    assert logo_box["y"] == pytest.approx(5, abs=0.5), "top at #loading's padding"
+    assert gears_box["y"] + gears_box["height"] > height, "the bottom is cut off"
     _assert_tear_starts_on_the_right_eye(shell_page)
+
+
+LOADING_GAPS = """() => {
+    // Space above the logo and below the gears, inside #loading's padding.
+    const loading = document.querySelector("#loading");
+    const [logo, gears] = loading.querySelectorAll(":scope > svg");
+    const box = loading.getBoundingClientRect(), padding = 5;
+    return [
+        logo.getBoundingClientRect().top - box.top - padding,
+        box.bottom - padding - gears.getBoundingClientRect().bottom,
+    ];
+}"""
+"""The free space above and below the loading content, in CSS pixels."""
+
+
+@BOTH_SHELLS
+@pytest.mark.parametrize("height", [1080, 900, 720])
+def test_loading_screen_is_centred_when_it_fits(shell_page: Page, height: int) -> None:
+    """In a window tall enough for it, the loading content stays centred (#1397)."""
+    shell_page.set_viewport_size({"width": 1280, "height": height})
+    _open_shell(shell_page)
+
+    above, below = shell_page.evaluate(LOADING_GAPS)
+
+    assert above > 0 and below > 0
+    assert above == pytest.approx(below, abs=0.5)

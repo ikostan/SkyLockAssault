@@ -113,8 +113,13 @@ If either size changes, measure them again;
 `test_oil_tear_follows_the_face_onto_gear_1` fails first. Neither `<svg>` may
 shrink: `#loading` is a flex column, and in a window shorter than about 700 px
 it used to squeeze the logo (to 322 px high at 600 px) but not the gears, which
-put the drop between the eyes. The generated CSS sets `flex-shrink: 0` on both,
-so a short window cuts off the bottom instead;
-`test_oil_tear_stays_on_the_eye_in_a_short_window` checks 650, 600 and 500 px.
-Everything fits in a 1280 x 720 window; a window shorter than about 720 px cuts
+put the drop between the eyes. The generated CSS sets `flex-shrink: 0` on both.
+It also centres the content with auto margins instead of the page's
+`justify-content: center`: centred when it fits, and in a shorter window its top
+stays in view and only the bottom is cut off. With `center`, a short window cut
+off both ends, and the page's `overflow: hidden` kept the top out of reach
+(`justify-content: safe center` would do the same but needs Chrome/Edge 115+).
+`test_oil_tear_stays_on_the_eye_in_a_short_window` checks 650, 600 and 500 px,
+and `test_loading_screen_is_centred_when_it_fits` checks 1080, 900 and 720 px.
+Everything fits in a 1280 x 720 window; a window shorter than about 700 px cuts
 off the bottom.
