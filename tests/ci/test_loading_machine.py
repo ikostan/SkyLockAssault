@@ -19,10 +19,10 @@ import math
 import re
 import subprocess
 import sys
-from xml.etree import ElementTree
 from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
+from xml.etree import ElementTree
 
 import pytest
 
