@@ -841,8 +841,21 @@ def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
 
 
 @BOTH_SHELLS
+def test_oil_tear_runs_down_the_cheek_speeding_up(shell_page: Page) -> None:
+    """Every 0.1 s between 1.2 s and 2.6 s the drop moves further than the 0.1 s before (Sourcery, #1397)."""
+    _open_shell(shell_page)
+    points = []
+    for step in range(15):
+        _seek(shell_page, 1.2 + 0.1 * step)
+        points.append(_drop_point(shell_page))
+    steps = [math.dist(a, b) for a, b in zip(points, points[1:])]
+
+    assert all(b > a for a, b in zip(steps, steps[1:])), [round(s, 1) for s in steps]
+
+
+@BOTH_SHELLS
 def test_oil_tear_restarts_only_after_two_gear_turns(shell_page: Page) -> None:
-    """The falling drop has no splash yet and repeats at the same phase after 12 s."""
+    """No splash while the drop falls, no tear at 6.5 s, and the same tear again 12 s later (#1385)."""
     _open_shell(shell_page)
     splash = shell_page.locator(".tear-splash").all()
     assert len(splash) == 5
@@ -921,7 +934,7 @@ def test_loading_screen_is_centred_when_it_fits(shell_page: Page, height: int) -
 def test_loading_screen_recentres_after_resizing_across_fit_boundary(
     shell_page: Page,
 ) -> None:
-    """Resize on the same page: clip the bottom below the fit height, then centre again."""
+    """Resized on one page: centred above the fit height, only the bottom cut off below it, centred again (#1397)."""
     height = 900
     shell_page.set_viewport_size({"width": 1280, "height": height})
     _open_shell(shell_page)

@@ -594,12 +594,21 @@ TEAR_OUTLINE = 4.0
 TEAR_FORMED, TEAR_RUN, TEAR_HANG, TEAR_FALL, TEAR_HIT = 0.8, 1.2, 2.6, 2.9, 3.35
 """
 The tear's timeline, in seconds into its cycle: it grows under the eye until
-TEAR_FORMED, waits, runs down the cheek from TEAR_RUN, hangs at the face's edge
+TEAR_FORMED, waits, runs down the cheek from TEAR_RUN, speeding up evenly all
+the way (RUN_STEPS), hangs at the face's edge
 and stretches from TEAR_HANG, falls from TEAR_FALL and lands at TEAR_HIT.
 """
 
 TEAR_FLATTEN = 0.06
 """Seconds the drop takes to flatten and vanish when it lands."""
+
+RUN_STEPS = 28
+"""
+Keyframes for the run down the cheek (one every 0.05 s). The run is computed:
+it speeds up evenly the whole way from rest, along one smooth curve. A single
+ease-in stop would end half way, at the curve's midpoint, and the drop would
+suddenly slow down there (Sourcery, #1397).
+"""
 
 SPLASH_TIME = 0.55
 """Seconds the splash droplets fly and fade."""
@@ -614,7 +623,7 @@ SPLASH = (
 """Splash droplets: where each flies to from the landing spot, and its radius."""
 
 EASE_IN = "cubic-bezier(0.55, 0, 1, 0.45)"
-"""Speeding up: running down the cheek and falling."""
+"""Speeding up: falling onto gear 1."""
 
 EASE_OUT = "cubic-bezier(0.2, 0.8, 0.4, 1)"
 """Slowing down: the splash droplets."""
@@ -645,8 +654,12 @@ def tear() -> tuple[list[str], list[str]]:
         tuple[list[str], list[str]]: CSS rules and SVG lines.
     """
     (ex, ey), (dx, dy), (lx, ly) = TEAR_EYE, TEAR_DRIP, TEAR_LAND
-    # Half-way down the cheek, a little to the right: a slight curve, like the face.
-    mx, my = (ex + dx) / 2 + 18, (ey + TEAR_TIP + dy) / 2
+    # The run starts with the drop hanging below its tip under the eye, and
+    # passes half way down the cheek a little to the right: a slight curve,
+    # like the face. The control point makes the curve go through that point.
+    sx0, sy0 = ex, ey + TEAR_TIP
+    mx, my = (sx0 + dx) / 2 + 18, (sy0 + dy) / 2
+    cx, cy = 2 * mx - (sx0 + dx) / 2, 2 * my - (sy0 + dy) / 2
 
     def at(x: float, y: float, sx: float, sy: float) -> str:
         return f"transform: translate({x:g}px, {y:g}px) scale({sx:g}, {sy:g});"
@@ -657,13 +670,28 @@ def tear() -> tuple[list[str], list[str]]:
         # between too.
         return at(x, tip_y + TEAR_TIP * sy, sx, sy)
 
+    def running(t: float) -> str:
+        # Even speed-up from rest: the share of the curve covered grows with
+        # the square of the time. It stretches most half way.
+        u = ((t - TEAR_RUN) / (TEAR_HANG - TEAR_RUN)) ** 2
+        x = (1 - u) ** 2 * sx0 + 2 * (1 - u) * u * cx + u**2 * dx
+        y = (1 - u) ** 2 * sy0 + 2 * (1 - u) * u * cy + u**2 * dy
+        return at(round(x, 2), round(y, 2), 1, round(1 + 0.4 * u * (1 - u), 4))
+
+    run = " ".join(
+        f"{tear_stop(t)} {{ {running(t)} }}"
+        for t in (
+            TEAR_RUN + (TEAR_HANG - TEAR_RUN) * k / RUN_STEPS
+            for k in range(1, RUN_STEPS)
+        )
+    )
     landed = TEAR_HIT + TEAR_FLATTEN
     drop = (
         "@keyframes tear-drop { "
         f"0% {{ {hung(ex, ey, 0, 0)} opacity: 1; }} "
         f"{tear_stop(TEAR_FORMED)} {{ {hung(ex, ey, 1, 1)} }} "
-        f"{tear_stop(TEAR_RUN)} {{ {hung(ex, ey, 1, 1)} animation-timing-function: {EASE_IN}; }} "
-        f"{tear_stop((TEAR_RUN + TEAR_HANG) / 2)} {{ {at(mx, my, 1, 1.1)} }} "
+        f"{tear_stop(TEAR_RUN)} {{ {hung(ex, ey, 1, 1)} }} "
+        f"{run} "
         f"{tear_stop(TEAR_HANG)} {{ {at(dx, dy, 1, 1)} }} "
         # It hangs from the face's edge by its tip while it stretches.
         f"{tear_stop(TEAR_FALL)} {{ {hung(dx, dy - TEAR_TIP, 0.9, 1.3)} animation-timing-function: {EASE_IN}; }} "

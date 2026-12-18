@@ -939,15 +939,30 @@ def _drop_at(seconds: float) -> tuple[float, float, float, float]:
 
 
 @pytest.mark.parametrize(
-    ("seconds", "selector"),
-    [(0, "0.000%"), (3.35, "27.917%"), (3.36, "28.000%"), (12, "100.000%")],
+    "seconds",
+    [0, 3.35, 3.36, 12],
     ids=["start", "impact", "burst", "end"],
 )
 def test_tear_stop_preserves_impact_and_burst_timing(
-    generator: ModuleType, seconds: float, selector: str
+    generator: ModuleType, seconds: float
 ) -> None:
-    """Keep the stops 10 ms apart distinct and map the cycle to 0–100%."""
-    assert generator.tear_stop(seconds) == selector
+    """A time in the tear's cycle becomes a stop the browser keeps, at that time to within 1 ms (#1385)."""
+    stop = generator.tear_stop(seconds)
+    percent = float(stop[:-1])
+
+    assert generator.STOP.fullmatch(stop), f"{stop!r} is not a percentage stop"
+    assert 0 <= percent <= 100
+    assert percent / 100 * generator.TEAR_PERIOD == pytest.approx(seconds, abs=0.001)
+
+
+def test_tear_stop_keeps_impact_and_burst_apart(generator: ModuleType) -> None:
+    """The landing and the splash's burst, 10 ms apart, get two stops in that order; the cycle runs 0% to 100% (#1385)."""
+    impact = float(generator.tear_stop(generator.TEAR_HIT)[:-1])
+    burst = float(generator.tear_stop(generator.TEAR_HIT + 0.01)[:-1])
+
+    assert impact < burst, "the two stops must not round into one"
+    assert float(generator.tear_stop(0)[:-1]) == 0
+    assert float(generator.tear_stop(generator.TEAR_PERIOD)[:-1]) == 100
 
 
 def test_oil_tear_cycle_divides_12_s(generator: ModuleType) -> None:
@@ -996,7 +1011,7 @@ def test_oil_tear_tip_is_the_drop_path_start(generator: ModuleType) -> None:
 
 
 def test_oil_tear_stops_are_in_order_and_speed_up() -> None:
-    """Stops run forward in time; the run down the cheek and the fall speed up (ease-in)."""
+    """Stops run forward in time; the fall speeds up (ease-in). The run down the cheek is computed (#1385)."""
     stops = _keyframe_stops("tear-drop")
     times = [stop for selectors, _ in stops for stop in selectors]
     eased = [
@@ -1006,7 +1021,25 @@ def test_oil_tear_stops_are_in_order_and_speed_up() -> None:
     ]
 
     assert times == sorted(times) and times[0] == 0 and times[-1] == 100
-    assert eased == pytest.approx([1.2, 2.9], abs=0.001)
+    assert eased == pytest.approx([2.9], abs=0.001)
+
+
+def test_oil_tear_speeds_up_all_the_way_down_the_cheek() -> None:
+    """From 1.2 s to 2.6 s the drop gets faster on every step, from rest, with no sudden slow-down (Sourcery, #1397)."""
+    period = _tear_period()
+    run = []
+    for stops, declarations in _keyframe_stops("tear-drop"):
+        seconds = stops[0] * period / 100
+        if 1.2 - 0.001 <= seconds <= 2.6 + 0.001:
+            match = TRANSLATE_SCALE.search(declarations)
+            assert match and "animation-timing-function" not in declarations
+            run.append((seconds, float(match.group(1)), float(match.group(2))))
+    speeds = [math.dist(a[1:], b[1:]) / (b[0] - a[0]) for a, b in zip(run, run[1:])]
+
+    assert len(run) >= 20, "the run is computed, not one eased stop"
+    assert speeds[0] < 0.05 * speeds[-1], "it starts from rest"
+    assert all(b > a for a, b in zip(speeds, speeds[1:])), [round(v) for v in speeds]
+    assert run[-1][1:] == pytest.approx(TEAR_DRIP, abs=0.01)
 
 
 def test_oil_tear_lands_on_gear_1() -> None:
