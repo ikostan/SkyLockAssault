@@ -31,10 +31,11 @@ exports only the shell page itself.
   #1390, the hopper and crates in #1392.
 - **Oil tear** (#1385): every 12 s a black drop of oil grows from the grey ring
   of the Godot logo's right eye, at 7 o'clock, hanging from its tip, which
-  doesn't move while it grows; then it runs down the cheek, hangs at the face's lower edge, falls
-  onto gear 1 and splashes into five droplets that fade. It is drawn last, over
-  the face and the gears; the logo itself is not changed. It is the only part on
-  a 12 s clock (two gear turns), so the whole scene repeats every 12 s.
+  doesn't move while it grows; then it runs down the cheek, hangs at the face's 
+  lower edge, falls onto gear 1 and splashes into five droplets that fade. It is
+  drawn last, over the face and the gears; the logo itself is not changed. It is
+  the only part on a 12 s clock (two gear turns), so the whole scene repeats every
+  12 s.
 
 ## One source: the generator
 
