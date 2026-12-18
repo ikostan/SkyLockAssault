@@ -517,12 +517,16 @@ def _path_length(steps: list[tuple[str, list[float]]]) -> float:
         steps: Path commands from ``_path``.
 
     Returns:
-        float: The path's length; an arc's angle comes from its chord and flags.
+        float: The path's length, including the line ``Z`` draws back to the
+        start; an arc's angle comes from its chord and flags.
     """
-    length, here = 0.0, (0.0, 0.0)
+    length, here, start = 0.0, (0.0, 0.0), (0.0, 0.0)
     for command, numbers in steps:
         if command == "M":
-            here = (numbers[0], numbers[1])
+            here = start = (numbers[0], numbers[1])
+        elif command == "Z":
+            length += math.dist(here, start)
+            here = start
         elif command == "L":
             length += math.dist(here, numbers)
             here = (numbers[0], numbers[1])
@@ -650,8 +654,15 @@ def test_drive_belt_runs_at_the_same_speed_on_both_pulleys(
 )
 def test_belt_marks_loop_without_a_seam(css_class: str, animation: str) -> None:
     """Each belt is a whole number of mark pairs long, and moves whole pairs per gear turn."""
+    steps = _path(css_class)
     pattern = _dash_pattern(css_class)
-    pairs_round = _path_length(_path(css_class)) / pattern
+    pairs_round = _path_length(steps) / pattern
+    last = [numbers[-2:] for command, numbers in steps if command in "LA"][-1]
+
+    # The belt closes on itself: Z adds no segment, so no mark is cut short there
+    # (Sourcery, #1393). _path_length counts a Z segment anyway.
+    assert steps[-1][0] == "Z"
+    assert last == pytest.approx(steps[0][1], abs=0.01)
     pairs_per_turn = -_keyframe_end(animation, "stroke-dashoffset") / pattern
 
     assert pairs_round == pytest.approx(round(pairs_round), abs=0.01)
