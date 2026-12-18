@@ -1011,7 +1011,7 @@ def test_oil_tear_tip_is_the_drop_path_start(generator: ModuleType) -> None:
 
 
 def test_oil_tear_stops_are_in_order_and_speed_up() -> None:
-    """Stops run forward in time; the run down the cheek and the fall speed up (ease-in)."""
+    """Stops run forward in time; the fall speeds up (ease-in). The run down the cheek is computed (#1385)."""
     stops = _keyframe_stops("tear-drop")
     times = [stop for selectors, _ in stops for stop in selectors]
     eased = [
@@ -1021,7 +1021,25 @@ def test_oil_tear_stops_are_in_order_and_speed_up() -> None:
     ]
 
     assert times == sorted(times) and times[0] == 0 and times[-1] == 100
-    assert eased == pytest.approx([1.2, 2.9], abs=0.001)
+    assert eased == pytest.approx([2.9], abs=0.001)
+
+
+def test_oil_tear_speeds_up_all_the_way_down_the_cheek() -> None:
+    """From 1.2 s to 2.6 s the drop gets faster on every step, from rest, with no sudden slow-down (Sourcery, #1397)."""
+    period = _tear_period()
+    run = []
+    for stops, declarations in _keyframe_stops("tear-drop"):
+        seconds = stops[0] * period / 100
+        if 1.2 - 0.001 <= seconds <= 2.6 + 0.001:
+            match = TRANSLATE_SCALE.search(declarations)
+            assert match and "animation-timing-function" not in declarations
+            run.append((seconds, float(match.group(1)), float(match.group(2))))
+    speeds = [math.dist(a[1:], b[1:]) / (b[0] - a[0]) for a, b in zip(run, run[1:])]
+
+    assert len(run) >= 20, "the run is computed, not one eased stop"
+    assert speeds[0] < 0.05 * speeds[-1], "it starts from rest"
+    assert all(b > a for a, b in zip(speeds, speeds[1:])), [round(v) for v in speeds]
+    assert run[-1][1:] == pytest.approx(TEAR_DRIP, abs=0.01)
 
 
 def test_oil_tear_lands_on_gear_1() -> None:

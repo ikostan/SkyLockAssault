@@ -841,6 +841,19 @@ def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
 
 
 @BOTH_SHELLS
+def test_oil_tear_runs_down_the_cheek_speeding_up(shell_page: Page) -> None:
+    """Every 0.1 s between 1.2 s and 2.6 s the drop moves further than the 0.1 s before (Sourcery, #1397)."""
+    _open_shell(shell_page)
+    points = []
+    for step in range(15):
+        _seek(shell_page, 1.2 + 0.1 * step)
+        points.append(_drop_point(shell_page))
+    steps = [math.dist(a, b) for a, b in zip(points, points[1:])]
+
+    assert all(b > a for a, b in zip(steps, steps[1:])), [round(s, 1) for s in steps]
+
+
+@BOTH_SHELLS
 def test_oil_tear_restarts_only_after_two_gear_turns(shell_page: Page) -> None:
     """No splash while the drop falls, no tear at 6.5 s, and the same tear again 12 s later (#1385)."""
     _open_shell(shell_page)
