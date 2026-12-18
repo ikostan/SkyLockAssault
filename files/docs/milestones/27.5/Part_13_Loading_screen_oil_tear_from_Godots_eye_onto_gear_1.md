@@ -4,12 +4,13 @@
 ## PR Summary
 
 **Title:** Loading screen: oil tear from Godot's eye onto gear 1  
-**PR:** not opened yet  
-**Branch:** `feature/1385-oil-tear` → `main`  
+**PR:** [#1397](https://github.com/ikostan/SkyLockAssault/pull/1397)  
+**Branch:** `loading-screen-oil-tear-from-godots-eye-onto-gear-1` → `main`  
 **Author:** @ikostan  
 **Resolves:**
 
 - [#1385 – [TASK] Loading screen: oil tear from Godot's eye onto gear 1](https://github.com/ikostan/SkyLockAssault/issues/1385)
+- [#1396 – [TASK] Loading screen: more steam from the pump, a cloud of six puffs per stroke](https://github.com/ikostan/SkyLockAssault/issues/1396)
 
 **Milestone:** Milestone 27.5: Separate test-only web code from production builds  
 **Labels:** `web`, `GUI`, `TASK`
@@ -52,6 +53,7 @@ This PR adds, through the generator, a drop of oil that Godot "cries" every 12 s
 
 - `#loading` is a flex column. In a window shorter than about 700 px it squeezed the logo `<svg>` (322 px high instead of 414 at 600 px; the drawing shrinks with it) but not the gears `<svg>`, so the drop, placed in the gears' units, formed between the eyes. @ikostan found this in his own browser window; every render and test here had used 1280 × 720, where nothing is squeezed.
 - The generated CSS now sets `#loading > svg { flex-shrink: 0; }`. Both pictures keep their size, and a short window cuts off the bottom of the machine instead, as #1382 already describes.
+- **Only the bottom, never the top** (CodeRabbit on #1397). With `flex-shrink: 0` and the page's `justify-content: center`, a short window cut off both ends (the logo's top 41 px at 600 px, 91 px at 500 px), and the page's `overflow: hidden` kept the top out of reach. The generated CSS now overrides it: `#loading { justify-content: flex-start; }` and auto margins above the first and below the last child. Auto margins share out free space but never go below 0, so the content is centred when it fits and starts at `#loading`'s 5 px padding when it doesn't. `justify-content: safe center` would do the same, but needs Chrome/Edge 115+ and the README supports 90+. In windows that fit (900 and 720 px) the content sits exactly where it did before.
 
 ### 5. A 12 s part in a 6 s machine
 
@@ -85,7 +87,8 @@ They read the written page, not the generator's constants, except where noted.
   - at 3.3 s it is falling over gear 1; at 3.35 s it is inside gear 1's tip circle;
   - at 3.5 s the 5 droplets show; at 4, 6, 9 and 11.99 s neither the drop nor a droplet is seen (the existing `PAINTED` check).
 - `test_pump_steam_cloud_follows_the_stroke`: six puffs; none seen at 1 s, at least four at 3 s, none just before the turn ends.
-- `test_oil_tear_stays_on_the_eye_in_a_short_window`, at 1280 × 650, 600 and 500: the logo keeps 1024 × 414 and the drop still forms at 7 o'clock on the right eye's ring. Without `flex-shrink: 0` it fails at all three heights.
+- `test_oil_tear_stays_on_the_eye_in_a_short_window`, at 1280 × 650, 600 and 500: the logo keeps 1024 × 414, its top is at `#loading`'s padding (5 px) and only the bottom is cut off, and the drop still forms at 7 o'clock on the right eye's ring. Without `flex-shrink: 0`, or with `justify-content: center` back, it fails at all three heights.
+- `test_loading_screen_is_centred_when_it_fits`, at 1080, 900 and 720: the space above the logo equals the space below the gears.
 - The drop's place is read from its own origin (`getScreenCTM()`), the point the generator moves, not from its box, which changes as it stretches. The eye check is shared by both tests (`_assert_tear_starts_on_the_right_eye()`).
 
 ---
@@ -110,13 +113,13 @@ They read the written page, not the generator's constants, except where noted.
 | State | Result |
 |---|---|
 | Local, `tests/ci/test_loading_machine.py` (Python 3.13) | 73/73 (62 existing, 11 new runs) |
-| Local, `tests/ci/test_web_test_shell.py` (Playwright, Chromium) | 51/51 (41 existing, 10 new runs) |
+| Local, `tests/ci/test_web_test_shell.py` (Playwright, Chromium) | 57/57 (41 existing, 16 new runs) |
 | Local, drift check and player-page check (`tests/ci/test_player_shell.py`) | Pass |
 | Local, all of `tests/ci` | The same 387 failures and errors as on `main` (missing `gdtoolkit`, and a read-only file test that fails as root); none in the loading-screen, shell or player-page tests |
 | Local, `build_loading_machine.py --check` | Exit 0: both pages up to date |
 | Local, Black on the script and the two test files | Clean |
 | Rendered frames (Chromium, animations paused) | Drop on the right eye's ring at 7 o'clock at 0.5 s, on the cheek, hanging at the face's edge, falling onto gear 1; splash at 3.4 s |
-| CI | Not run yet: the branch is not pushed |
+| CI | See #1397 |
 
 **Breaking the code on purpose** (local copy, undone after the run):
 
@@ -128,6 +131,8 @@ They read the written page, not the generator's constants, except where noted.
 | Drop's origin left half way to the tip-held place at 0.8 s (the tip drifts while it grows) | `test_oil_tear_follows_its_timeline`, `test_oil_tear_tip_stays_still_before_it_drops[forming-under-the-eye]`, the tear's browser tests on both pages |
 | Two of the four extra steam puffs removed | `test_pump_puts_out_a_steam_cloud`, `test_pump_steam_cloud_follows_the_stroke` on both pages |
 | `flex-shrink: 0` removed | `test_oil_tear_stays_on_the_eye_in_a_short_window` at 650, 600 and 500 px on both pages |
+| Back to `justify-content: center` (no `flex-start`, no auto margins) | `test_oil_tear_stays_on_the_eye_in_a_short_window` at all three heights on both pages |
+| `flex-start` without the auto margins | `test_loading_screen_is_centred_when_it_fits` at all three heights on both pages |
 | Drip point moved up to (204, −360), mid-face | `test_oil_tear_follows_its_timeline`, and the browser test on both pages |
 | Splash droplets never fade (`opacity: 1` at the end) | `test_oil_tear_splash_bursts_when_the_drop_lands`, and the browser test on both pages |
 | Gears `<svg>` 800 px wide | `test_gears_svg_has_the_fixed_size`, `test_check_reports_all_stale_pages_without_writing`, `test_loading_machine_renders` and the tear's browser test on both pages |
@@ -138,7 +143,7 @@ They read the written page, not the generator's constants, except where noted.
 
 ## Review
 
-No review yet: the PR is not opened.
+- **CodeRabbit** (Minor, functional correctness): in a window shorter than the loading content, `justify-content: center` with `flex-shrink: 0` clipped the top as well as the bottom, out of reach under `overflow: hidden`, contradicting the guide. Fixed with auto margins (Key Changes 4); `test_oil_tear_stays_on_the_eye_in_a_short_window` now checks the top, and `test_loading_screen_is_centred_when_it_fits` was added.
 
 ---
 
@@ -146,7 +151,7 @@ No review yet: the PR is not opened.
 
 - **CI, the web benchmark and the by-hand browser rows** of the #1385 matrix are still to run. Placement (the drop's `translate()` with `transform-box: view-box`) was checked in Chromium only.
 - **The tear's points are measured, not derived.** They depend on the logo (1024 × 414) and the gears `<svg>` (829 px) keeping their sizes; the browser tests fail if either changes or shrinks.
-- **A window shorter than about 700 px cuts off the bottom of the machine** rather than squeezing the logo.
+- **A window shorter than about 700 px cuts off the bottom of the machine** rather than squeezing the logo; the top stays in view.
 - **Rest of #1382:** carts, rails, tunnels and shutters (#1390), hopper and crates (#1392), then Godot's jaw spit (#1386), timed around this tear.
 
 ---
