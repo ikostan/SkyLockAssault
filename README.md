@@ -122,7 +122,8 @@ The game is browser-first and landscape-oriented. Mobile browsers are not suppor
 | 12 | [AI Models Summary Matrix](files/docs/AI_Models_Summary_Matrix.md)                                                                     |
 | 13 | [Performance Benchmark Guide](files/docs/Performance_Benchmark_Guide.md)                                                               |
 | 14 | [Automatic Benchmark Baselines](files/docs/Automatic_Benchmark_Baselines.md)                                                           |
-| 15 | [Milestone notes](files/docs/milestones)                                                                                               |
+| 15 | [Loading Screen Machine](files/docs/Loading_Screen_Machine.md)                                                                         |
+| 16 | [Milestone notes](files/docs/milestones)                                                                                               |
 
 External reference: [Godot Documentation](https://docs.godotengine.org/en/stable/index.html).
 
