@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-18T03:21:00Z",
-  "commit": "a712a56b361bb71f7bbc78fa63aa6b67c1631ea9",
-  "runner": "GitHub Actions 1000047798",
+  "created": "2026-12-18T18:19:27Z",
+  "commit": "f4b024009cd9b0a01cb27b82458d23eda025f228",
+  "runner": "GitHub Actions 1000047892",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -13,25 +13,6 @@
     "reload_object_growth": -3.0
   },
   "history": [
-    {
-      "run_id": "49207359000",
-      "commit": "c193a73f13f3b13fd58545b62fe701c26b6f6f9b",
-      "date": "2026-12-14T04:04:22Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2232.6833333333334,
-        "nodes_avg": 509.0,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -4.0,
-        "frame_p95_ms": 45.6,
-        "frames_over_33.4ms": 1464.0,
-        "proc_worst_avg_ms": 6.7233,
-        "phys_worst_avg_ms": 1.055,
-        "mem_static_growth": 642724.0
-      }
-    },
     {
       "run_id": "49443343837",
       "commit": "3da98eb0cfc93751b0a2d0fde0b9a7997f117e0e",
@@ -107,6 +88,25 @@
         "phys_worst_avg_ms": 0.8133,
         "mem_static_growth": 669432.0
       }
+    },
+    {
+      "run_id": "50355263903",
+      "commit": "f4b024009cd9b0a01cb27b82458d23eda025f228",
+      "date": "2026-12-18T18:19:27Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2224.3166666666666,
+        "nodes_avg": 507.8333333333333,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -4.0,
+        "frame_p95_ms": 43.8,
+        "frames_over_33.4ms": 1508.0,
+        "proc_worst_avg_ms": 6.6917,
+        "phys_worst_avg_ms": 0.8667,
+        "mem_static_growth": 587840.0
+      }
     }
   ],
   "accepted": {
@@ -161,7 +161,8 @@
     "49443343837",
     "49687987161",
     "49942686634",
-    "50213568898"
+    "50213568898",
+    "50355263903"
   ],
   "profile": "web"
 }
