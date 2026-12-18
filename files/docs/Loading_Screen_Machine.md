@@ -22,6 +22,12 @@ exports only the shell page itself.
   are the clock for everything else.
 - **Pump** (#1383): a crank pin on gear 1 drives a rod, a piston, a spring, a
   pressure gauge and a steam puff; one stroke per gear turn.
+- **Conveyor and drive belt** (#1384): a conveyor under gear 5, whose bottom
+  teeth rest on the belt, so the belt runs at gear 5's tip speed. A crossed
+  drive belt from a pulley on gear 5's axle (radius 45) to one on the left
+  roller (radius 15) turns the rollers clockwise, 3 times per gear turn, while
+  gear 5 turns counter-clockwise. The belt runs empty for now: the carts come in
+  #1390, the hopper and crates in #1392.
 
 ## One source: the generator
 
@@ -74,8 +80,13 @@ rule is broken:
    lines, like `pump()`.
 2. Time it off `PERIOD` (one gear turn, 6 s). A computed motion is written as
    `STEPS` keyframes per turn (see `keyframes()`).
-3. Add its CSS to `build_css()` and its SVG to `build_parts()`.
-4. Run the script, then `pytest tests/ci/test_loading_machine.py
+3. A belt's moving marks (`stroke-dashoffset`) must move a whole number of
+   mark pairs per gear turn, and the belt must be a whole number of pairs
+   long, or the marks jump where the path starts and ends. The conveyor's
+   rollers are placed for this (`place_left_roller()`,
+   `place_right_roller()`).
+4. Add its CSS to `build_css()` and its SVG to `build_parts()`.
+5. Run the script, then `pytest tests/ci/test_loading_machine.py
    tests/ci/test_web_test_shell.py`.
 
 ## Size

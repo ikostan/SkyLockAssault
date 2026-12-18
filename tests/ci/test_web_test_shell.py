@@ -419,9 +419,42 @@ def _centre(page: Page, selector: str) -> tuple[float, float]:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
+PAINTED = """element => {
+    // Seen if at least one shape in it (or the part itself, if it is a shape)
+    // is displayed, visible and not fully transparent, counting the shape and
+    // every ancestor, and paints a fill or a stroke.
+    const shown = shape => {
+        if (getComputedStyle(shape).visibility !== "visible") return false;
+        for (let node = shape; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (style.display === "none" || parseFloat(style.opacity) === 0) return false;
+        }
+        return true;
+    };
+    const shapes = [element, ...element.querySelectorAll("path, rect, circle")];
+    return shapes.some(shape => {
+        if (!["path", "rect", "circle"].includes(shape.localName)) return false;
+        if (!shown(shape)) return false;
+        const style = getComputedStyle(shape);
+        const fill = style.fill !== "none" && parseFloat(style.fillOpacity) > 0;
+        const stroke = style.stroke !== "none" && parseFloat(style.strokeOpacity) > 0
+            && parseFloat(style.strokeWidth) > 0;
+        return fill || stroke;
+    });
+}"""
+"""
+Whether a machine part is seen, not only laid out.
+
+A part with ``opacity: 0``, ``visibility: hidden`` or no fill and no stroke
+still has a bounding box, so ``test_loading_machine_renders`` checks this too.
+Each shape is checked with its own ancestors, so a hidden shape inside a part
+(e.g. the piston's ``rect``) doesn't count as painting it.
+"""
+
+
 @BOTH_SHELLS
 def test_loading_machine_renders(shell_page: Page) -> None:
-    """The bigger gears and the pump are drawn and fit in a 1280 x 720 window (#1383)."""
+    """The gears, pump, conveyor and drive belt are drawn, painted and fit in a 1280 x 720 window (#1383, #1384)."""
     _open_shell(shell_page)
     gears = shell_page.locator("#loading svg").nth(1)
 
@@ -433,9 +466,20 @@ def test_loading_machine_renders(shell_page: Page) -> None:
         ".pump-head",
         ".pump-spring",
         ".pump-needle",
+        ".conveyor",
+        ".conveyor-roller.left",
+        ".conveyor-roller.right",
+        ".belt-marks",
+        ".drive",
+        ".drive-pulley",
+        ".drive-marks",
     ):
         box = shell_page.locator(part).first.bounding_box()
         assert box and box["width"] > 0 and box["height"] > 0, part
+        # A box alone passes for a part that is there but not seen (Sourcery, #1393).
+        assert shell_page.locator(part).first.evaluate(
+            PAINTED
+        ), f"{part} is not painted"
     box = gears.bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= 1280
     assert box["y"] + box["height"] <= 720
@@ -529,3 +573,104 @@ def test_pump_steam_appears_late_and_clears_for_next_turn(shell_page: Page) -> N
     # Just before the turn ends: at exactly 6 s the next turn's 0% stop already shows 0.
     _seek(shell_page, 5.99)
     assert float(first.evaluate("(puff) => getComputedStyle(puff).opacity")) < 0.01
+
+
+def _turn_and_offsets(page: Page, seconds: float) -> dict[str, float]:
+    """
+    Angles of the turning parts and offsets of the belt marks at one moment.
+
+    Args:
+        page: The open shell page.
+        seconds: Time into the gear's turn to pause every animation at.
+
+    Returns:
+        dict[str, float]: Screen angles in degrees (y points down, so a rising
+        angle is clockwise on screen) and ``stroke-dashoffset`` in px.
+    """
+    _seek(page, seconds)
+    return page.evaluate("""() => {
+            const angle = selector => {
+                const m = new DOMMatrixReadOnly(
+                    getComputedStyle(document.querySelector(selector)).transform
+                );
+                return Math.atan2(m.b, m.a) * 180 / Math.PI;
+            };
+            // Gear 5 is drawn in a y-flipped group: follow its x axis on screen.
+            const gear = document.querySelector(".g5").getScreenCTM();
+            const offset = selector => parseFloat(
+                getComputedStyle(document.querySelector(selector)).strokeDashoffset
+            );
+            return {
+                gear5: Math.atan2(gear.b, gear.a) * 180 / Math.PI,
+                left: angle(".conveyor-roller.left"),
+                right: angle(".conveyor-roller.right"),
+                pulley: angle(".drive-pulley"),
+                belt: offset(".belt-marks"),
+                drive: offset(".drive-marks"),
+            };
+        }""")
+
+
+def _turned(before: float, after: float) -> float:
+    """Signed turn between two angles in degrees, in -180..180."""
+    return (after - before + 180) % 360 - 180
+
+
+@BOTH_SHELLS
+def test_conveyor_is_driven_by_gear_5(shell_page: Page) -> None:
+    """Gear 5's pulley turns with gear 5; the crossed belt turns the rollers the other way (#1384)."""
+    _open_shell(shell_page)
+    start = _turn_and_offsets(shell_page, 0)
+    later = _turn_and_offsets(shell_page, 0.25)
+
+    # 0.25 s of a 6 s turn: gear 5 and its pulley -15 degrees (counter-clockwise),
+    # the rollers 3 times as far the other way, +45 degrees (clockwise).
+    assert _turned(start["gear5"], later["gear5"]) == pytest.approx(-15, abs=1)
+    assert _turned(start["pulley"], later["pulley"]) == pytest.approx(-15, abs=1)
+    assert _turned(start["left"], later["left"]) == pytest.approx(45, abs=1)
+    assert _turned(start["right"], later["right"]) == pytest.approx(45, abs=1)
+
+
+@BOTH_SHELLS
+def test_belt_marks_move_with_the_belts(shell_page: Page) -> None:
+    """The conveyor's top marks move right at gear 5's tip speed; the drive marks at the pulleys' (#1384)."""
+    _open_shell(shell_page)
+    start = _turn_and_offsets(shell_page, 0)
+    later = _turn_and_offsets(shell_page, 0.5)
+    top = shell_page.evaluate("""() => {
+            const path = document.querySelector(".belt-marks");
+            const a = path.getPointAtLength(0), b = path.getPointAtLength(10);
+            return [b.x - a.x, b.y - a.y];
+        }""")
+
+    # A falling dash offset moves the marks forward along the path, which runs
+    # right along the conveyor's top.
+    assert top[0] == pytest.approx(10, abs=0.01) and top[1] == pytest.approx(
+        0, abs=0.01
+    )
+    belt_speed = (start["belt"] - later["belt"]) / 0.5
+    drive_speed = (start["drive"] - later["drive"]) / 0.5
+    assert belt_speed == pytest.approx(2 * math.pi * 92.2 / 6, abs=0.5)
+    assert drive_speed == pytest.approx(2 * math.pi * 45 / 6, abs=0.5)
+
+
+@BOTH_SHELLS
+def test_conveyor_motion_is_continuous_across_a_gear_turn(shell_page: Page) -> None:
+    """Neither the wheels nor the visible dash phases jump when the clock wraps."""
+    _open_shell(shell_page)
+    before = _turn_and_offsets(shell_page, 5.999)
+    after = _turn_and_offsets(shell_page, 6.001)
+
+    # The fastest wheel moves 180°/s, so it turns only 0.36° across this window.
+    for wheel in ("pulley", "left", "right"):
+        assert abs(_turned(before[wheel], after[wheel])) < 0.5, wheel
+
+    for belt in ("belt", "drive"):
+        dash_pair = shell_page.locator(f".{belt}-marks").evaluate("""path =>
+            getComputedStyle(path).strokeDasharray.split(",").map(parseFloat)
+                .reduce((total, length) => total + length, 0)
+        """)
+        # The offset resets by whole dash pairs. Compare the visible phase
+        # allowing for less than 0.2 SVG units of travel in 2 ms.
+        phase_change = math.remainder(after[belt] - before[belt], dash_pair)
+        assert abs(phase_change) < 0.25, belt

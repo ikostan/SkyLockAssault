@@ -3,13 +3,15 @@
 # tests/ci/test_loading_machine.py
 
 """
-Checks for the loading-screen machine generator (#1383).
+Checks for the loading-screen machine generator (#1383, #1384).
 
 ``.github/scripts/build_loading_machine.py`` writes the machine into both
 web pages between marker pairs. These tests keep the committed pages and the
 generator in step, and hold the generator to its rules: keyframe stops within
 0-100%, and motion only through the ``transform`` property, never the separate
-``rotate`` / ``translate`` / ``scale`` properties (Chrome/Edge 90+).
+``rotate`` / ``translate`` / ``scale`` properties (Chrome/Edge 90+). For the
+conveyor and its drive belt (#1384) they check the geometry and speeds read back
+from the written page, not the generator's own constants.
 """
 
 import importlib.util
@@ -17,8 +19,10 @@ import math
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
+from xml.etree import ElementTree
 
 import pytest
 
@@ -458,3 +462,383 @@ def test_overlapping_marker_blocks_stop_the_generator(
 
     with pytest.raises(ValueError, match=r"sits inside the .* block"):
         generator.render(page)
+
+
+# ---------------------------------------------------------------- conveyor
+
+GEAR_5 = (1100.5, 653.0, 92.2)
+"""Gear 5's centre and tip radius, measured from its traced path; it turns counter-clockwise."""
+
+PATH_STEP = re.compile(r"([MLAZ])([^MLAZ]*)")
+"""One command of the generated path data (absolute M, L, A and Z only)."""
+
+
+def _machine_svg() -> str:
+    """The marked SVG block of the player page."""
+    return _marked_block(
+        PAGES[0].read_text(encoding="utf-8"),
+        "<!-- LOADING-MACHINE:PARTS:START -->",
+        "<!-- LOADING-MACHINE:PARTS:END -->",
+    )
+
+
+def _written_css() -> str:
+    """The marked CSS block of the player page, read without the generator."""
+    return _marked_block(
+        PAGES[0].read_text(encoding="utf-8"),
+        "/* LOADING-MACHINE:CSS:START */",
+        "/* LOADING-MACHINE:CSS:END */",
+    )
+
+
+def _path(css_class: str) -> list[tuple[str, list[float]]]:
+    """
+    Commands of the path drawn with a class.
+
+    Args:
+        css_class: The class the path's marks are drawn with.
+
+    Returns:
+        list[tuple[str, list[float]]]: Each command and its numbers.
+    """
+    match = re.search(rf'<path class="{css_class} anim" d="([^"]+)"', _machine_svg())
+    assert match, f"no {css_class} path"
+    return [
+        (command, [float(n) for n in numbers.split()])
+        for command, numbers in PATH_STEP.findall(match.group(1))
+    ]
+
+
+def _path_length(steps: list[tuple[str, list[float]]]) -> float:
+    """
+    Length of a path made of lines and circular arcs.
+
+    Args:
+        steps: Path commands from ``_path``.
+
+    Returns:
+        float: The path's length, including the line ``Z`` draws back to the
+        start; an arc's angle comes from its chord and flags.
+    """
+    length, here, start = 0.0, (0.0, 0.0), (0.0, 0.0)
+    for command, numbers in steps:
+        if command == "M":
+            here = start = (numbers[0], numbers[1])
+        elif command == "Z":
+            length += math.dist(here, start)
+            here = start
+        elif command == "L":
+            length += math.dist(here, numbers)
+            here = (numbers[0], numbers[1])
+        elif command == "A":
+            radius, large, end = numbers[0], numbers[3], numbers[5:7]
+            angle = 2 * math.asin(min(1.0, math.dist(here, end) / (2 * radius)))
+            length += radius * (2 * math.pi - angle if large else angle)
+            here = (end[0], end[1])
+    return length
+
+
+def _keyframe_end(name: str, prop: str) -> float:
+    """
+    The number a ``@keyframes`` rule ends on (its 100% stop), for one property.
+
+    Args:
+        name: Animation name.
+        prop: ``stroke-dashoffset`` or ``rotate`` (inside ``transform``).
+
+    Returns:
+        float: Pixels for ``stroke-dashoffset``, degrees for ``rotate``.
+    """
+    rule = re.search(rf"@keyframes {name} \{{(.*)", _written_css())
+    assert rule, f"no @keyframes {name}"
+    pattern = {
+        "stroke-dashoffset": r"100% \{ stroke-dashoffset: (-?[\d.]+)px; \}",
+        "rotate": r"100% \{ transform: rotate\((-?[\d.]+)deg\); \}",
+    }[prop]
+    value = re.search(pattern, rule.group(1))
+    assert value, f"{name} has no 100% {prop}"
+    return float(value.group(1))
+
+
+def _dash_pattern(css_class: str) -> float:
+    """
+    Length of one mark and one gap on a belt.
+
+    Args:
+        css_class: The class the belt's marks are drawn with.
+
+    Returns:
+        float: The dash plus the gap.
+    """
+    match = re.search(
+        rf'<path class="{css_class} anim" [^>]*stroke-dasharray="([\d.]+) ([\d.]+)"',
+        _machine_svg(),
+    )
+    assert match, f"no dash pattern on {css_class}"
+    return float(match.group(1)) + float(match.group(2))
+
+
+def _turning_centre(css_class: str) -> tuple[float, float]:
+    """
+    The transform-origin of a turning part, from the written CSS.
+
+    Args:
+        css_class: The part's selector without the dot, e.g. ``conveyor-roller.left``.
+
+    Returns:
+        tuple[float, float]: The centre it turns about, in viewBox units.
+    """
+    match = re.search(
+        rf"\.{re.escape(css_class)} \{{[^}}]*transform-origin: (-?[\d.]+)px (-?[\d.]+)px;",
+        _written_css(),
+    )
+    assert match, f"no transform-origin for .{css_class}"
+    return float(match.group(1)), float(match.group(2))
+
+
+def test_conveyor_belt_runs_at_gear_5_tip_speed(generator: ModuleType) -> None:
+    """The belt's marks move at gear 5's tip speed (2 pi x 92.2 / 6 s), as its teeth rest on it."""
+    period = generator.PERIOD
+    tip_speed = 2 * math.pi * GEAR_5[2] / period
+
+    belt_speed = -_keyframe_end("belt-run", "stroke-dashoffset") / period
+
+    assert tip_speed == pytest.approx(96.55, abs=0.01)
+    assert belt_speed == pytest.approx(tip_speed, abs=0.01)
+
+
+def test_rollers_turn_three_times_per_gear_turn_at_belt_speed(
+    generator: ModuleType,
+) -> None:
+    """Rollers turn clockwise, 3 times per gear turn, with their rims at the belt's speed."""
+    degrees = _keyframe_end("roller-turn", "rotate")
+    top = _path("belt-marks")[1][1][1]
+    roller_y = _turning_centre("conveyor-roller.left")[1]
+    # The belt's centre line runs half the belt's thickness above the roller's rim.
+    roller_r = roller_y - top - generator.BELT_T / 2
+
+    rim_speed = math.radians(degrees) * roller_r / generator.PERIOD
+
+    assert degrees == 1080, "positive rotate() is clockwise on screen"
+    assert rim_speed == pytest.approx(
+        -_keyframe_end("belt-run", "stroke-dashoffset") / generator.PERIOD, abs=0.05
+    )
+
+
+def test_drive_belt_runs_at_the_same_speed_on_both_pulleys(
+    generator: ModuleType,
+) -> None:
+    """Gear 5's pulley (r 45) and the roller's (r 15) move the drive belt at one speed."""
+    period = generator.PERIOD
+    radii = sorted(
+        {numbers[0] for command, numbers in _path("drive-marks") if command == "A"}
+    )
+    roller_pulley, gear_pulley = radii
+    gear_degrees = _keyframe_end("drive-pulley", "rotate")
+    roller_degrees = _keyframe_end("roller-turn", "rotate")
+
+    gear_rim = math.radians(abs(gear_degrees)) * gear_pulley / period
+    roller_rim = math.radians(roller_degrees) * roller_pulley / period
+    belt = -_keyframe_end("drive-run", "stroke-dashoffset") / period
+
+    assert (roller_pulley, gear_pulley) == (15, 45)
+    assert gear_degrees == -360, "gear 5's pulley turns counter-clockwise with gear 5"
+    assert gear_rim == pytest.approx(roller_rim, abs=0.01)
+    assert belt == pytest.approx(gear_rim, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("css_class", "animation"),
+    [("belt-marks", "belt-run"), ("drive-marks", "drive-run")],
+    ids=["conveyor-belt", "drive-belt"],
+)
+def test_belt_marks_loop_without_a_seam(css_class: str, animation: str) -> None:
+    """Each belt is a whole number of mark pairs long, and moves whole pairs per gear turn."""
+    steps = _path(css_class)
+    pattern = _dash_pattern(css_class)
+    pairs_round = _path_length(steps) / pattern
+    last = [numbers[-2:] for command, numbers in steps if command in "LA"][-1]
+
+    # The belt closes on itself: Z adds no segment, so no mark is cut short there
+    # (Sourcery, #1393). _path_length counts a Z segment anyway.
+    assert steps[-1][0] == "Z"
+    assert last == pytest.approx(steps[0][1], abs=0.01)
+    pairs_per_turn = -_keyframe_end(animation, "stroke-dashoffset") / pattern
+
+    assert pairs_round == pytest.approx(round(pairs_round), abs=0.01)
+    assert pairs_per_turn == pytest.approx(round(pairs_per_turn), abs=0.01)
+
+
+def test_belt_roller_and_pulley_cycles_divide_12_s(generator: ModuleType) -> None:
+    """Every new part repeats a whole number of times in 12 s, so the scene loops."""
+    period = generator.PERIOD
+    cycles = {
+        "belt marks": period
+        * _dash_pattern("belt-marks")
+        / -_keyframe_end("belt-run", "stroke-dashoffset"),
+        "drive marks": period
+        * _dash_pattern("drive-marks")
+        / -_keyframe_end("drive-run", "stroke-dashoffset"),
+        "rollers": period * 360 / _keyframe_end("roller-turn", "rotate"),
+        "gear 5 pulley": period * 360 / abs(_keyframe_end("drive-pulley", "rotate")),
+    }
+
+    for part, seconds in cycles.items():
+        repeats = 12 / seconds
+        assert repeats == pytest.approx(
+            round(repeats), abs=1e-3
+        ), f"{part}: {seconds} s"
+
+
+def test_drive_belt_is_crossed_and_tangent_to_both_pulleys() -> None:
+    """Both runs are internal tangents that cross, and the belt runs the way the pulleys turn."""
+    # M p1, L q1, A (round the roller to q2), L p2, A (round gear 5 back to p1), Z
+    (_, p1), (_, q1), (_, roller_arc), (_, p2), (_, gear_arc), _ = _path("drive-marks")
+    q2 = roller_arc[5:7]
+    gear = GEAR_5[:2]
+    roller = _turning_centre("conveyor-roller.left")
+
+    def unit(start: Sequence[float], end: Sequence[float]) -> tuple[float, float]:
+        """Unit vector from start to end."""
+        length = math.dist(start, end)
+        return (end[0] - start[0]) / length, (end[1] - start[1]) / length
+
+    def dot(u: Sequence[float], v: Sequence[float]) -> float:
+        """Dot product of two 2D vectors."""
+        return u[0] * v[0] + u[1] * v[1]
+
+    # The belt runs p1 -> q1 and q2 -> p2; p1 and p2 touch gear 5's pulley, q1 and q2 the roller's.
+    for gear_point, roller_point, run in (
+        (p1, q1, unit(p1, q1)),
+        (p2, q2, unit(q2, p2)),
+    ):
+        assert math.dist(gear_point, gear) == pytest.approx(45, abs=0.02)
+        assert math.dist(roller_point, roller) == pytest.approx(15, abs=0.02)
+        assert (
+            abs(dot(run, unit(gear, gear_point))) < 1e-3
+        ), "tangent to gear 5's pulley"
+        assert (
+            abs(dot(run, unit(roller, roller_point))) < 1e-3
+        ), "tangent to the roller's"
+
+    # Crossed: the two runs meet between the pulleys, inside both runs.
+    d1, d2 = unit(p1, q1), unit(q2, p2)
+    cross = d1[0] * d2[1] - d1[1] * d2[0]
+    along_1 = ((q2[0] - p1[0]) * d2[1] - (q2[1] - p1[1]) * d2[0]) / cross
+    along_2 = ((q2[0] - p1[0]) * d1[1] - (q2[1] - p1[1]) * d1[0]) / cross
+    assert 0 < along_1 < math.dist(p1, q1)
+    assert 0 < along_2 < math.dist(q2, p2)
+
+    # y points down: a point at angle a on a wheel turning counter-clockwise on
+    # screen moves along (sin a, -cos a), and clockwise along (-sin a, cos a).
+    a = math.atan2(p1[1] - gear[1], p1[0] - gear[0])
+    b = math.atan2(q1[1] - roller[1], q1[0] - roller[0])
+    assert dot(d1, (math.sin(a), -math.cos(a))) == pytest.approx(1, abs=1e-3)
+    assert dot(d1, (-math.sin(b), math.cos(b))) == pytest.approx(1, abs=1e-3)
+    assert (roller_arc[0], roller_arc[4]) == (15, 1), "round the roller clockwise"
+    assert (gear_arc[0], gear_arc[4]) == (45, 0), "round gear 5 counter-clockwise"
+
+
+def test_gear_5_rests_on_the_belt_between_the_rollers(generator: ModuleType) -> None:
+    """The belt's top face is level with gear 5's bottom tip, and its top runs right."""
+    (_, start), (_, end), *_ = _path("belt-marks")
+    left, right = (
+        _turning_centre("conveyor-roller.left"),
+        _turning_centre("conveyor-roller.right"),
+    )
+
+    assert start[1] == end[1], "the top run is level"
+    assert start[1] - generator.BELT_T / 2 == pytest.approx(sum(GEAR_5[1:]), abs=0.01)
+    assert end[0] > start[0], "the path, and so its marks, runs right along the top"
+    assert (start[0], end[0]) == pytest.approx((left[0], right[0]), abs=0.01)
+    assert left[0] + 30 < GEAR_5[0] < right[0], "gear 5 sits over the belt"
+    assert left[1] == right[1]
+
+
+def test_conveyor_stands_on_the_ground_inside_the_view(generator: ModuleType) -> None:
+    """Legs and base end on the ground line, inside the gears' viewBox."""
+    svg = _machine_svg().split('<g class="conveyor">', 1)[1]
+    legs = re.search(
+        r'<path d="(M[^"]+)" fill="none" stroke="#000" stroke-width="14"/>', svg
+    )
+    base = re.search(
+        r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="14" rx="7"', svg
+    )
+    assert legs and base
+    feet = [float(y) for y in re.findall(r"L[\d.]+ ([\d.]+)", legs.group(1))]
+    x, y, width = (float(v) for v in base.groups())
+    left, top, view_width, view_height = generator.VIEW
+
+    assert feet == [generator.GROUND - 7] * 2, "feet sit in the base"
+    assert y + 14 == generator.GROUND
+    assert left <= x and x + width <= left + view_width
+    assert generator.GROUND <= top + view_height
+
+
+@pytest.mark.parametrize(
+    ("distance", "expected_length"),
+    [(60.0, 120 * math.pi), (120.0, 80 * math.pi + 120 * math.sqrt(3))],
+    ids=["touching-pulleys", "separate-pulleys"],
+)
+def test_crossed_belt_length(
+    generator: ModuleType, distance: float, expected_length: float
+) -> None:
+    """At contact the tangents vanish; at twice that spacing the wrap is 240°."""
+    assert generator.crossed_belt_length(distance) == pytest.approx(expected_length)
+
+
+def test_left_roller_rejects_an_unreachable_mark_count(
+    generator: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shorter belt cannot reach between the axles at their fixed heights."""
+    monkeypatch.setattr(generator, "X_LEFT_NOMINAL", generator.G5[0])
+    minimum_length = generator.crossed_belt_length(generator.ROLLER_Y - generator.G5[1])
+    # The nearest count is eight, but eight pairs are shorter than the minimum.
+    monkeypatch.setattr(generator, "DRIVE_PATTERN", minimum_length / 8.2)
+
+    with pytest.raises(ValueError, match="whole mark pairs left of gear 5"):
+        generator.place_left_roller()
+
+
+@pytest.mark.parametrize(
+    ("nominal", "expected_x"),
+    [(1706.0, 1688.53), (1707.0, 1724.74)],
+    ids=["round-down", "round-up"],
+)
+def test_right_roller_uses_the_nearest_seamless_position(
+    generator: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    nominal: float,
+    expected_x: float,
+) -> None:
+    """Nominals on either side of the midpoint snap to the 21 or 22 pair loop."""
+    monkeypatch.setattr(generator, "X_RIGHT_NOMINAL", nominal)
+
+    assert generator.place_right_roller() == pytest.approx(expected_x, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("group_class", "mark_class", "layer_count"),
+    [("conveyor", "belt-marks anim", 2), ("drive", "drive-marks anim", 3)],
+    ids=["conveyor-belt", "drive-belt"],
+)
+def test_belt_marks_follow_the_painted_belt(
+    generator: ModuleType, group_class: str, mark_class: str, layer_count: int
+) -> None:
+    """The closed belt silhouette and its moving marks share a path and paint in order."""
+    _, svg = generator.conveyor()
+    machine = ElementTree.fromstring("<svg>" + "".join(svg) + "</svg>")
+    group = machine.find(f"./g[@class='{group_class}']")
+    assert group is not None
+    belt_layers = [
+        path for path in group.findall("path") if path.attrib["d"].endswith("Z")
+    ]
+
+    assert len(belt_layers) == layer_count
+    marks = belt_layers[-1]
+    assert marks.get("class") == mark_class
+    assert all(path.attrib["d"] == marks.attrib["d"] for path in belt_layers[:-1])
+    assert all(
+        float(lower.attrib["stroke-width"]) > float(upper.attrib["stroke-width"])
+        for lower, upper in zip(belt_layers, belt_layers[1:])
+    )
