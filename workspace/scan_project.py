@@ -38,9 +38,9 @@ def generate_tree(startpath, exclude_dirs=None):
         output.append(f"{indent}{os.path.basename(name)}/")
 
         sub_indent = " " * 4 * (level + 1)
-        for f in files:
+        for file_name in files:
             # You can add file extensions to exclude here if needed
-            output.append(f"{sub_indent}{f}")
+            output.append(f"{sub_indent}{file_name}")
 
     return "\n".join(output)
 

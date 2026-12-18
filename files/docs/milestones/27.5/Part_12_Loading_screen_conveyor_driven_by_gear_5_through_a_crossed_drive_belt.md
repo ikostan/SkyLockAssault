@@ -147,7 +147,7 @@ No review yet: the PR is not opened.
 | Generator tests. | <ul><li>9 tests: speeds, cycles, seams, crossed-belt geometry, layout.</li></ul> | `tests/ci/test_loading_machine.py` |
 | Browser tests. | <ul><li>Directions and speeds on both pages; render test extended.</li></ul> | `tests/ci/test_web_test_shell.py` |
 
-**Where to start:** the `# ---- conveyor` section of the generator, top to bottom, then `drive_belt()`. Run `python .github/scripts/build_loading_machine.py --check`: the HTML diff is only inside the marked blocks. Then the `# ---- conveyor (#1384)` section at the end of `test_loading_machine.py`, and the two new tests at the end of `test_web_test_shell.py`.
+**Where to start:** the `# ---- conveyor` section of the generator, top to bottom, then `drive_belt()`. Run `python .github/scripts/build_loading_machine.py --check`: the HTML diff is only inside the marked blocks. Then the `# ---- conveyor` section at the end of `test_loading_machine.py`, and the two new tests at the end of `test_web_test_shell.py`.
 
 ### Assessment against linked issues
 

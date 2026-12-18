@@ -615,3 +615,25 @@ def test_belt_marks_move_with_the_belts(shell_page: Page) -> None:
     drive_speed = (start["drive"] - later["drive"]) / 0.5
     assert belt_speed == pytest.approx(2 * math.pi * 92.2 / 6, abs=0.5)
     assert drive_speed == pytest.approx(2 * math.pi * 45 / 6, abs=0.5)
+
+
+@BOTH_SHELLS
+def test_conveyor_motion_is_continuous_across_a_gear_turn(shell_page: Page) -> None:
+    """Neither the wheels nor the visible dash phases jump when the clock wraps."""
+    _open_shell(shell_page)
+    before = _turn_and_offsets(shell_page, 5.999)
+    after = _turn_and_offsets(shell_page, 6.001)
+
+    # The fastest wheel moves 180°/s, so it turns only 0.36° across this window.
+    for wheel in ("pulley", "left", "right"):
+        assert abs(_turned(before[wheel], after[wheel])) < 0.5, wheel
+
+    for belt in ("belt", "drive"):
+        dash_pair = shell_page.locator(f".{belt}-marks").evaluate("""path =>
+            getComputedStyle(path).strokeDasharray.split(",").map(parseFloat)
+                .reduce((total, length) => total + length, 0)
+        """)
+        # The offset resets by whole dash pairs. Compare the visible phase
+        # allowing for less than 0.2 SVG units of travel in 2 ms.
+        phase_change = math.remainder(after[belt] - before[belt], dash_pair)
+        assert abs(phase_change) < 0.25, belt

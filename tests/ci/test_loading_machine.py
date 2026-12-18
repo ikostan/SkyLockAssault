@@ -19,6 +19,7 @@ import math
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
@@ -761,3 +762,72 @@ def test_conveyor_stands_on_the_ground_inside_the_view(generator: ModuleType) ->
     assert y + 14 == generator.GROUND
     assert left <= x and x + width <= left + view_width
     assert generator.GROUND <= top + view_height
+
+
+@pytest.mark.parametrize(
+    ("distance", "expected_length"),
+    [(60.0, 120 * math.pi), (120.0, 80 * math.pi + 120 * math.sqrt(3))],
+    ids=["touching-pulleys", "separate-pulleys"],
+)
+def test_crossed_belt_length(
+    generator: ModuleType, distance: float, expected_length: float
+) -> None:
+    """At contact the tangents vanish; at twice that spacing the wrap is 240°."""
+    assert generator.crossed_belt_length(distance) == pytest.approx(expected_length)
+
+
+def test_left_roller_rejects_an_unreachable_mark_count(
+    generator: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shorter belt cannot reach between the axles at their fixed heights."""
+    monkeypatch.setattr(generator, "X_LEFT_NOMINAL", generator.G5[0])
+    minimum_length = generator.crossed_belt_length(generator.ROLLER_Y - generator.G5[1])
+    # The nearest count is eight, but eight pairs are shorter than the minimum.
+    monkeypatch.setattr(generator, "DRIVE_PATTERN", minimum_length / 8.2)
+
+    with pytest.raises(ValueError, match="whole mark pairs left of gear 5"):
+        generator.place_left_roller()
+
+
+@pytest.mark.parametrize(
+    ("nominal", "expected_x"),
+    [(1706.0, 1688.53), (1707.0, 1724.74)],
+    ids=["round-down", "round-up"],
+)
+def test_right_roller_uses_the_nearest_seamless_position(
+    generator: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    nominal: float,
+    expected_x: float,
+) -> None:
+    """Nominals on either side of the midpoint snap to the 21 or 22 pair loop."""
+    monkeypatch.setattr(generator, "X_RIGHT_NOMINAL", nominal)
+
+    assert generator.place_right_roller() == pytest.approx(expected_x, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("group_class", "mark_class", "layer_count"),
+    [("conveyor", "belt-marks anim", 2), ("drive", "drive-marks anim", 3)],
+    ids=["conveyor-belt", "drive-belt"],
+)
+def test_belt_marks_follow_the_painted_belt(
+    generator: ModuleType, group_class: str, mark_class: str, layer_count: int
+) -> None:
+    """The closed belt silhouette and its moving marks share a path and paint in order."""
+    _, svg = generator.conveyor()
+    machine = ET.fromstring("<svg>" + "".join(svg) + "</svg>")
+    group = machine.find(f"./g[@class='{group_class}']")
+    assert group is not None
+    belt_layers = [
+        path for path in group.findall("path") if path.attrib["d"].endswith("Z")
+    ]
+
+    assert len(belt_layers) == layer_count
+    marks = belt_layers[-1]
+    assert marks.get("class") == mark_class
+    assert all(path.attrib["d"] == marks.attrib["d"] for path in belt_layers[:-1])
+    assert all(
+        float(lower.attrib["stroke-width"]) > float(upper.attrib["stroke-width"])
+        for lower, upper in zip(belt_layers, belt_layers[1:])
+    )
