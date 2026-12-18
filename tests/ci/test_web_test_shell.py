@@ -419,9 +419,37 @@ def _centre(page: Page, selector: str) -> tuple[float, float]:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
+PAINTED = """element => {
+    // Seen only if it and every ancestor are displayed, visible and not fully
+    // transparent, and it or a shape inside it paints a fill or a stroke.
+    for (let node = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden"
+                || parseFloat(style.opacity) === 0) {
+            return false;
+        }
+    }
+    const shapes = [element, ...element.querySelectorAll("path, rect, circle")];
+    return shapes.some(shape => {
+        if (!["path", "rect", "circle"].includes(shape.localName)) return false;
+        const style = getComputedStyle(shape);
+        const fill = style.fill !== "none" && parseFloat(style.fillOpacity) > 0;
+        const stroke = style.stroke !== "none" && parseFloat(style.strokeOpacity) > 0
+            && parseFloat(style.strokeWidth) > 0;
+        return fill || stroke;
+    });
+}"""
+"""
+Whether a machine part is seen, not only laid out.
+
+A part with ``opacity: 0``, ``visibility: hidden`` or no fill and no stroke
+still has a bounding box, so ``test_loading_machine_renders`` checks this too.
+"""
+
+
 @BOTH_SHELLS
 def test_loading_machine_renders(shell_page: Page) -> None:
-    """The gears, pump, conveyor and drive belt are drawn and fit in a 1280 x 720 window (#1383, #1384)."""
+    """The gears, pump, conveyor and drive belt are drawn, painted and fit in a 1280 x 720 window (#1383, #1384)."""
     _open_shell(shell_page)
     gears = shell_page.locator("#loading svg").nth(1)
 
@@ -443,6 +471,10 @@ def test_loading_machine_renders(shell_page: Page) -> None:
     ):
         box = shell_page.locator(part).first.bounding_box()
         assert box and box["width"] > 0 and box["height"] > 0, part
+        # A box alone passes for a part that is there but not seen (Sourcery, #1393).
+        assert shell_page.locator(part).first.evaluate(
+            PAINTED
+        ), f"{part} is not painted"
     box = gears.bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= 1280
     assert box["y"] + box["height"] <= 720
