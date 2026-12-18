@@ -698,14 +698,14 @@ def test_drive_belt_is_crossed_and_tangent_to_both_pulleys() -> None:
     gear = GEAR_5[:2]
     roller = _turning_centre("conveyor-roller.left")
 
-    def unit(a: Sequence[float], b: Sequence[float]) -> tuple[float, float]:
-        """Unit vector from a to b."""
-        length = math.dist(a, b)
-        return (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    def unit(start: Sequence[float], end: Sequence[float]) -> tuple[float, float]:
+        """Unit vector from start to end."""
+        length = math.dist(start, end)
+        return (end[0] - start[0]) / length, (end[1] - start[1]) / length
 
-    def dot(a: Sequence[float], b: Sequence[float]) -> float:
+    def dot(u: Sequence[float], v: Sequence[float]) -> float:
         """Dot product of two 2D vectors."""
-        return a[0] * b[0] + a[1] * b[1]
+        return u[0] * v[0] + u[1] * v[1]
 
     # The belt runs p1 -> q1 and q2 -> p2; p1 and p2 touch gear 5's pulley, q1 and q2 the roller's.
     for gear_point, roller_point, run in (
