@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-18T18:19:27Z",
-  "commit": "f4b024009cd9b0a01cb27b82458d23eda025f228",
-  "runner": "GitHub Actions 1000047892",
+  "created": "2026-12-18T23:06:42Z",
+  "commit": "4371fd40c96adf66790d746358408fdffb8f9878",
+  "runner": "GitHub Actions 1000047960",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -13,25 +13,6 @@
     "reload_object_growth": -3.0
   },
   "history": [
-    {
-      "run_id": "49443343837",
-      "commit": "3da98eb0cfc93751b0a2d0fde0b9a7997f117e0e",
-      "date": "2026-12-15T02:23:03Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2199.9666666666667,
-        "nodes_avg": 481.75,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -4.0,
-        "frame_p95_ms": 48.3,
-        "frames_over_33.4ms": 1333.0,
-        "proc_worst_avg_ms": 7.275,
-        "phys_worst_avg_ms": 0.965,
-        "mem_static_growth": 633796.0
-      }
-    },
     {
       "run_id": "49687987161",
       "commit": "729b896de9694b486ac629a5c8e80c3208f7a612",
@@ -107,6 +88,25 @@
         "phys_worst_avg_ms": 0.8667,
         "mem_static_growth": 587840.0
       }
+    },
+    {
+      "run_id": "50404327938",
+      "commit": "4371fd40c96adf66790d746358408fdffb8f9878",
+      "date": "2026-12-18T23:06:42Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2214.5666666666666,
+        "nodes_avg": 501.0833333333333,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -3.0,
+        "frame_p95_ms": 28.4,
+        "frames_over_33.4ms": 25.0,
+        "proc_worst_avg_ms": 6.2017,
+        "phys_worst_avg_ms": 0.8217,
+        "mem_static_growth": 535752.0
+      }
     }
   ],
   "accepted": {
@@ -162,7 +162,8 @@
     "49687987161",
     "49942686634",
     "50213568898",
-    "50355263903"
+    "50355263903",
+    "50404327938"
   ],
   "profile": "web"
 }
