@@ -939,15 +939,30 @@ def _drop_at(seconds: float) -> tuple[float, float, float, float]:
 
 
 @pytest.mark.parametrize(
-    ("seconds", "selector"),
-    [(0, "0.000%"), (3.35, "27.917%"), (3.36, "28.000%"), (12, "100.000%")],
+    "seconds",
+    [0, 3.35, 3.36, 12],
     ids=["start", "impact", "burst", "end"],
 )
 def test_tear_stop_preserves_impact_and_burst_timing(
-    generator: ModuleType, seconds: float, selector: str
+    generator: ModuleType, seconds: float
 ) -> None:
-    """Keep the stops 10 ms apart distinct and map the cycle to 0–100%."""
-    assert generator.tear_stop(seconds) == selector
+    """A time in the tear's cycle becomes a stop the browser keeps, at that time to within 1 ms (#1385)."""
+    stop = generator.tear_stop(seconds)
+    percent = float(stop[:-1])
+
+    assert generator.STOP.fullmatch(stop), f"{stop!r} is not a percentage stop"
+    assert 0 <= percent <= 100
+    assert percent / 100 * generator.TEAR_PERIOD == pytest.approx(seconds, abs=0.001)
+
+
+def test_tear_stop_keeps_impact_and_burst_apart(generator: ModuleType) -> None:
+    """The landing and the splash's burst, 10 ms apart, get two stops in that order; the cycle runs 0% to 100% (#1385)."""
+    impact = float(generator.tear_stop(generator.TEAR_HIT)[:-1])
+    burst = float(generator.tear_stop(generator.TEAR_HIT + 0.01)[:-1])
+
+    assert impact < burst, "the two stops must not round into one"
+    assert float(generator.tear_stop(0)[:-1]) == 0
+    assert float(generator.tear_stop(generator.TEAR_PERIOD)[:-1]) == 100
 
 
 def test_oil_tear_cycle_divides_12_s(generator: ModuleType) -> None:
