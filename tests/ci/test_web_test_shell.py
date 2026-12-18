@@ -582,19 +582,18 @@ def test_pump_steam_cloud_follows_the_stroke(shell_page: Page) -> None:
     puffs = shell_page.locator(".pump-puff, .pump-steam")
     expect(puffs).to_have_count(6)
 
-    def shown(seconds: float) -> int:
-        """How many puffs are clearly seen at a moment of the turn."""
+    def opacities(seconds: float) -> list[float]:
+        """Read each puff's opacity at a moment of the turn."""
         _seek(shell_page, seconds)
-        return sum(
-            float(opacity) > 0.3
-            for opacity in puffs.evaluate_all(
-                "puffs => puffs.map(puff => getComputedStyle(puff).opacity)"
-            )
+        return puffs.evaluate_all(
+            "puffs => puffs.map(puff => Number(getComputedStyle(puff).opacity))"
         )
 
-    assert shown(1.0) == 0
-    assert shown(3.0) >= 4, "a cloud, not two puffs"
-    assert shown(5.99) == 0
+    assert max(opacities(1.0)) == 0
+    cloud = opacities(3.0)
+    assert sum(opacity > 0.3 for opacity in cloud) >= 4
+    assert max(opacities(5.99)) < 0.01
+    assert opacities(9.0) == pytest.approx(cloud, abs=0.001)
 
 
 def _turn_and_offsets(page: Page, seconds: float) -> dict[str, float]:
@@ -842,6 +841,34 @@ def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
 
 
 @BOTH_SHELLS
+def test_oil_tear_restarts_only_after_two_gear_turns(shell_page: Page) -> None:
+    """The falling drop has no splash yet and repeats at the same phase after 12 s."""
+    _open_shell(shell_page)
+    splash = shell_page.locator(".tear-splash").all()
+    assert len(splash) == 5
+
+    _seek(shell_page, 3.34)
+    assert not any(droplet.evaluate(PAINTED) for droplet in splash)
+
+    _seek(shell_page, 0.5)
+    first_tip = _drop_tip(shell_page)
+    drop = shell_page.locator(".tear-drop")
+    first_box = drop.bounding_box()
+    assert first_box and first_box["height"] > 0 and drop.evaluate(PAINTED)
+
+    _seek(shell_page, 6.5)
+    assert not drop.evaluate(PAINTED)
+    assert not any(droplet.evaluate(PAINTED) for droplet in splash)
+
+    _seek(shell_page, 12.5)
+    second_box = drop.bounding_box()
+    assert second_box and drop.evaluate(PAINTED)
+    assert second_box["height"] == pytest.approx(first_box["height"], abs=0.1)
+    assert _drop_tip(shell_page) == pytest.approx(first_tip, abs=0.1)
+    assert not any(droplet.evaluate(PAINTED) for droplet in splash)
+
+
+@BOTH_SHELLS
 @pytest.mark.parametrize("height", [650, 600, 500])
 def test_oil_tear_stays_on_the_eye_in_a_short_window(
     shell_page: Page, height: int
@@ -888,3 +915,20 @@ def test_loading_screen_is_centred_when_it_fits(shell_page: Page, height: int) -
 
     assert above > 0 and below > 0
     assert above == pytest.approx(below, abs=0.5)
+
+
+@BOTH_SHELLS
+def test_loading_screen_recentres_after_resizing_across_fit_boundary(
+    shell_page: Page,
+) -> None:
+    """Resize on the same page: clip the bottom below the fit height, then centre again."""
+    height = 900
+    shell_page.set_viewport_size({"width": 1280, "height": height})
+    _open_shell(shell_page)
+    above, below = shell_page.evaluate(LOADING_GAPS)
+    fit_height = round(height - above - below)
+
+    for gap in (2, 0, -2, 2):
+        shell_page.set_viewport_size({"width": 1280, "height": fit_height + gap})
+        expected = (gap / 2, gap / 2) if gap >= 0 else (0, gap)
+        assert shell_page.evaluate(LOADING_GAPS) == pytest.approx(expected, abs=0.5)

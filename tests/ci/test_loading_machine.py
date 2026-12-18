@@ -938,6 +938,18 @@ def _drop_at(seconds: float) -> tuple[float, float, float, float]:
     raise AssertionError(f"no tear-drop stop at {seconds} s")
 
 
+@pytest.mark.parametrize(
+    ("seconds", "selector"),
+    [(0, "0.000%"), (3.35, "27.917%"), (3.36, "28.000%"), (12, "100.000%")],
+    ids=["start", "impact", "burst", "end"],
+)
+def test_tear_stop_preserves_impact_and_burst_timing(
+    generator: ModuleType, seconds: float, selector: str
+) -> None:
+    """Keep the stops 10 ms apart distinct and map the cycle to 0–100%."""
+    assert generator.tear_stop(seconds) == selector
+
+
 def test_oil_tear_cycle_divides_12_s(generator: ModuleType) -> None:
     """One tear every 12 s: two gear turns, so the scene still loops every 12 s (#1385)."""
     period = _tear_period()
