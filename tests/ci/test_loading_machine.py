@@ -19,7 +19,7 @@ import math
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
+from xml.etree import ElementTree
 from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
@@ -827,7 +827,7 @@ def test_belt_marks_follow_the_painted_belt(
 ) -> None:
     """The closed belt silhouette and its moving marks share a path and paint in order."""
     _, svg = generator.conveyor()
-    machine = ET.fromstring("<svg>" + "".join(svg) + "</svg>")
+    machine = ElementTree.fromstring("<svg>" + "".join(svg) + "</svg>")
     group = machine.find(f"./g[@class='{group_class}']")
     assert group is not None
     belt_layers = [
