@@ -420,18 +420,21 @@ def _centre(page: Page, selector: str) -> tuple[float, float]:
 
 
 PAINTED = """element => {
-    // Seen only if it and every ancestor are displayed, visible and not fully
-    // transparent, and it or a shape inside it paints a fill or a stroke.
-    for (let node = element; node; node = node.parentElement) {
-        const style = getComputedStyle(node);
-        if (style.display === "none" || style.visibility === "hidden"
-                || parseFloat(style.opacity) === 0) {
-            return false;
+    // Seen if at least one shape in it (or the part itself, if it is a shape)
+    // is displayed, visible and not fully transparent, counting the shape and
+    // every ancestor, and paints a fill or a stroke.
+    const shown = shape => {
+        if (getComputedStyle(shape).visibility !== "visible") return false;
+        for (let node = shape; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (style.display === "none" || parseFloat(style.opacity) === 0) return false;
         }
-    }
+        return true;
+    };
     const shapes = [element, ...element.querySelectorAll("path, rect, circle")];
     return shapes.some(shape => {
         if (!["path", "rect", "circle"].includes(shape.localName)) return false;
+        if (!shown(shape)) return false;
         const style = getComputedStyle(shape);
         const fill = style.fill !== "none" && parseFloat(style.fillOpacity) > 0;
         const stroke = style.stroke !== "none" && parseFloat(style.strokeOpacity) > 0
@@ -444,6 +447,8 @@ Whether a machine part is seen, not only laid out.
 
 A part with ``opacity: 0``, ``visibility: hidden`` or no fill and no stroke
 still has a bounding box, so ``test_loading_machine_renders`` checks this too.
+Each shape is checked with its own ancestors, so a hidden shape inside a part
+(e.g. the piston's ``rect``) doesn't count as painting it.
 """
 
 
