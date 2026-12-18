@@ -463,7 +463,7 @@ def test_overlapping_marker_blocks_stop_the_generator(
         generator.render(page)
 
 
-# ---------------------------------------------------------------- conveyor (#1384)
+# ---------------------------------------------------------------- conveyor
 
 GEAR_5 = (1100.5, 653.0, 92.2)
 """Gear 5's centre and tip radius, measured from its traced path; it turns counter-clockwise."""
