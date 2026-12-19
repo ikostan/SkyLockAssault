@@ -208,6 +208,12 @@ Best Practice: Test web exports locally with Docker before pushing.
 ## 6. Best Practices and Tips
 
 - **Godot Signals**: Prefer over polling for events (e.g., button presses).
+- **Static Typing**: GDScript warnings are on in `project.godot` (#1271), with
+  untyped declarations set to warn, so the editor flags untyped and unsafe code
+  as you write it. Type all new code and any code you touch. Raising
+  `untyped_declaration` back to error is a later decision, once the refactors
+  have typed most of the code. The gdUnit4 CI job turns warnings off, because
+  it runs Godot with `-d`, which reports a warning as a test error.
 - **2D Nodes**: CharacterBody2D for physics, Area2D for collisions (e.g., bullets).
 - **Web Optimizations**: Use JavaScriptBridge for browser-specific features;
   test in headless Chrome via Playwright.
