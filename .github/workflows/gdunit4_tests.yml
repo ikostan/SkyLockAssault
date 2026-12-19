@@ -119,11 +119,18 @@ jobs:
 
           # 2. Disable strict warnings so warnings-as-errors don't abort test runs
           python3 -c '
+          import re
+
           with open("project.godot", "r") as f:
               content = f.read()
 
+          # Replace the existing switch: Godot keeps the last value of a repeated
+          # key, so inserting a second line would be overridden by enable=true.
           warnings_off = "gdscript/warnings/enable=false"
-          if "[debug]" in content:
+          switch = re.compile(r"^gdscript/warnings/enable=.*$", re.MULTILINE)
+          if switch.search(content):
+              content = switch.sub(warnings_off, content, count=1)
+          elif "[debug]" in content:
               content = content.replace("[debug]", "[debug]\n\n" + warnings_off)
           else:
               content += "\n\n[debug]\n\n" + warnings_off + "\n"

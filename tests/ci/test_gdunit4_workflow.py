@@ -4,10 +4,14 @@
 """Structural tests for .github/workflows/gdunit4_tests.yml (Issue #1003).
 
 Locks in the post-cleanup shape: the strip step delegates to the tested script,
-the job requests no unused permissions, and every action is SHA-pinned.
+the job requests no unused permissions, and every action is SHA-pinned. Also runs
+the install step's inline Python that turns GDScript warnings off (Issue #1271).
 """
 
 import re
+import subprocess
+import sys
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +22,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "gdunit4_tests.yml"
 STRIP_SCRIPT = ".github/scripts/strip_gdunit4_coverage.py"
 SHA_PINNED = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
+INSTALL_STEP = "Install GDUnit4 Core"
+WARNINGS_SWITCH = re.compile(r"^gdscript/warnings/enable=(.*)$", re.MULTILINE)
+OTHER_WARNING_LINES = (
+    "gdscript/warnings/untyped_declaration=1\n"
+    "gdscript/warnings/return_value_discarded=1\n"
+)
 
 
 @pytest.fixture(scope="module")
@@ -87,3 +97,51 @@ def test_cleanup_precedes_import_and_test_execution(unit_test_job):
     assert all(cleanup_index < index for index in import_indices)
     assert steps[cleanup_index].get("continue-on-error", False) is False
     assert unit_test_job["permissions"] == {"contents": "read"}
+
+
+def _warnings_off_snippet(job: dict[str, Any]) -> str:
+    """Return the inline Python of the install step, dedented and runnable."""
+    steps = {s.get("name"): s for s in job["steps"]}
+    run = steps[INSTALL_STEP]["run"]
+    match = re.search(r"python3 -c '\n(.*?)\n\s*'\n", run, re.DOTALL)
+    assert match, f"no inline python3 -c block in {INSTALL_STEP!r}"
+    return textwrap.dedent(match.group(1))
+
+
+@pytest.mark.parametrize(
+    "project_text",
+    [
+        pytest.param(
+            "[debug]\n\ngdscript/warnings/enable=true\n" + OTHER_WARNING_LINES,
+            id="switch_on",
+        ),
+        pytest.param(
+            "[debug]\n\ngdscript/warnings/enable=false\n" + OTHER_WARNING_LINES,
+            id="switch_off",
+        ),
+        pytest.param("[debug]\n\n" + OTHER_WARNING_LINES, id="no_switch"),
+        pytest.param('[application]\n\nconfig/name="X"\n', id="no_debug_section"),
+    ],
+)
+def test_install_step_turns_gdscript_warnings_off(
+    unit_test_job: dict[str, Any], tmp_path: Path, project_text: str
+) -> None:
+    """gdUnit4 runs with -d, which reports warnings as test errors (Issue #1271).
+
+    The step must leave exactly one switch, set to false: Godot keeps the last
+    value of a repeated key, so an added line would lose to an existing true.
+    """
+    project = tmp_path / "project.godot"
+    project.write_text(project_text, encoding="utf-8")
+
+    subprocess.run(
+        [sys.executable, "-c", _warnings_off_snippet(unit_test_job)],
+        cwd=tmp_path,
+        check=True,
+        timeout=30,
+    )
+
+    result = project.read_text(encoding="utf-8")
+    assert WARNINGS_SWITCH.findall(result) == ["false"]
+    if "untyped_declaration" in project_text:
+        assert OTHER_WARNING_LINES in result
