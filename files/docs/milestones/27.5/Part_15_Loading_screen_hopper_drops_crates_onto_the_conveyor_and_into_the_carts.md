@@ -41,7 +41,7 @@ The branch also carries the docstring bot's pause and design, a round of GDScrip
 
 ### 1. Hopper, stand and gate (`loading_machine/crates.py`, `hopper()`)
 
-- **Hopper:** a black bin with an open top and a lip (for #1386, which fills it from the top), `#3d3d3d` bands and rivets, a funnel and a short spout; the outlet is centred at x = 1272 (`HOPPER_X`), clear right of gear 5 (which ends at x ≈ 1199), and the top of the bin is at y = 465.
+- **Hopper:** a black bin with an open top and a lip (for #1386, which fills it from the top), `#3d3d3d` bands and rivets, a funnel and a short spout; the outlet is centred at x = 1290 (`HOPPER_X`), clear right of gear 5 (which ends at x ≈ 1199), and the top of the bin is at y = 465.
 - **Stand:** a post right of the hopper (x = 1420, `POST_X`) with an arm and a brace, standing on the conveyor's base; it is drawn behind the crates, the conveyor and the carts.
 - **Gate:** a flap under the outlet, 110 units above the belt's top face (`DROP`), hinged at the outlet's left edge with a `#3d3d3d` hinge pin. It swings down a quarter turn in 0.2 s (`GATE_SWING`, from rest to rest) to open and back up to shut, once per crate, on a 2 s cycle.
 
@@ -50,10 +50,10 @@ The branch also carries the docstring bot's pause and design, a round of GDScrip
 A crate is a black square, 48 units (`CRATE_HALF` 24), with a `#3d3d3d` frame and cross brace that look the same turned a quarter. Its run, in seconds from when it lands in a cart:
 
 - 0–0.05 s: stays in the cart, over the crate drawn there (`HANDOVER`, below), then goes back into the hopper, out of sight;
-- 0.05–0.15 s: waits on the gate, hidden by the hopper's front;
-- 0.15–0.35 s: the gate swings open;
-- 0.35–0.72 s: falls straight down onto the belt, speeding up (`GRAVITY`, 1600 units/s²);
-- 0.72–5.04 s: rides the belt to the right roller at the belt's speed (96.55 units/s, gear 5's tip speed);
+- 0.05–0.34 s: waits on the gate, hidden by the hopper's front;
+- 0.34–0.54 s: the gate swings open;
+- 0.54–0.91 s: falls straight down onto the belt, speeding up (`GRAVITY`, 1600 units/s²);
+- 0.91–5.04 s: rides the belt to the right roller at the belt's speed (96.55 units/s, gear 5's tip speed);
 - 5.04–5.80 s: rolls a quarter turn round the right roller with the belt, its face on the belt;
 - 5.80–6.00 s: drops straight down into the cart and lands 0.3 s after the cart has stopped (`CRATE_LAND`), sticking out 22 units over the rim (`CRATE_STICK`).
 
@@ -67,7 +67,7 @@ Crate 1 lands in cart 1 at 0.3 s; crates 2 and 3 run 2 s and 4 s behind it (`ani
 
 ### 4. The generator refuses broken crates (`check_crates()`, `gate_clear()`, `rim_time()`)
 
-Before anything is written: one crate leaves the hopper per cart; the crates' cycle divides 12 s and equals the gears' turn (`PERIOD`, whose 6 s the crates' animation inherits; added in `2e5bd83`); the run fits in it with at least 0.1 s left to wait in the hopper; a crate dips below a cart's rim only once the cart stands under the conveyor's end, and lands at least 0.2 s before the cart leaves; it fits in the cart and below a shut shutter's top; a crate that never dips below the rim is refused (`rim_time()` returns `None` for it, `2e5bd83`); and, every 5 ms over a run, no crate runs into the gate, touches gear 5 or cuts into the belt round the right roller (polygon overlap and distance checks, `overlap()` and `distance_to_polygon()`). The gate shuts only once the crate it dropped is out of its reach (`gate_clear()`, 1.02 s into the run) and before the next crate waits on it. On import, `CRATES` or `CRATE_CYCLE` at 0 or below is refused before `CRATE_TURN` divides by it (`2e5bd83`).
+Before anything is written: one crate leaves the hopper per cart; the crates' cycle divides 12 s and equals the gears' turn (`PERIOD`, whose 6 s the crates' animation inherits; added in `2e5bd83`); the run fits in it with at least 0.1 s left to wait in the hopper; a crate dips below a cart's rim only once the cart stands under the conveyor's end, and lands at least 0.2 s before the cart leaves; it fits in the cart and below a shut shutter's top; a crate that never dips below the rim is refused (`rim_time()` returns `None` for it, `2e5bd83`); and, every 5 ms over a run, no crate runs into the gate, touches gear 5 or cuts into the belt round the right roller (polygon overlap and distance checks, `overlap()` and `distance_to_polygon()`). The gate shuts only once the crate it dropped is out of its reach (`gate_clear()`, 1.21 s into the run) and before the next crate waits on it. On import, `CRATES` or `CRATE_CYCLE` at 0 or below is refused before `CRATE_TURN` divides by it (`2e5bd83`).
 
 ### 5. Loops and layers (`build_loading_machine.py`)
 
@@ -119,6 +119,8 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
   - `release_drafter.yml` and `release_drafter_pr.yml`: both jobs in one `release-drafter` concurrency group with `cancel-in-progress: false` (see Review: this can drop a pending main-branch run).
   - `settings.gd`: `InputDefaults` described as a preloaded script, not a resource; `resource_preloader.gd`: `force_reload` described as an editor-only, one-shot reload trigger.
 
+- **`5a90772`, `a2a2169`** (@copilot, for Sourcery's 6 s finding): the hopper moved left to x = 1272, the pages regenerated and the note's timings updated. **Reverted** in the commit that adds this line: the hidden wait was down to 0.103 s against the generator's 0.1 s minimum, for no change on screen; #1392 was reworded instead (Review).
+
 ### 11. Also in this PR, not part of #1392
 
 | Commit | What | Files |
@@ -133,7 +135,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 ## Design Decisions
 
-- **Part of each 6 s run is spent in the hopper (about 0.15 s waiting, plus the 0.05 s handover).** #1392 asked for the drop, ride and tip to take exactly 6 s. With the belt at gear 5's tip speed (96.55 units/s) and the hopper clear of gear 5, the ride alone is about 4.3 s, and the rest (about 0.6 s of handover, gate swing and waiting) would need a fall of 300–1000 units or a hopper over gear 5. The cycle stays 6 s, one crate every 2 s, three on their way; the waiting is out of sight, as the issue's diagram's first state ("In the hopper").
+- **Part of each 6 s run is spent waiting in the hopper (about 0.3 s).** #1392 asked for the drop, ride and tip to take exactly 6 s. With the belt at gear 5's tip speed (96.55 units/s) and the hopper clear of gear 5, the ride alone is about 4.1 s, and the rest would need a fall of 300–1000 units or a hopper over gear 5. The cycle stays 6 s, one crate every 2 s, three on their way; the waiting is out of sight, as the issue's diagram's first state ("In the hopper"). #1392's requirement was reworded to match: each crate's run, from the hopper to a cart, is one gear turn (6 s), including a short hidden wait in the hopper.
 - **The crate rolls over the roller instead of flying off.** The belt is slow, so a crate would not leave it at the top: it turns with the belt a quarter turn, its face on the belt, and drops straight down from the belt's side. That never cuts into the belt and lands it with its left face over the cart's centre line, inside the cart.
 - **Hand-over with an overlap.** Landing and stepping back on the same instant could show neither crate on that frame; a first draft did, in a paused-frame check at the landing. The falling crate now stays 0.05 s over the cart's crate.
 - **A crate that looks the same turned 90°**, so the quarter-turned crate and the upright one in the cart are the same picture.
@@ -163,10 +165,13 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 | File sizes | Largest file in the PR 793 lines (`scripts/core/settings.gd`); `crates.py` 712 |
 | Rendered frames (Chromium, animations paused, 1280 × 720, 4× zoom) | Gate opens, crate falls out and lands on the belt, rides, rolls over the roller and drops behind the cart's front into it; the cart carries it into the right tunnel; at the landing (2.299–2.351 s) exactly one crate shows in the cart |
 | CI, Pull Request Pipeline on `1457647`, `fddb738`, `2e02d62`, `051fb6b` | Cancelled, each by the next push |
-| CI, Pull Request Pipeline on `2e5bd83` (run 50685813820; at 22:31 UTC) | Detect Changed Files, GDScript Docstring Contract, GDScript Lint and Format Check, Markdown Lint, YAML Lint, GDUnit4 Unit Tests, GUT Unit Tests, CI/CD Infrastructure Tests (both jobs): pass. Browser Functional Tests: Build Web Artifact, Shard: CI & Security and Shard: Threaded Boot Check pass; Shard: Core Web Flows still running. Performance Benchmark: not started |
+| CI, Pull Request Pipeline on `2e5bd83` (run 50685813820) | All 15 jobs pass: Detect Changed Files, GDScript Docstring Contract, GDScript Lint and Format Check, Markdown Lint, YAML Lint, GDUnit4 Unit Tests, GUT Unit Tests, CI/CD Infrastructure Tests (2 jobs), Browser Functional Tests (Build Web Artifact and the Core Web Flows, CI & Security and Threaded Boot Check shards), Performance Benchmark (Desktop and Web) |
+| CI, Pull Request Pipeline on `61b474b` (run 50690513461) | All 15 jobs pass, the same jobs |
+| CI, Pull Request Pipeline on `a372528` and later (at 23:44 UTC) | `a372528` (Release Drafter workflows and `Docstring_Bot.md` only): running; `5b5964c`: cancelled by the next push; `5a90772`: waiting for approval (pushed by @copilot); `a2a2169`: queued. The revert of the hopper move brings the code back to `5b5964c`'s |
+| Local, on the revert of `5a90772` and `a2a2169` | `crates.py` and both pages identical to `5b5964c`; `--check` passes; loading-screen, shell and player-page tests: all pass |
 | CI, other checks on `2e5bd83` | DeepSource (Python, JavaScript, Code Formatters): pass, grade A; Release Drafter PR Updates: pass; Sourcery review: skipped (line limit); CodeRabbit: neutral (rate limit) |
 | CodeRabbit on `61b474b` and `a372528` | Reviewed `61b474b` (4 findings, description check failed; see Review); its check on `a372528`: neutral (review rate limited) |
-| Performance Benchmark (Desktop and Web) | _(pending: not started at 22:31 UTC)_ |
+| Performance Benchmark on `61b474b` (report only; baseline `7bb3b09`, `main` before this PR) | Desktop and Web: 0 regressions, 0 warnings. Desktop: frame interval p95 17.04 → 16.94 ms, 0 dropped frames. Web: p95 37.30 → 30.90 ms, dropped frames (> 33.4 ms) 868 → 14, object nodes 481.5 → 492.2 (+2%). As on #1430, the run measures the game after `#loading` is hidden, so the loading machine isn't in it, and the PR's GDScript changes are docstrings only: the changes are most likely runner noise |
 
 **Breaking the code on purpose** (local copy, undone after the run):
 
@@ -186,7 +191,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 ## Review
 
-All 8 review threads are resolved.
+11 review threads: 10 resolved; 1 open (CodeRabbit's Release Drafter thread).
 
 - **@deepsource-io** (on `1457647`): 2 inline findings, both in the crate tests: a collapsible nested `if` (major) in `test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate`, and `_where()`'s cyclomatic complexity of 16 (minor). Fixed by @copilot in `fddb738`, formatted by DeepSource Autofix in `2e02d62`, and `_where()` split by @ikostan in `051fb6b` (Key Changes 10). Its review of `7bb3b09...2e5bd83` finds nothing more; grade A.
 - **@sourcery-ai**:
@@ -198,6 +203,9 @@ All 8 review threads are resolved.
     - Low, `crates.py`: `CRATES` or `CRATE_CYCLE` at 0 divides by zero. Fixed with a check on import.
     - Low, `resource_preloader.gd` and `settings.gd`: `force_reload` described as a toggle, `InputDefaults` as a resource. Docs fixed.
   - Skipped `2e5bd83` (line limit again), so the fixes have no Sourcery re-review.
+  - Checked the linked issue at `5b5964c`: #1392's 15 requirements, 11 met, 1 partly met, 3 to check by hand:
+    - Partly met (also an inline finding, medium, `crates.py:204`): "each crate's drop, ride and tip into a cart takes exactly 6 s". The visible movement takes about 5.7 s; the crate waits the rest in the hopper (Design Decisions). @copilot moved the hopper to x = 1272 (`5a90772`), which cut the hidden wait to 0.103 s, 3 ms above the generator's 0.1 s minimum, with nothing changed on screen; reverted (Key Changes 10). Instead #1392's requirement was reworded to match (each crate's run, from the hopper to a cart, is one gear turn, 6 s, including a short hidden wait in the hopper); the thread was answered and resolved.
+    - To check by hand: all GUT, gdUnit4, Playwright and lint jobs pass (now done: Verification); no unexplained Web benchmark regression (now done: 0 regressions, 0 warnings); the Web export in Chrome, Firefox and Safari, then itch.io (still open).
 - **@copilot**: fixed all review comments on request (`fddb738`, `2e5bd83`) and replied on each Sourcery thread. Its reply on the Release Drafter thread says runs "queue instead of creating duplicate drafts"; that holds for one waiting run only (below).
 - **@coderabbitai**:
   - Skipped the first pushes: the free OSS review limit was reached.
@@ -211,7 +219,7 @@ All 8 review threads are resolved.
   - `@coderabbitai review` on `a372528`: already reviewed; `@coderabbitai full review`: the included review limit was reached (one per hour), so `a372528` has no CodeRabbit review.
 - **@qodo-code-review**: reviews are paused for this account.
 - **@claude (Opus 5.5)**, reviewing the PR at `2e5bd83`:
-  - **Release Drafter concurrency can drop a deploy (not fixed yet).** A concurrency group holds one running and one pending job; when another job enters, the pending one is cancelled, even with `cancel-in-progress: false`. Both workflows now share one group, so a pull request event (a push to any PR) can cancel a pending main-branch Release Drafter job. That job feeds `deploy-itch` in the Main CI/CD Pipeline (`needs: release_drafter`), so that push's deploy would be skipped. A fix: add `queue: max` to both `concurrency` blocks (allowed with `cancel-in-progress: false`; up to 100 waiting jobs, run in order).
+  - **Release Drafter concurrency could drop a deploy (partly fixed in `a372528`).** A concurrency group holds one running and one pending job; when another job enters, the pending one is cancelled, even with `cancel-in-progress: false`. With both workflows in one group (`2e5bd83`), a pull request event (a push to any PR) could cancel a pending main-branch Release Drafter job. That job feeds `deploy-itch` in the Main CI/CD Pipeline (`needs: release_drafter`), so that push's deploy would be skipped. `a372528` gives each workflow its own group, which stops that, but a PR run and a main-branch run can again write the draft at the same time (Sourcery's duplicate-draft case). One shared group with `queue: max` (allowed with `cancel-in-progress: false`; up to 100 waiting jobs, run in order) would do both.
   - **The `2e5bd83` checks have no tests.** The crate tests still run 28 cases; no case covers a cycle other than `PERIOD`, a crate that never dips below the rim, or a zero `CRATES`. The import check also can't catch a value patched after import (a patched `CRATE_CYCLE = 0` still divides by zero in `check_crates()`).
   - **Scope.** Release Drafter and the docstring bot are outside #1392 and a loading-screen PR; Key Changes 11 lists them for reviewers.
   - Checked and fine: `fddb738`, `2e02d62` and `051fb6b` keep the same checks in the same order; the GDScript docstring fixes match the code (`InputDefaults` preloads a script; `force_reload` resets itself and only acts in the editor).
@@ -220,11 +228,9 @@ All 8 review threads are resolved.
 
 ## Known Limitations / Follow-ups
 
-- **Release Drafter concurrency** (Review): a pending main-branch run can be cancelled by a PR's run, skipping that push's deploy to itch.io. Add `queue: max`, or give the PR workflow its own group, before merging.
+- **Release Drafter concurrency** (Review): since `a372528` a PR's run can no longer cancel a pending main-branch run (and its deploy), but the two can now update the draft at the same time. One shared group with `queue: max` would serialize them without dropping either.
 - **No tests for the three checks `2e5bd83` added** (Review).
-- **#1392's text says the drop, ride and tip take exactly 6 s;** here they take about 5.7 s and the crate waits the rest in the hopper (Design Decisions). The issue could be updated to match.
 - **Firefox and Safari not checked yet.** The gate turns about its hinge and the crates turn about their centres inside translated groups; checked in Chromium only.
-- **Browser Functional Tests' Core Web Flows shard and the Web benchmark not finished yet** on `2e5bd83`. As on #1430, the benchmark measures the game after `#loading` is hidden, so the machine should not show in it.
 - **No Sourcery review since `2e02d62` and no CodeRabbit review of `a372528`** (free review limits reached).
 - **CodeRabbit's open items:** the Release Drafter thread (still open after `a372528`), the docstring bot's schedule in `Dev_Automation_Plan.md`, the readers' wording in the guide, and the PR description (Review).
 - **Rest of #1382:** Godot's jaw spits crates into this hopper from the top (#1386).
@@ -257,9 +263,12 @@ All 8 review threads are resolved.
 |---|---|---|---|
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | Every 2 s the gate opens and a crate drops onto the belt, rides it and tips into a waiting cart | ✅ | Key Changes 1–3; generator and browser tests. The by-hand browser check is still open. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | Crates come out of the hopper and end in a cart that takes them into the right tunnel; no crate appears or vanishes in view | ✅ | Key Changes 3; `test_no_crate_is_seen_outside_the_hopper_belt_a_cart_or_a_tunnel`, `test_a_loaded_cart_moves_right_into_the_right_tunnel`, the hand-over test. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | Each crate's run, from the hopper to a cart, is one gear turn (6 s), including a short hidden wait in the hopper | ✅ | Reworded on 2026-12-20 from "takes exactly 6 s"; about 0.3 s of the 6 s is spent waiting in the hopper, out of sight (Design Decisions). |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | The whole scene loops every 12 s with no jump | ✅ | 6 s, 4 s and 2 s cycles; `test_crates_run_one_gear_turn_2_s_apart`. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1392> | Drift check, player-page check and `--check` pass | ✅ | Locally on `2e5bd83`; in CI, Browser Functional Tests' last shard is still running. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1392> | All GUT, gdUnit4, Playwright, and lint jobs pass, with no test cases removed | ⏳ | GUT, gdUnit4 and every lint job pass in CI; two of three Playwright shards pass, Core Web Flows still running. No test case removed. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | Drift check, player-page check and `--check` pass | ✅ | Locally, and in CI (Browser Functional Tests) on `2e5bd83` and `61b474b`. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | All GUT, gdUnit4, Playwright, and lint jobs pass, with no test cases removed | ✅ | All 15 jobs pass on `2e5bd83` and `61b474b`; `a372528` (workflows and a doc only) still running. No test case removed. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | No unexplained Web benchmark regression | ✅ | 0 regressions, 0 warnings on Desktop and Web (Verification). |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | The `Web` export checked by hand in Chrome, Firefox and Safari, then the itch.io page | ⏳ | Not done yet; itch.io only after the merge and deploy. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | No file in the change is over 1000 lines | ✅ | The largest is 793 lines (`settings.gd`). |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | The PR's milestone note is added under `files/docs/milestones/` | ✅ | This note. |
 
@@ -282,6 +291,7 @@ All 8 review threads are resolved.
   - Split `_where()` into two helpers himself (`051fb6b`) to bring its complexity down after Copilot's first fix.
   - Asked Sourcery to resolve its threads once the fixes were in; all 8 of its and DeepSource's threads are resolved.
   - Asked @coderabbitai for a review and a full review once its limit allowed, and handed its Release Drafter finding to @copilot (`a372528`).
+  - Had @copilot try to meet the exact 6 s by moving the hopper (`5a90772`), then chose to revert it and reword #1392 instead, keeping the short hidden wait.
   - Asked for this review of the PR and the note's update.
 - **Coordination**
   - Started this task after #1390 and #1385 were merged; merged #1434 and #1441 into this branch and opened #1450.
@@ -292,5 +302,6 @@ All 8 review threads are resolved.
 - **@claude (Opus 5.5)**: the hopper and crates in the generator, the tests, the guide and this note; the docstring bot's pause and design doc, the Release Drafter pre-release fix and the docstring fixes in #1441; the review of the PR at `2e5bd83`.
 - **@copilot**: fixed the DeepSource and Sourcery findings (`fddb738`, `2e5bd83`) and replied on each thread.
 - **@deepsource-io**: static analysis; 2 inline findings in the crate tests, fixed in `fddb738` and `051fb6b`; its Autofix formatted the fix (`2e02d62`); grade A.
-- **@sourcery-ai**: reviewed `2e02d62`: 6 findings (crate checks, Release Drafter, two GDScript docstrings), all fixed in `2e5bd83`; skipped the first and last pushes (line limit).
+- **@sourcery-ai**: reviewed `2e02d62`: 6 findings (crate checks, Release Drafter, two GDScript docstrings), all fixed in `2e5bd83`; checked #1392's requirements at `5b5964c` (11 of 15 met, the 6 s run partly met, 3 to check by hand); skipped `1457647` and `2e5bd83` (line limit).
 - **@coderabbitai**: reviewed `61b474b`: a pending main-branch Release Drafter job could be cancelled (major; groups split in `a372528`), a wrong command in `Docstring_Bot.md` (fixed in `a372528`), the paused schedule still in `Dev_Automation_Plan.md`, the readers' wording in the guide, and an unfilled PR description; no review of the first pushes or of `a372528` (rate limits).
+- **@qodo-code-review**: reviews paused for this account.

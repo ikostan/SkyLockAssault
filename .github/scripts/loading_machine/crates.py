@@ -39,7 +39,7 @@ CRATE_HALF = 24.0
 """Half a crate's side. The crate is square and looks the same turned by 90 degrees."""
 
 
-HOPPER_X = 1272.0
+HOPPER_X = 1290.0
 """The outlet's centre x: where a crate drops onto the belt, clear right of gear 5."""
 
 
