@@ -2,9 +2,11 @@
 name: "Twice-Weekly GDScript Documentation Sync"
 
 on:  # yamllint disable-line rule:truthy
-  schedule:
-    # Runs every Sunday and Wednesday at 00:00 UTC
-    - cron: "0 0 * * 0,3"
+  # Schedule paused until the docstring quality epic (#1432) lands.
+  # Manual runs (workflow_dispatch) still work.
+  # schedule:
+  #   # Runs every Sunday and Wednesday at 00:00 UTC
+  #   - cron: "0 0 * * 0,3"
   workflow_dispatch:  # yamllint disable-line rule:empty-values
 
 permissions:
