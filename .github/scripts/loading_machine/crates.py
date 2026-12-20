@@ -112,6 +112,9 @@ CRATES = 3
 """Crates on their way at once: one leaves the hopper every CRATE_TURN."""
 
 
+if CRATES <= 0 or CRATE_CYCLE <= 0:
+    raise ValueError("CRATES and CRATE_CYCLE must be positive")
+
 CRATE_TURN = CRATE_CYCLE / CRATES
 """Seconds between two crates (2 s): one per cart (``railway_timing.CART_TURN``)."""
 
@@ -412,12 +415,13 @@ def distance_to_polygon(point: Point, poly: Sequence[Point]) -> float:
     return min(to_edge(p0, p1) for p0, p1 in edges)
 
 
-def rim_time() -> float:
+def rim_time() -> float | None:
     """
     When a falling crate first dips below a cart's rim, in seconds into the cart's loop.
 
     Returns:
-        float: Negative if it dips below the rim before the cart has stopped.
+        float | None: Negative if it dips below the rim before the cart has
+        stopped; ``None`` if it never dips below the rim.
     """
     times = run_times()
     steps = round((times["cart"] - times["drop"]) / 0.001)
@@ -425,7 +429,7 @@ def rim_time() -> float:
         s = times["drop"] + k * 0.001
         if max(y for _, y in crate_corners(*crate_at(s, times))) > RIM_Y:
             return s - CRATE_CYCLE + CRATE_LAND
-    return CRATE_LAND
+    return None
 
 
 def check_crates() -> None:
@@ -444,7 +448,10 @@ def check_crates() -> None:
         raise ValueError("one crate must leave the hopper per cart")
     if not math.isclose(12 / CRATE_CYCLE, round(12 / CRATE_CYCLE)):
         raise ValueError("the crates' cycle must divide 12 s")
-    if not (0 <= rim_time() and CRATE_LAND + 0.2 <= carts.CART_LEAVE):
+    if not math.isclose(CRATE_CYCLE, PERIOD):
+        raise ValueError("the crates' cycle must match the animation period")
+    rim = rim_time()
+    if not (0 <= (rim or 0) and CRATE_LAND + 0.2 <= carts.CART_LEAVE):
         raise ValueError(
             "a crate must drop into a cart standing under the conveyor's end"
         )
@@ -457,6 +464,8 @@ def check_crates() -> None:
         or LAND_Y - CRATE_HALF < SPRING_Y
     ):
         raise ValueError("a crate doesn't fit in a cart behind a shut shutter")
+    if rim is None:
+        raise ValueError("a crate must dip below a cart's rim as it falls")
     times, clear = run_times(), gate_clear()
     if clear + GATE_SWING > CRATE_TURN - 0.05:
         raise ValueError("the gate isn't shut before the next crate waits on it")

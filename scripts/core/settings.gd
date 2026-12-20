@@ -33,7 +33,7 @@ const CONFIG_PATH: String = "user://settings.cfg"
 ## noise: Key Mapping ignores them when remapping, and the main scene ignores them when
 ## checking for unbound inputs.
 const AXIS_DEADZONE_THRESHOLD: float = 0.5
-## Preloaded input defaults resource constant.
+## Preloaded input defaults script constant.
 ##
 ## Preloaded reference to the input defaults script for fallback bindings.
 const InputDefaults = preload("res://scripts/core/input_defaults.gd")

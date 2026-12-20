@@ -21,6 +21,9 @@ jobs:
     permissions:
       contents: "write"
       pull-requests: "write"
+    concurrency:
+      group: "release-drafter"
+      cancel-in-progress: false
     runs-on: "ubuntu-24.04"
     outputs:
       tag_name: "${{ steps.drafter.outputs.tag_name }}"  # Expose from step
