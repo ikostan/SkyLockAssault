@@ -1,0 +1,71 @@
+# Copyright (C) 2026 Egor Kostan
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# \tests\ci\test_workflow_permissions.py
+
+"""Least-privilege checks for the permissions of GitHub Actions workflows."""
+
+import pathlib
+
+import pytest
+import yaml
+
+WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows"
+MAIN = "lint_test_deploy.yml"
+
+READ = {"contents": "read"}
+SARIF = {"actions": "read", "contents": "read", "security-events": "write"}
+
+EXPECTED_JOB_GRANTS = {
+    "gdlint": READ,
+    "readmelint": READ,
+    "yamllint": {"contents": "read", "pull-requests": "read"},
+    "tests_ubuntu_24": READ,
+    "tests_ubuntu_26": READ,
+    "codeql": SARIF,
+    "snyk": SARIF,
+    "trivy": {"contents": "read", "security-events": "write"},
+    "benchmark": READ,
+    "benchmark_baselines": {
+        "contents": "write",
+        "pull-requests": "read",
+        "actions": "read",
+    },
+    "release_drafter": {"contents": "write", "pull-requests": "write"},
+    "deploy-itch": READ,
+}
+
+
+def _load(name):
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def test_main_pipeline_floor_is_read_only():
+    """The workflow-level permissions are exactly contents: read."""
+    assert _load(MAIN)["permissions"] == READ
+
+
+def test_main_pipeline_job_grants():
+    """Each job's permissions match the table exactly."""
+    jobs = _load(MAIN)["jobs"]
+    actual = {name: job.get("permissions") for name, job in jobs.items()}
+    assert actual == EXPECTED_JOB_GRANTS
+
+
+@pytest.mark.parametrize(
+    "name", ["gdlint.yml", "lint_readme.yml", "deploy_to_itch.yml"]
+)
+def test_called_workflows_default_to_read(name):
+    """Every job in these called workflows declares its own permissions."""
+    for job_name, job in _load(name)["jobs"].items():
+        assert isinstance(job.get("permissions"), dict), f"{name}:{job_name}"
+
+
+def test_no_blanket_permissions():
+    """No workflow or job uses write-all, read-all or a plain string."""
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        blocks = [("workflow", data.get("permissions"))]
+        blocks += [(n, j.get("permissions")) for n, j in data["jobs"].items()]
+        for where, perms in blocks:
+            if perms is not None:
+                assert isinstance(perms, dict), f"{path.name}:{where}"
