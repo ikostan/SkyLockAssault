@@ -36,6 +36,7 @@ EXPECTED_JOB_GRANTS = {
 
 
 def _load(name):
+    """Parse a workflow file from .github/workflows into a dict."""
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
@@ -55,9 +56,9 @@ def test_main_pipeline_job_grants():
     "name", ["gdlint.yml", "lint_readme.yml", "deploy_to_itch.yml"]
 )
 def test_called_workflows_default_to_read(name):
-    """Every job in these called workflows declares its own permissions."""
+    """Every job in these called workflows is granted exactly contents: read."""
     for job_name, job in _load(name)["jobs"].items():
-        assert isinstance(job.get("permissions"), dict), f"{name}:{job_name}"
+        assert job.get("permissions") == READ, f"{name}:{job_name}"
 
 
 def test_no_blanket_permissions():
