@@ -41,9 +41,11 @@ const InputDefaults = preload("res://scripts/core/input_defaults.gd")
 const InputLayoutMigration = preload("res://scripts/core/input_layout_migration.gd")
 
 # Critical actions that must be bound for playable game.
-## Represents the array of essential action names.
+## Essential gameplay and UI actions that must stay bound for the game to be playable.
 ##
-## Defines core game and interface actions that cannot be unbound.
+## A remap conflict can still leave one unbound. [method has_unbound_critical_actions] and
+## [method has_unbound_critical_actions_for_current_device] detect that, so the main menu
+## and main scene can warn the player.
 const CRITICAL_ACTIONS: Array[String] = [
 	"fire",
 	"speed_up",
