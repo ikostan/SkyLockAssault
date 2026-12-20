@@ -250,17 +250,22 @@ def _where(state: dict, crate: list[float]) -> str:
     outlet = state["gate"]["hinge"][0] + state["gate"]["outlet"] / 2
     gate_y, top = state["gate"]["hinge"][1], state["beltTop"]
     (rx, ry), outer = state["roller"], state["outer"]
-    if bx0 <= x - half and x + half <= bx1 and by0 <= y - half and y + half <= gate_y:
-        return "hopper"
-    if abs(x - outlet) < 0.05 and gate_y < y + half <= top + 0.05:
-        return "falling"
-    if abs(y + half - top) < 0.05 and outlet - 0.05 <= x <= rx + 0.05:
-        return "belt"
-    if x > rx and y < ry and abs(math.dist((x, y), (rx, ry)) - outer - half) < 0.1:
-        return "roller"
     standing = any(abs(cart["x"] - state["end"]) < 0.05 for cart in state["carts"])
-    if abs(x - rx - outer - half) < 0.1 and y >= ry - 0.05 and standing:
-        return "cart"
+    places = {
+        "hopper": bx0 <= x - half
+        and x + half <= bx1
+        and by0 <= y - half
+        and y + half <= gate_y,
+        "falling": abs(x - outlet) < 0.05 and gate_y < y + half <= top + 0.05,
+        "belt": abs(y + half - top) < 0.05 and outlet - 0.05 <= x <= rx + 0.05,
+        "roller": x > rx
+        and y < ry
+        and abs(math.dist((x, y), (rx, ry)) - outer - half) < 0.1,
+        "cart": abs(x - rx - outer - half) < 0.1 and y >= ry - 0.05 and standing,
+    }
+    for place, here in places.items():
+        if here:
+            return place
     raise AssertionError(f"crate seen at ({x:.1f}, {y:.1f})")
 
 
