@@ -15,12 +15,14 @@ changes the railway's own code (``railway.py``, ``railway_timing.py``).
 
 import math
 import re
+from pathlib import Path
 from types import ModuleType
 from xml.etree import ElementTree
 
 import pytest
 
 from tests.ci.loading_machine_helpers import (
+    PAGES,
     keyframe_stops,
     machine_svg,
     path_commands,
@@ -440,3 +442,124 @@ def test_railway_rejects_two_carts_in_the_left_tunnel(
 
     with pytest.raises(ValueError, match="two carts would wait"):
         railway_timing.check_carts()
+
+
+@pytest.mark.parametrize("cycle", [-1, 0, 1], ids=["previous", "current", "next"])
+def test_cart_positions_at_the_tunnel_and_loop_boundaries(
+    railway_timing: ModuleType, cycle: int
+) -> None:
+    """A hidden cart switches tunnels at the jump, including on wrapped clocks."""
+    timing = railway_timing
+    left, right = timing.ARCH_X
+    jump = timing.cart_jump()
+    offset = cycle * timing.CART_PERIOD
+
+    assert timing.rolling(offset + timing.CART_IN + 0.001) is None
+    assert timing.cart_x(offset + jump - 0.001) == right
+    assert timing.cart_x(offset + jump + 0.001) == left
+    assert timing.rolling(offset + timing.CART_OUT) == pytest.approx(left)
+    assert timing.rolling(offset + timing.CART_PERIOD) == timing.CART_STOP_X
+
+
+def test_left_shutter_keeps_rolling_up_across_the_turn_boundary(
+    railway_timing: ModuleType,
+) -> None:
+    """Wrapping the shutter clock must preserve its partially open position."""
+    timing = railway_timing
+    start, fully_open, _, _ = timing.shutter_times()["left"]
+    turn = timing.CART_TURN
+    assert start < turn < fully_open
+
+    for seconds in (turn - 0.01, turn, turn + 0.01):
+        opening = timing.shutter_open("left", seconds)
+        assert 0 < opening < 1
+        assert opening == pytest.approx((seconds - start) / (fully_open - start))
+        assert timing.shutter_open("left", seconds - turn) == pytest.approx(opening)
+
+
+def test_moving_right_arch_retimes_only_right_shutter(
+    railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cart reaches and clears a farther right arch later in its roll."""
+    timing = railway_timing
+    before = timing.shutter_times()
+    left, right = timing.ARCH_X
+    monkeypatch.setattr(timing, "ARCH_X", (left, right + 30))
+
+    after = timing.shutter_times()
+
+    assert after["left"] == before["left"]
+    assert all(new > old for old, new in zip(before["right"], after["right"]))
+
+
+def test_cart_jump_uses_longest_gap_after_other_carts_pass(
+    railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other cart's shutter pass splits the available time into two gaps."""
+    timing = railway_timing
+    monkeypatch.setattr(timing, "CART_IN", 1.0)
+    monkeypatch.setattr(timing, "CART_TURN", 2.0)
+    # The right shutter's other pass occupies 1.125–1.5 s. Before the left
+    # shutter starts at 1.9 s, the longer closed interval is 1.5–1.9 s.
+    times = {
+        "left": (1.9, 2.15, 2.25, 2.5),
+        "right": (3.125, 3.25, 3.375, 3.5),
+    }
+    monkeypatch.setattr(timing, "shutter_times", lambda: times)
+
+    assert timing.cart_jump() == pytest.approx(1.7)
+
+
+@pytest.mark.parametrize("closed_for", [0.09, 0.10, 0.11])
+def test_cart_jump_requires_at_least_a_tenth_of_a_second(
+    railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch, closed_for: float
+) -> None:
+    """The minimum closed interval is inclusive, even with both shutters shut."""
+    timing = railway_timing
+    monkeypatch.setattr(timing, "CART_IN", 0.0)
+    times = {
+        "left": (closed_for, closed_for + 0.25, 0.5, 0.75),
+        "right": (1.0, 1.25, 1.5, 1.75),
+    }
+    monkeypatch.setattr(timing, "shutter_times", lambda: times)
+
+    if closed_for < 0.10:
+        with pytest.raises(ValueError, match="both shutters are down"):
+            timing.cart_jump()
+    else:
+        assert timing.cart_jump() == pytest.approx(closed_for / 2)
+
+
+def test_closed_shutter_panels_match_their_clips(generator: ModuleType) -> None:
+    """A closed panel covers its entire clip without spilling beyond it."""
+    machine = ElementTree.fromstring("\n".join(generator.build_parts()))
+    for side in ("left", "right"):
+        clip = machine.find(f".//clipPath[@id='shutter-clip-{side}']/rect")
+        panel = machine.find(f".//g[@class='shutter {side} anim shutters']/rect")
+        assert clip is not None and panel is not None
+        for attr in ("x", "y", "width", "height"):
+            assert float(panel.attrib[attr]) == pytest.approx(float(clip.attrib[attr]))
+
+
+def test_invalid_railway_timing_leaves_both_pages_untouched(
+    generator: ModuleType,
+    railway_timing: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Write mode reports the timing failure before overwriting either stale page."""
+    pages = {}
+    for source in PAGES:
+        copy = tmp_path / source.name
+        original = source.read_bytes()
+        stale = original.replace(b'width="829"', b'width="828"', 1)
+        assert stale != original
+        copy.write_bytes(stale)
+        pages[copy] = stale
+    monkeypatch.setattr(railway_timing, "CART_OUT", 1.7)
+
+    assert generator.main([str(page) for page in pages]) == 2
+    assert "both shutters are down" in capsys.readouterr().err
+    for page, stale in pages.items():
+        assert page.read_bytes() == stale
