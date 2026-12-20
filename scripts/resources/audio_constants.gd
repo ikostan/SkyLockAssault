@@ -134,7 +134,10 @@ const UI_SFX: Dictionary = {
 # --- SFX Asset Path Resolution Map ---
 # Maps logical SFX identifiers to their exact filenames with extensions.
 # This prevents asset changes from requiring script alterations.
-## Maps sound effect identifiers to their respective file paths.
+## Maps sound effect identifiers to their file names (with extension), not full paths.
+##
+## The files live in [constant SFX_DIR_PATH]; the SFX manager joins the two to build the
+## load path, e.g. [code]SFX_DIR_PATH + SFX_ASSET_MAP["slider"][/code].
 const SFX_ASSET_MAP: Dictionary = {
 	"slider": "slider.wav",
 	"check": "check.wav",
