@@ -41,7 +41,7 @@ The branch also carries the docstring bot's pause and design, a round of GDScrip
 
 ### 1. Hopper, stand and gate (`loading_machine/crates.py`, `hopper()`)
 
-- **Hopper:** a black bin with an open top and a lip (for #1386, which fills it from the top), `#3d3d3d` bands and rivets, a funnel and a short spout; the outlet is centred at x = 1290 (`HOPPER_X`), clear right of gear 5 (which ends at x ≈ 1199), and the top of the bin is at y = 465.
+- **Hopper:** a black bin with an open top and a lip (for #1386, which fills it from the top), `#3d3d3d` bands and rivets, a funnel and a short spout; the outlet is centred at x = 1272 (`HOPPER_X`), clear right of gear 5 (which ends at x ≈ 1199), and the top of the bin is at y = 465.
 - **Stand:** a post right of the hopper (x = 1420, `POST_X`) with an arm and a brace, standing on the conveyor's base; it is drawn behind the crates, the conveyor and the carts.
 - **Gate:** a flap under the outlet, 110 units above the belt's top face (`DROP`), hinged at the outlet's left edge with a `#3d3d3d` hinge pin. It swings down a quarter turn in 0.2 s (`GATE_SWING`, from rest to rest) to open and back up to shut, once per crate, on a 2 s cycle.
 
@@ -50,10 +50,10 @@ The branch also carries the docstring bot's pause and design, a round of GDScrip
 A crate is a black square, 48 units (`CRATE_HALF` 24), with a `#3d3d3d` frame and cross brace that look the same turned a quarter. Its run, in seconds from when it lands in a cart:
 
 - 0–0.05 s: stays in the cart, over the crate drawn there (`HANDOVER`, below), then goes back into the hopper, out of sight;
-- 0.05–0.34 s: waits on the gate, hidden by the hopper's front;
-- 0.34–0.54 s: the gate swings open;
-- 0.54–0.91 s: falls straight down onto the belt, speeding up (`GRAVITY`, 1600 units/s²);
-- 0.91–5.04 s: rides the belt to the right roller at the belt's speed (96.55 units/s, gear 5's tip speed);
+- 0.05–0.15 s: waits on the gate, hidden by the hopper's front;
+- 0.15–0.35 s: the gate swings open;
+- 0.35–0.72 s: falls straight down onto the belt, speeding up (`GRAVITY`, 1600 units/s²);
+- 0.72–5.04 s: rides the belt to the right roller at the belt's speed (96.55 units/s, gear 5's tip speed);
 - 5.04–5.80 s: rolls a quarter turn round the right roller with the belt, its face on the belt;
 - 5.80–6.00 s: drops straight down into the cart and lands 0.3 s after the cart has stopped (`CRATE_LAND`), sticking out 22 units over the rim (`CRATE_STICK`).
 
@@ -67,7 +67,7 @@ Crate 1 lands in cart 1 at 0.3 s; crates 2 and 3 run 2 s and 4 s behind it (`ani
 
 ### 4. The generator refuses broken crates (`check_crates()`, `gate_clear()`, `rim_time()`)
 
-Before anything is written: one crate leaves the hopper per cart; the crates' cycle divides 12 s and equals the gears' turn (`PERIOD`, whose 6 s the crates' animation inherits; added in `2e5bd83`); the run fits in it with at least 0.1 s left to wait in the hopper; a crate dips below a cart's rim only once the cart stands under the conveyor's end, and lands at least 0.2 s before the cart leaves; it fits in the cart and below a shut shutter's top; a crate that never dips below the rim is refused (`rim_time()` returns `None` for it, `2e5bd83`); and, every 5 ms over a run, no crate runs into the gate, touches gear 5 or cuts into the belt round the right roller (polygon overlap and distance checks, `overlap()` and `distance_to_polygon()`). The gate shuts only once the crate it dropped is out of its reach (`gate_clear()`, 1.21 s into the run) and before the next crate waits on it. On import, `CRATES` or `CRATE_CYCLE` at 0 or below is refused before `CRATE_TURN` divides by it (`2e5bd83`).
+Before anything is written: one crate leaves the hopper per cart; the crates' cycle divides 12 s and equals the gears' turn (`PERIOD`, whose 6 s the crates' animation inherits; added in `2e5bd83`); the run fits in it with at least 0.1 s left to wait in the hopper; a crate dips below a cart's rim only once the cart stands under the conveyor's end, and lands at least 0.2 s before the cart leaves; it fits in the cart and below a shut shutter's top; a crate that never dips below the rim is refused (`rim_time()` returns `None` for it, `2e5bd83`); and, every 5 ms over a run, no crate runs into the gate, touches gear 5 or cuts into the belt round the right roller (polygon overlap and distance checks, `overlap()` and `distance_to_polygon()`). The gate shuts only once the crate it dropped is out of its reach (`gate_clear()`, 1.02 s into the run) and before the next crate waits on it. On import, `CRATES` or `CRATE_CYCLE` at 0 or below is refused before `CRATE_TURN` divides by it (`2e5bd83`).
 
 ### 5. Loops and layers (`build_loading_machine.py`)
 
@@ -133,7 +133,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 ## Design Decisions
 
-- **Part of each 6 s run is spent waiting in the hopper (about 0.3 s).** #1392 asked for the drop, ride and tip to take exactly 6 s. With the belt at gear 5's tip speed (96.55 units/s) and the hopper clear of gear 5, the ride alone is about 4.1 s, and the rest would need a fall of 300–1000 units or a hopper over gear 5. The cycle stays 6 s, one crate every 2 s, three on their way; the waiting is out of sight, as the issue's diagram's first state ("In the hopper").
+- **Part of each 6 s run is spent in the hopper (about 0.15 s waiting, plus the 0.05 s handover).** #1392 asked for the drop, ride and tip to take exactly 6 s. With the belt at gear 5's tip speed (96.55 units/s) and the hopper clear of gear 5, the ride alone is about 4.1 s, and the rest would need a fall of 300–1000 units or a hopper over gear 5. The cycle stays 6 s, one crate every 2 s, three on their way; the waiting is out of sight, as the issue's diagram's first state ("In the hopper").
 - **The crate rolls over the roller instead of flying off.** The belt is slow, so a crate would not leave it at the top: it turns with the belt a quarter turn, its face on the belt, and drops straight down from the belt's side. That never cuts into the belt and lands it with its left face over the cart's centre line, inside the cart.
 - **Hand-over with an overlap.** Landing and stepping back on the same instant could show neither crate on that frame; a first draft did, in a paused-frame check at the landing. The falling crate now stays 0.05 s over the cart's crate.
 - **A crate that looks the same turned 90°**, so the quarter-turned crate and the upright one in the cart are the same picture.
