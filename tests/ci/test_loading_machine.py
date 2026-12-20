@@ -39,7 +39,9 @@ def test_check_passes_on_the_committed_pages() -> None:
 
 @pytest.mark.parametrize("shell_file", PAGES, ids=lambda p: p.name)
 def test_check_fails_on_a_hand_edited_page(shell_file: Path, tmp_path: Path) -> None:
-    """A change inside the markers that the generator didn't write fails, naming the page."""
+    """
+    A change inside the markers that the generator didn't write fails, naming the page.
+    """
     copy = tmp_path / shell_file.name
     original = shell_file.read_bytes()
     stale = original.replace(b'r="48"', b'r="50"', 1)
@@ -154,7 +156,7 @@ def test_both_pages_get_the_same_machine(generator: ModuleType) -> None:
         assert marked_block(player, start, end) == marked_block(test, start, end)
 
 
-def test_keyframe_stops_are_within_0_and_100_percent(generator: ModuleType) -> None:
+def test_keyframe_stops_are_within_0_and_100_percent() -> None:
     """A browser drops stops outside 0-100% without a warning."""
     stops = [
         float(stop)
@@ -174,7 +176,10 @@ def test_no_separate_transform_properties(generator: ModuleType) -> None:
 
 
 def test_gears_svg_has_the_fixed_size(generator: ModuleType) -> None:
-    """Gears drawn 1.45x bigger, in an 829 px ``<svg>`` with room for the whole machine (#1382)."""
+    """
+    Gears drawn 1.45x bigger, in an 829 px ``<svg>`` with room for the whole machine
+    (#1382).
+    """
     tag = generator.build_svg_tag()[0]
 
     assert 'viewBox="-650 0 2860 960"' in tag
@@ -338,12 +343,16 @@ def test_validator_rejects_broken_css(
 
 
 def test_validator_accepts_good_css(generator: ModuleType) -> None:
-    """Boundary stops, from / to, lists, several lines and % values in declarations pass."""
+    """
+    Boundary stops, from / to, lists, several lines and % values in declarations pass.
+    """
     generator.validate_css(
         [
             "@keyframes a { 0% { opacity: 0; } 100.000% { opacity: 1; } }",
-            "@keyframes b {\n  from { transform: translate(-50%, 0); }\n"
-            "  .5%, 55.0% { opacity: 0; }\n  to { transform: none; }\n}",
+            (
+                "@keyframes b {\n  from { transform: translate(-50%, 0); }\n"
+                "  .5%, 55.0% { opacity: 0; }\n  to { transform: none; }\n}"
+            ),
             "@KEYFRAMES c { FROM { opacity: 0; } To { opacity: 1; } }",
         ]
     )

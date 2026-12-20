@@ -29,10 +29,18 @@ WIDTH = round(256 * VIEW[2] / 1280 * SCALE)
 """The gears ``<svg>``'s width in CSS pixels (829). Fixed, not tied to the window."""
 
 G1 = (280.4, 265.0, 149.3)
-"""Gear 1's centre and tip radius in ``viewBox`` units. It turns counter-clockwise on screen."""
+"""
+Gear 1's centre and tip radius in ``viewBox`` units. It turns counter-clockwise on
+screen.
+"""
 
 G5 = (1100.5, 653.0, 92.2)
-"""Gear 5's centre and tip radius in ``viewBox`` units. It turns counter-clockwise on screen."""
+"""
+Gear 5's centre and tip radius in ``viewBox`` units. It turns counter-clockwise on
+screen.
+"""
 
 GROUND = 932.0
-"""Ground line the conveyor's legs and base, the carts' rails and the tunnels stand on."""
+"""
+Ground line the conveyor's legs and base, the carts' rails and the tunnels stand on.
+"""

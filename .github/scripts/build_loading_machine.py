@@ -63,18 +63,14 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-# The parts live in the loading_machine package next to this script. Put its
-# folder on the import path, so the script runs from anywhere and the tests can
-# load it from its file.
-SCRIPTS = str(Path(__file__).resolve().parent)
-if SCRIPTS not in sys.path:
-    sys.path.insert(0, SCRIPTS)
-
-from loading_machine.conveyor import conveyor  # noqa: E402
-from loading_machine.pump import pump  # noqa: E402
-from loading_machine.railway import railway  # noqa: E402
-from loading_machine.style import PERIOD, VIEW, WIDTH  # noqa: E402
-from loading_machine.tear import tear  # noqa: E402
+# The parts live in the loading_machine package next to this script. Python
+# puts the script's own folder on the import path when it runs it, from any
+# folder; the tests, which load it from its file, add that folder first.
+from loading_machine.conveyor import conveyor
+from loading_machine.pump import pump
+from loading_machine.railway import railway
+from loading_machine.style import PERIOD, VIEW, WIDTH
+from loading_machine.tear import tear
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PAGES = (REPO_ROOT / "custom_shell.html", REPO_ROOT / "test_shell.html")
@@ -107,10 +103,16 @@ def build_css() -> list[str]:
     railway_css, *_ = railway()
     tear_css, _ = tear()
     css = [
-        "/* Loading-screen machine (#1382), written by .github/scripts/build_loading_machine.py */",
+        (
+            "/* Loading-screen machine (#1382), written by"
+            " .github/scripts/build_loading_machine.py */"
+        ),
         ".machine * { transform-box: view-box; }",
-        f".machine .anim {{ animation-duration: {PERIOD:g}s; animation-timing-function: linear; "
-        "animation-iteration-count: infinite; }",
+        (
+            f".machine .anim {{ animation-duration: {PERIOD:g}s;"
+            " animation-timing-function: linear; animation-iteration-count:"
+            " infinite; }"
+        ),
         # #loading is a flex column: in a window shorter than the logo and the gears
         # (about 700 px) it would squeeze the logo, and the tear would miss the eye.
         "#loading > svg { flex-shrink: 0; }",
@@ -228,7 +230,8 @@ def validate_css(lines: Sequence[str]) -> None:
     separate = SEPARATE.findall(css)
     if separate:
         raise ValueError(
-            f"separate transform properties need Chrome/Edge 104+: {sorted(set(separate))}"
+            "separate transform properties need Chrome/Edge 104+:"
+            f" {sorted(set(separate))}"
         )
 
 
@@ -265,7 +268,8 @@ def render(page: str) -> str:
             raise ValueError(f"{inner} sits inside the {outer} block")
     for key, (start, end) in MARKERS.items():
         pattern = re.compile(
-            rf"(?P<head>[ \t]*{re.escape(start)}\n)(?P<body>.*?)(?P<tail>[ \t]*{re.escape(end)})",
+            rf"(?P<head>[ \t]*{re.escape(start)}\n)(?P<body>.*?)(?P<tail>["
+            rf" \t]*{re.escape(end)})",
             re.DOTALL,
         )
         body = "".join(f"{INDENT[key]}{line}\n" for line in BLOCKS[key]())
@@ -291,7 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         2 when a page has broken markers or the CSS breaks a rule (nothing is
         written then).
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", maxsplit=1)[0])
     parser.add_argument(
         "pages",
         nargs="*",
@@ -321,7 +325,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.check:
         for path in stale:
             print(
-                f"{path} is out of date: run python .github/scripts/build_loading_machine.py",
+                f"{path} is out of date: run python"
+                " .github/scripts/build_loading_machine.py",
                 file=sys.stderr,
             )
         return 1 if stale else 0

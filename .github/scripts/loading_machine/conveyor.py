@@ -13,13 +13,18 @@ from .style import BG, BLACK, G5, GROUND, PERIOD
 # ---------------------------------------------------------------- conveyor
 
 BELT_SPEED = 2 * math.pi * G5[2] / PERIOD
-"""Conveyor belt speed (units/s): gear 5's tip speed, as its bottom teeth rest on the belt."""
+"""
+Conveyor belt speed (units/s): gear 5's tip speed, as its bottom teeth rest on the belt.
+"""
 
 ROLLER_TURNS = 3
 """Conveyor roller turns per gear turn."""
 
 ROLLER_R = G5[2] / ROLLER_TURNS
-"""Roller radius: its rim moves at the belt speed when it turns ROLLER_TURNS times per gear turn."""
+"""
+Roller radius: its rim moves at the belt speed when it turns ROLLER_TURNS times per gear
+turn.
+"""
 
 BELT_T = 16.0
 """Conveyor belt thickness."""
@@ -43,7 +48,10 @@ PULLEY_GEAR = 45.0
 """Drive pulley on gear 5's axle, turning with gear 5."""
 
 PULLEY_ROLLER = PULLEY_GEAR / ROLLER_TURNS
-"""Drive pulley on the left roller: a third of gear 5's, so the drive belt runs at one speed."""
+"""
+Drive pulley on the left roller: a third of gear 5's, so the drive belt runs at one
+speed.
+"""
 
 DRIVE_PAIRS = 5
 """Drive belt mark pairs that pass a point per gear turn."""
@@ -210,11 +218,11 @@ def turning(cls: str, cx: float, cy: float, r: float, parts: str = "") -> str:
         str: One ``<g>`` element.
     """
     return (
-        f'<g class="{cls}"><circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="{BLACK}"/>'
-        f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r * 0.55:.2f}" fill="{BG}"/>'
-        f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r * 0.25:.2f}" fill="{BLACK}"/>'
-        f'<rect x="{cx - 3:.2f}" y="{cy - r * 0.55:.2f}" width="6" height="{r * 0.3:.2f}" '
-        f'fill="{BLACK}"/>{parts}</g>'
+        f'<g class="{cls}"><circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}"'
+        f' fill="{BLACK}"/><circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r * 0.55:.2f}"'
+        f' fill="{BG}"/><circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r * 0.25:.2f}"'
+        f' fill="{BLACK}"/><rect x="{cx - 3:.2f}" y="{cy - r * 0.55:.2f}" width="6"'
+        f' height="{r * 0.3:.2f}" fill="{BLACK}"/>{parts}</g>'
     )
 
 
@@ -232,34 +240,60 @@ def conveyor() -> tuple[list[str], list[str]]:
     belt, _ = conveyor_belt()
     drive, _ = drive_belt()
     css = [
-        "@keyframes belt-run { 0% { stroke-dashoffset: 0px; } "
-        f"100% {{ stroke-dashoffset: {-BELT_SPEED * PERIOD:.4f}px; }} }}",
-        "@keyframes roller-turn { 0% { transform: rotate(0deg); } "
-        f"100% {{ transform: rotate({360 * ROLLER_TURNS}deg); }} }}",
-        "@keyframes drive-run { 0% { stroke-dashoffset: 0px; } "
-        f"100% {{ stroke-dashoffset: {-2 * math.pi * PULLEY_GEAR:.4f}px; }} }}",
-        "@keyframes drive-pulley { 0% { transform: rotate(0deg); } "
-        "100% { transform: rotate(-360deg); } }",
+        (
+            "@keyframes belt-run { 0% { stroke-dashoffset: 0px; } "
+            f"100% {{ stroke-dashoffset: {-BELT_SPEED * PERIOD:.4f}px; }} }}"
+        ),
+        (
+            "@keyframes roller-turn { 0% { transform: rotate(0deg); } "
+            f"100% {{ transform: rotate({360 * ROLLER_TURNS}deg); }} }}"
+        ),
+        (
+            "@keyframes drive-run { 0% { stroke-dashoffset: 0px; } "
+            f"100% {{ stroke-dashoffset: {-2 * math.pi * PULLEY_GEAR:.4f}px; }} }}"
+        ),
+        (
+            "@keyframes drive-pulley { 0% { transform: rotate(0deg); } "
+            "100% { transform: rotate(-360deg); } }"
+        ),
         ".belt-marks { animation-name: belt-run; }",
         ".conveyor-roller { animation-name: roller-turn; }",
-        f".conveyor-roller.left {{ transform-origin: {X_LEFT:.2f}px {ROLLER_Y:.2f}px; }}",
-        f".conveyor-roller.right {{ transform-origin: {X_RIGHT:.2f}px {ROLLER_Y:.2f}px; }}",
+        (
+            f".conveyor-roller.left {{ transform-origin: {X_LEFT:.2f}px"
+            f" {ROLLER_Y:.2f}px; }}"
+        ),
+        (
+            f".conveyor-roller.right {{ transform-origin: {X_RIGHT:.2f}px"
+            f" {ROLLER_Y:.2f}px; }}"
+        ),
         ".drive-marks { animation-name: drive-run; }",
-        f".drive-pulley {{ animation-name: drive-pulley; transform-origin: {G5[0]:g}px {G5[1]:g}px; }}",
+        (
+            ".drive-pulley { animation-name: drive-pulley; transform-origin:"
+            f" {G5[0]:g}px {G5[1]:g}px; }}"
+        ),
     ]
     mark = BELT_PATTERN / 2
     drive_mark = DRIVE_PATTERN / 2
-    roller_pulley = f'<circle cx="{X_LEFT:.2f}" cy="{ROLLER_Y:.2f}" r="{PULLEY_ROLLER:g}" fill="{BLACK}"/>'
+    roller_pulley = (
+        f'<circle cx="{X_LEFT:.2f}" cy="{ROLLER_Y:.2f}" r="{PULLEY_ROLLER:g}"'
+        f' fill="{BLACK}"/>'
+    )
     svg = [
         '<g class="conveyor">',
-        f'  <path d="M{X_LEFT:.2f} {ROLLER_Y:.2f} L{X_LEFT - 40:.2f} {GROUND - 7:g} '
-        f'M{X_RIGHT:.2f} {ROLLER_Y:.2f} L{X_RIGHT + 30:.2f} {GROUND - 7:g}" fill="none" '
-        f'stroke="{BLACK}" stroke-width="14"/>',
-        f'  <rect x="{X_LEFT - 70:.2f}" y="{GROUND - 14:g}" width="{X_RIGHT - X_LEFT + 130:.2f}" '
-        f'height="14" rx="7" fill="{BLACK}"/>',
+        (
+            f'  <path d="M{X_LEFT:.2f} {ROLLER_Y:.2f} L{X_LEFT - 40:.2f} {GROUND - 7:g}'
+            f' M{X_RIGHT:.2f} {ROLLER_Y:.2f} L{X_RIGHT + 30:.2f} {GROUND - 7:g}"'
+            f' fill="none" stroke="{BLACK}" stroke-width="14"/>'
+        ),
+        (
+            f'  <rect x="{X_LEFT - 70:.2f}" y="{GROUND - 14:g}"'
+            f' width="{X_RIGHT - X_LEFT + 130:.2f}" height="14" rx="7" fill="{BLACK}"/>'
+        ),
         f'  <path d="{belt}" fill="none" stroke="{BLACK}" stroke-width="{BELT_T:g}"/>',
-        f'  <path class="belt-marks anim" d="{belt}" fill="none" stroke="{BG}" stroke-width="4" '
-        f'stroke-dasharray="{mark:.4f} {mark:.4f}"/>',
+        (
+            f'  <path class="belt-marks anim" d="{belt}" fill="none" stroke="{BG}"'
+            f' stroke-width="4" stroke-dasharray="{mark:.4f} {mark:.4f}"/>'
+        ),
         "  "
         + turning(
             "conveyor-roller left anim", X_LEFT, ROLLER_Y, ROLLER_R, roller_pulley
@@ -268,10 +302,18 @@ def conveyor() -> tuple[list[str], list[str]]:
         "</g>",
         '<g class="drive">',
         "  " + turning("drive-pulley anim", G5[0], G5[1], PULLEY_GEAR),
-        f'  <path d="{drive}" fill="none" stroke="{BLACK}" stroke-width="24" stroke-linejoin="round"/>',
-        f'  <path d="{drive}" fill="none" stroke="{BG}" stroke-width="16" stroke-linejoin="round"/>',
-        f'  <path class="drive-marks anim" d="{drive}" fill="none" stroke="{BLACK}" stroke-width="8" '
-        f'stroke-dasharray="{drive_mark:.4f} {drive_mark:.4f}"/>',
+        (
+            f'  <path d="{drive}" fill="none" stroke="{BLACK}" stroke-width="24"'
+            ' stroke-linejoin="round"/>'
+        ),
+        (
+            f'  <path d="{drive}" fill="none" stroke="{BG}" stroke-width="16"'
+            ' stroke-linejoin="round"/>'
+        ),
+        (
+            f'  <path class="drive-marks anim" d="{drive}" fill="none" stroke="{BLACK}"'
+            f' stroke-width="8" stroke-dasharray="{drive_mark:.4f} {drive_mark:.4f}"/>'
+        ),
         "</g>",
     ]
     return css, svg

@@ -32,7 +32,9 @@ from tests.ci.loading_machine_helpers import (
 
 
 def test_pump_does_one_stroke_per_gear_turn(pump_part: ModuleType) -> None:
-    """The crank pin is back where it started after one gear turn, and the piston moves."""
+    """
+    The crank pin is back where it started after one gear turn, and the piston moves.
+    """
     start = pump_part.crank(0)
     end = pump_part.crank(pump_part.PERIOD)
     half = pump_part.crank(pump_part.PERIOD / 2)
@@ -65,7 +67,9 @@ def test_crank_tracks_gear_and_keeps_rod_length(
 
 
 def test_pump_puts_out_a_steam_cloud(pump_part: ModuleType) -> None:
-    """Six puffs rise from the chimney each stroke, staggered within the 6 s turn (#1385)."""
+    """
+    Six puffs rise from the chimney each stroke, staggered within the 6 s turn (#1385).
+    """
     svg, css = machine_svg(), written_css()
     puffs = re.findall(
         r'<circle class="pump-(puff|steam) anim[^"]*" cx="(-?[\d.]+)" cy="(-?[\d.]+)" '
@@ -93,11 +97,17 @@ def test_pump_puts_out_a_steam_cloud(pump_part: ModuleType) -> None:
 
 
 GEAR_5 = (1100.5, 653.0, 92.2)
-"""Gear 5's centre and tip radius, measured from its traced path; it turns counter-clockwise."""
+"""
+Gear 5's centre and tip radius, measured from its traced path; it turns
+counter-clockwise.
+"""
 
 
 def test_conveyor_belt_runs_at_gear_5_tip_speed(conveyor_part: ModuleType) -> None:
-    """The belt's marks move at gear 5's tip speed (2 pi x 92.2 / 6 s), as its teeth rest on it."""
+    """
+    The belt's marks move at gear 5's tip speed (2 pi x 92.2 / 6 s), as its teeth rest
+    on it.
+    """
     period = conveyor_part.PERIOD
     tip_speed = 2 * math.pi * GEAR_5[2] / period
 
@@ -110,7 +120,9 @@ def test_conveyor_belt_runs_at_gear_5_tip_speed(conveyor_part: ModuleType) -> No
 def test_rollers_turn_three_times_per_gear_turn_at_belt_speed(
     conveyor_part: ModuleType,
 ) -> None:
-    """Rollers turn clockwise, 3 times per gear turn, with their rims at the belt's speed."""
+    """
+    Rollers turn clockwise, 3 times per gear turn, with their rims at the belt's speed.
+    """
     degrees = keyframe_end("roller-turn", "rotate")
     top = path_commands("belt-marks")[1][1][1]
     roller_y = turning_centre("conveyor-roller.left")[1]
@@ -128,7 +140,9 @@ def test_rollers_turn_three_times_per_gear_turn_at_belt_speed(
 def test_drive_belt_runs_at_the_same_speed_on_both_pulleys(
     conveyor_part: ModuleType,
 ) -> None:
-    """Gear 5's pulley (r 45) and the roller's (r 15) move the drive belt at one speed."""
+    """
+    Gear 5's pulley (r 45) and the roller's (r 15) move the drive belt at one speed.
+    """
     period = conveyor_part.PERIOD
     radii = sorted(
         {
@@ -157,7 +171,9 @@ def test_drive_belt_runs_at_the_same_speed_on_both_pulleys(
     ids=["conveyor-belt", "drive-belt"],
 )
 def test_belt_marks_loop_without_a_seam(css_class: str, animation: str) -> None:
-    """Each belt is a whole number of mark pairs long, and moves whole pairs per gear turn."""
+    """
+    Each belt is a whole number of mark pairs long, and moves whole pairs per gear turn.
+    """
     steps = path_commands(css_class)
     pattern = dash_pattern(css_class)
     pairs_round = path_length(steps) / pattern
@@ -177,12 +193,16 @@ def test_belt_roller_and_pulley_cycles_divide_12_s(conveyor_part: ModuleType) ->
     """Every new part repeats a whole number of times in 12 s, so the scene loops."""
     period = conveyor_part.PERIOD
     cycles = {
-        "belt marks": period
-        * dash_pattern("belt-marks")
-        / -keyframe_end("belt-run", "stroke-dashoffset"),
-        "drive marks": period
-        * dash_pattern("drive-marks")
-        / -keyframe_end("drive-run", "stroke-dashoffset"),
+        "belt marks": (
+            period
+            * dash_pattern("belt-marks")
+            / -keyframe_end("belt-run", "stroke-dashoffset")
+        ),
+        "drive marks": (
+            period
+            * dash_pattern("drive-marks")
+            / -keyframe_end("drive-run", "stroke-dashoffset")
+        ),
         "rollers": period * 360 / keyframe_end("roller-turn", "rotate"),
         "gear 5 pulley": period * 360 / abs(keyframe_end("drive-pulley", "rotate")),
     }
@@ -195,7 +215,10 @@ def test_belt_roller_and_pulley_cycles_divide_12_s(conveyor_part: ModuleType) ->
 
 
 def test_drive_belt_is_crossed_and_tangent_to_both_pulleys() -> None:
-    """Both runs are internal tangents that cross, and the belt runs the way the pulleys turn."""
+    """
+    Both runs are internal tangents that cross, and the belt runs the way the pulleys
+    turn.
+    """
     # M p1, L q1, A (round the roller to q2), L p2, A (round gear 5 back to p1), Z
     (_, p1), (_, q1), (_, roller_arc), (_, p2), (_, gear_arc), _ = path_commands(
         "drive-marks"
@@ -213,7 +236,8 @@ def test_drive_belt_is_crossed_and_tangent_to_both_pulleys() -> None:
         """Dot product of two 2D vectors."""
         return u[0] * v[0] + u[1] * v[1]
 
-    # The belt runs p1 -> q1 and q2 -> p2; p1 and p2 touch gear 5's pulley, q1 and q2 the roller's.
+    # The belt runs p1 -> q1 and q2 -> p2; p1 and p2 touch gear 5's pulley, q1 and q2
+    # the roller's.
     for gear_point, roller_point, run in (
         (p1, q1, unit(p1, q1)),
         (p2, q2, unit(q2, p2)),
@@ -339,7 +363,9 @@ def test_right_roller_uses_the_nearest_seamless_position(
 def test_belt_marks_follow_the_painted_belt(
     generator: ModuleType, group_class: str, mark_class: str, layer_count: int
 ) -> None:
-    """The closed belt silhouette and its moving marks share a path and paint in order."""
+    """
+    The closed belt silhouette and its moving marks share a path and paint in order.
+    """
     _, svg = generator.conveyor()
     machine = ElementTree.fromstring("<svg>" + "".join(svg) + "</svg>")
     group = machine.find(f"./g[@class='{group_class}']")

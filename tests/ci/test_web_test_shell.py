@@ -188,7 +188,7 @@ def test_guarded_overlay_controls_tolerate_missing_hooks(shell_page: Page) -> No
         shell_page.locator(f"#{control}").dispatch_event("click")
     shell_page.locator("#fps-toggle").dispatch_event("change")
 
-    assert errors == []
+    assert not errors, errors
 
 
 @pytest.mark.parametrize("hook_state", ["absent", "registered", "cleared"])
@@ -231,7 +231,7 @@ def test_test_shell_keyboard_activation_of_main_menu_overlays(
         expect(shell_page.locator(f"#{button_id}")).to_be_focused()
         shell_page.keyboard.press("Enter")
 
-    assert errors == []
+    assert not errors, errors
     expected = (
         [[hook, [[]]] for hook in buttons.values()]
         if hook_state == "registered"
@@ -281,7 +281,7 @@ def test_player_shell_keyboard_reaches_no_overlay(
         )
         shell_page.keyboard.press("Enter")
 
-    assert errors == []
+    assert not errors, errors
     assert not {"BUTTON", "INPUT", "SELECT"} & set(focused), focused
     assert shell_page.evaluate("boot.calls") == []
 
@@ -321,7 +321,9 @@ def test_gpu_warning_button_looks_the_same(shell_page: Page) -> None:
     style = dismiss.evaluate(
         """(button, keys) => {
             const style = getComputedStyle(button);
-            return Object.fromEntries(keys.map(key => [key, style.getPropertyValue(key)]));
+            return Object.fromEntries(
+                keys.map(key => [key, style.getPropertyValue(key)])
+            );
         }""",
         list(GPU_BUTTON_LOOK),
     )

@@ -3,7 +3,8 @@
 # tests/ci/shell_helpers.py
 
 """
-Shared pieces of the web-shell browser tests: the pages, the stubbed engine and paused animations.
+Shared pieces of the web-shell browser tests: the pages, the stubbed engine and paused
+animations.
 
 The ``exported_shell`` and ``shell_page`` fixtures that serve them are in
 ``conftest.py``.
@@ -97,7 +98,8 @@ PAINTED = """element => {
         if (getComputedStyle(shape).visibility !== "visible") return false;
         for (let node = shape; node; node = node.parentElement) {
             const style = getComputedStyle(node);
-            if (style.display === "none" || parseFloat(style.opacity) === 0) return false;
+            if (style.display === "none") return false;
+            if (parseFloat(style.opacity) === 0) return false;
         }
         return true;
     };

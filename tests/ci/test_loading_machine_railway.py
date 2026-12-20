@@ -201,7 +201,10 @@ def _clock(step: float = 0.01) -> list[float]:
 
 
 def test_cart_and_shutter_cycles_divide_12_s() -> None:
-    """Carts loop every 4 s, two of them 2 s apart; shutters every 2 s: the scene still loops every 12 s (#1390)."""
+    """
+    Carts loop every 4 s, two of them 2 s apart; shutters every 2 s: the scene still
+    loops every 12 s (#1390).
+    """
     carts, shutters = _duration("carts"), _duration("shutters")
 
     assert (carts, shutters, _cart_delay()) == (4, 2, -2)
@@ -217,7 +220,10 @@ def test_cart_and_shutter_cycles_divide_12_s() -> None:
     "name", ["cart-run", "cart-wheel", "shutter-left", "shutter-right"]
 )
 def test_railway_stops_run_forward_within_0_and_100_percent(name: str) -> None:
-    """Each rule runs 0% to 100% in order: a stop past 100% is dropped, and in a draft sent a cart back (#1390)."""
+    """
+    Each rule runs 0% to 100% in order: a stop past 100% is dropped, and in a draft sent
+    a cart back (#1390).
+    """
     stops = [stop for selectors, _ in keyframe_stops(name) for stop in selectors]
 
     assert stops[0] == 0 and stops[-1] == 100
@@ -225,7 +231,10 @@ def test_railway_stops_run_forward_within_0_and_100_percent(name: str) -> None:
 
 
 def test_a_cart_stops_under_the_conveyors_end_every_2_s() -> None:
-    """Cart 1 stands under the conveyor's end from 0 to 0.8 s, cart 2 from 2 to 2.8 s, and none at 1 s or 3 s (#1390)."""
+    """
+    Cart 1 stands under the conveyor's end from 0 to 0.8 s, cart 2 from 2 to 2.8 s, and
+    none at 1 s or 3 s (#1390).
+    """
     end = _railway()["conveyor_end"]
 
     for seconds in (0, 0.4, 0.8, 4, 4.8):
@@ -237,7 +246,10 @@ def test_a_cart_stops_under_the_conveyors_end_every_2_s() -> None:
 
 
 def test_carts_roll_right_and_never_overlap() -> None:
-    """Seen or not, a cart only moves right, except one jump back per loop; two carts never overlap (#1390)."""
+    """
+    Seen or not, a cart only moves right, except one jump back per loop; two carts never
+    overlap (#1390).
+    """
     layout = _railway()
     for number in (1, 2):
         xs = [_cart_x(t, number) for t in _clock()]
@@ -254,7 +266,10 @@ def test_carts_roll_right_and_never_overlap() -> None:
 
 
 def test_carts_stay_on_the_rails_between_the_arches() -> None:
-    """Each cart stands on the rails, never left of the left arch's middle or right of the right one's (#1390)."""
+    """
+    Each cart stands on the rails, never left of the left arch's middle or right of the
+    right one's (#1390).
+    """
     layout = _railway()
     track = _track("cart-run", TRANSLATE, 2)
 
@@ -268,7 +283,10 @@ def test_carts_stay_on_the_rails_between_the_arches() -> None:
 
 
 def test_a_cart_goes_back_only_while_both_shutters_are_down() -> None:
-    """The jump from the right tunnel to the left one happens with both shutters down, for 0.1 s around it (#1390)."""
+    """
+    The jump from the right tunnel to the left one happens with both shutters down, for
+    0.1 s around it (#1390).
+    """
     period = _duration("carts")
     jumps = [stop for stop, _, step in _track("cart-run", TRANSLATE) if step]
 
@@ -283,7 +301,10 @@ def test_a_cart_goes_back_only_while_both_shutters_are_down() -> None:
 
 
 def test_shutters_are_up_while_a_cart_crosses_their_arch() -> None:
-    """A shutter is fully up whenever a cart is part in and part out of its arch, and down at times (#1390)."""
+    """
+    A shutter is fully up whenever a cart is part in and part out of its arch, and down
+    at times (#1390).
+    """
     layout = _railway()
     half = layout["cart_half"]
     for side in ("left", "right"):
@@ -313,7 +334,10 @@ def test_shutters_are_up_while_a_cart_crosses_their_arch() -> None:
 
 
 def test_shutters_are_down_while_a_cart_waits_hidden() -> None:
-    """In every loop each cart stands hidden in each tunnel for a while: in it, at rest, its shutter down (#1390)."""
+    """
+    In every loop each cart stands hidden in each tunnel for a while: in it, at rest,
+    its shutter down (#1390).
+    """
     layout = _railway()
     period = _duration("carts")
     for side in ("left", "right"):
@@ -329,7 +353,10 @@ def test_shutters_are_down_while_a_cart_waits_hidden() -> None:
 
 
 def test_cart_wheels_turn_with_the_distance_rolled(railway_part: ModuleType) -> None:
-    """Between stops each wheel turns the distance its cart rolls over its radius, clockwise going right (#1390)."""
+    """
+    Between stops each wheel turns the distance its cart rolls over its radius,
+    clockwise going right (#1390).
+    """
     xs, angles = _track("cart-run", TRANSLATE), _track("cart-wheel", ROTATE)
     wheel = re.search(
         r'<g class="cart-wheel anim carts"><circle r="([\d.]+)"', machine_svg()
@@ -349,7 +376,10 @@ def test_cart_wheels_turn_with_the_distance_rolled(railway_part: ModuleType) -> 
 
 
 def test_carts_run_behind_the_conveyor_and_the_arches(generator: ModuleType) -> None:
-    """Rails and the tunnels' insides under the carts; shutters and arches over them; then the conveyor (#1390)."""
+    """
+    Rails and the tunnels' insides under the carts; shutters and arches over them; then
+    the conveyor (#1390).
+    """
     machine = ElementTree.fromstring("\n".join(generator.build_parts()))
     layers = [group.get("class") for group in machine]
 
@@ -385,7 +415,9 @@ def test_railway_rejects_broken_timing(
     changes: dict[str, object],
     message: str,
 ) -> None:
-    """The generator stops, writing nothing, if carts or shutters can't keep #1390's rules."""
+    """
+    The generator stops, writing nothing, if carts or shutters can't keep #1390's rules.
+    """
     for name, value in changes.items():
         monkeypatch.setattr(railway_timing, name, value)
 
@@ -396,7 +428,10 @@ def test_railway_rejects_broken_timing(
 def test_railway_rejects_two_carts_in_the_left_tunnel(
     railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A cart sent back 2 s or more before it rolls out would wait in the left tunnel with the other one (#1390)."""
+    """
+    A cart sent back 2 s or more before it rolls out would wait in the left tunnel with
+    the other one (#1390).
+    """
     monkeypatch.setattr(
         railway_timing,
         "cart_jump",

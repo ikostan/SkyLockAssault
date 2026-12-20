@@ -50,8 +50,8 @@ def repo_tmp():
 # ---------------------------------------------------------------- web shells
 
 
-@pytest.fixture(scope="module")
-def exported_shell(request: pytest.FixtureRequest) -> str:
+@pytest.fixture(name="exported_shell", scope="module")
+def fixture_exported_shell(request: pytest.FixtureRequest) -> str:
     """Supply the two template substitutions needed by the inline script."""
     shell_path = getattr(request, "param", SHELL_PATH)
     return (
@@ -61,8 +61,10 @@ def exported_shell(request: pytest.FixtureRequest) -> str:
     )
 
 
-@pytest.fixture
-def shell_page(browser_instance: Browser, exported_shell: str) -> Iterator[Page]:
+@pytest.fixture(name="shell_page")
+def fixture_shell_page(
+    browser_instance: Browser, exported_shell: str
+) -> Iterator[Page]:
     """Serve both shell resources through Playwright without a server or WASM."""
     with browser_instance.new_context() as context:
         page = context.new_page()
@@ -79,7 +81,7 @@ def shell_page(browser_instance: Browser, exported_shell: str) -> Iterator[Page]
         yield page
 
 
-# ---------------------------------------------------------------- loading-screen machine
+# --------------------------------------------------------- loading-screen machine
 
 
 @pytest.fixture(scope="module")

@@ -65,7 +65,8 @@ def cart_stop(seconds: float) -> str:
 
 def cart_keyframes(name: str, value_at: Callable[[float], str]) -> str:
     """
-    One ``@keyframes`` rule for a cart's loop: held while it stands, computed while it rolls.
+    One ``@keyframes`` rule for a cart's loop: held while it stands, computed while it
+    rolls.
 
     Stops sit every MOTION_STEP while it rolls and at each end of a hold. The
     stop at ``cart_jump()`` holds the right tunnel's value and steps straight
@@ -138,13 +139,14 @@ def arch(cx: float) -> list[str]:
     """
     outer = timing.OPENING + timing.RING
     ring = (
-        f"M{cx - outer:g} {GROUND:g} V{SPRING_Y:g} A{outer:g} {outer:g} 0 0 1 {cx + outer:g} {SPRING_Y:g} "
-        f"V{GROUND:g} H{cx + timing.OPENING:g} V{SPRING_Y:g} A{timing.OPENING:g} {timing.OPENING:g} 0 0 0 {cx - timing.OPENING:g} "
-        f"{SPRING_Y:g} V{GROUND:g} Z"
+        f"M{cx - outer:g} {GROUND:g} V{SPRING_Y:g} A{outer:g} {outer:g} 0 0 1"
+        f" {cx + outer:g} {SPRING_Y:g} V{GROUND:g} H{cx + timing.OPENING:g}"
+        f" V{SPRING_Y:g} A{timing.OPENING:g} {timing.OPENING:g} 0 0 0"
+        f" {cx - timing.OPENING:g} {SPRING_Y:g} V{GROUND:g} Z"
     )
     intrados = (
-        f"M{cx - timing.OPENING:g} {GROUND:g} V{SPRING_Y:g} "
-        f"A{timing.OPENING:g} {timing.OPENING:g} 0 0 1 {cx + timing.OPENING:g} {SPRING_Y:g} V{GROUND:g}"
+        f"M{cx - timing.OPENING:g} {GROUND:g} V{SPRING_Y:g} A{timing.OPENING:g}"
+        f" {timing.OPENING:g} 0 0 1 {cx + timing.OPENING:g} {SPRING_Y:g} V{GROUND:g}"
     )
 
     def polar(r: float, degrees: float) -> str:
@@ -167,8 +169,14 @@ def arch(cx: float) -> list[str]:
     )
     return [
         f'<path d="{ring}" fill="{BLACK}"/>',
-        f'<path d="{intrados} {joints} {piers}" fill="none" stroke="{BG}" stroke-width="3"/>',
-        f'<path d="{keystone}" fill="{BLACK}" stroke="{BG}" stroke-width="3" stroke-linejoin="round"/>',
+        (
+            f'<path d="{intrados} {joints} {piers}" fill="none" stroke="{BG}"'
+            ' stroke-width="3"/>'
+        ),
+        (
+            f'<path d="{keystone}" fill="{BLACK}" stroke="{BG}" stroke-width="3"'
+            ' stroke-linejoin="round"/>'
+        ),
     ]
 
 
@@ -187,17 +195,26 @@ def shutter(side: str, cx: float) -> list[str]:
         list[str]: SVG lines.
     """
     slats = "".join(
-        f'<rect x="{cx - timing.OPENING:g}" y="{y:g}" width="{2 * timing.OPENING:g}" height="3" fill="{BG}"/>'
+        f'<rect x="{cx - timing.OPENING:g}" y="{y:g}" width="{2 * timing.OPENING:g}"'
+        f' height="3" fill="{BG}"/>'
         for y in range(round(SPRING_Y) + 10, round(GROUND) - 12, 12)
     )
     return [
         f'<g clip-path="url(#shutter-clip-{side})">',
-        f'  <g class="shutter {side} anim shutters"><rect x="{cx - timing.OPENING:g}" y="{SPRING_Y:g}" '
-        f'width="{2 * timing.OPENING:g}" height="{GROUND - SPRING_Y:g}" fill="{BLACK}"/>{slats}'
-        f'<rect x="{cx - timing.OPENING:g}" y="{GROUND - 9:g}" width="{2 * timing.OPENING:g}" height="5" fill="{BG}"/></g>',
+        (
+            f'  <g class="shutter {side} anim shutters"><rect'
+            f' x="{cx - timing.OPENING:g}" y="{SPRING_Y:g}"'
+            f' width="{2 * timing.OPENING:g}" height="{GROUND - SPRING_Y:g}"'
+            f' fill="{BLACK}"/>{slats}<rect x="{cx - timing.OPENING:g}"'
+            f' y="{GROUND - 9:g}" width="{2 * timing.OPENING:g}" height="5"'
+            f' fill="{BG}"/></g>'
+        ),
         "</g>",
-        f'<rect x="{cx - timing.OPENING + 4:g}" y="{SPRING_Y - DRUM:g}" width="{2 * timing.OPENING - 8:g}" '
-        f'height="{DRUM:g}" rx="{DRUM / 2:g}" fill="{BLACK}" stroke="{BG}" stroke-width="3"/>',
+        (
+            f'<rect x="{cx - timing.OPENING + 4:g}" y="{SPRING_Y - DRUM:g}"'
+            f' width="{2 * timing.OPENING - 8:g}" height="{DRUM:g}" rx="{DRUM / 2:g}"'
+            f' fill="{BLACK}" stroke="{BG}" stroke-width="3"/>'
+        ),
     ]
 
 
@@ -218,23 +235,22 @@ def cart(number: int) -> str:
 
     def wheel(x: float) -> str:
         return (
-            f'<g transform="translate({x:g} {-WHEEL_R:g})"><g class="cart-wheel anim carts">'
-            f'<circle r="{WHEEL_R:g}" fill="{BLACK}"/>'
-            f'<circle r="{WHEEL_R * 0.55:g}" fill="{BG}"/>'
-            f'<circle r="{WHEEL_R * 0.25:g}" fill="{BLACK}"/>'
-            f'<rect x="-1.5" y="{-WHEEL_R * 0.55:g}" width="3" height="{WHEEL_R * 0.3:g}" fill="{BLACK}"/>'
-            "</g></g>"
+            f'<g transform="translate({x:g} {-WHEEL_R:g})"><g class="cart-wheel anim'
+            f' carts"><circle r="{WHEEL_R:g}" fill="{BLACK}"/><circle'
+            f' r="{WHEEL_R * 0.55:g}" fill="{BG}"/><circle r="{WHEEL_R * 0.25:g}"'
+            f' fill="{BLACK}"/><rect x="-1.5" y="{-WHEEL_R * 0.55:g}" width="3"'
+            f' height="{WHEEL_R * 0.3:g}" fill="{BLACK}"/></g></g>'
         )
 
     rivets = "".join(
         f'<circle cx="{x:g}" cy="-36" r="3" fill="{BG}"/>' for x in (-36, 0, 36)
     )
     return (
-        f'<g class="cart c{number} anim carts">'
-        f'<path d="{body}" fill="{BLACK}"/>'
-        f'<rect x="{-timing.CART_HALF:g}" y="{-CART_H:g}" width="{2 * timing.CART_HALF:g}" height="9" rx="3" fill="{BLACK}"/>'
-        f'<rect x="{-timing.CART_HALF + 12:g}" y="-52" width="{2 * timing.CART_HALF - 24:g}" height="3" fill="{BG}"/>'
-        f"{rivets}{wheel(-WHEEL_X)}{wheel(WHEEL_X)}</g>"
+        f'<g class="cart c{number} anim carts"><path d="{body}" fill="{BLACK}"/><rect'
+        f' x="{-timing.CART_HALF:g}" y="{-CART_H:g}" width="{2 * timing.CART_HALF:g}"'
+        f' height="9" rx="3" fill="{BLACK}"/><rect x="{-timing.CART_HALF + 12:g}"'
+        f' y="-52" width="{2 * timing.CART_HALF - 24:g}" height="3"'
+        f' fill="{BG}"/>{rivets}{wheel(-WHEEL_X)}{wheel(WHEEL_X)}</g>'
     )
 
 
@@ -252,15 +268,20 @@ def railway() -> tuple[list[str], list[str], list[str], list[str]]:
         SVG drawn over them (shutters, drums and arches).
     """
     timing.check_carts()
+
+    def wheel_turn(t: float) -> float:
+        # Rolling right turns the wheels clockwise on screen: a rising angle.
+        return math.degrees((timing.cart_x(t) - timing.CART_STOP_X) / WHEEL_R)
+
     css = [
         cart_keyframes(
             "cart-run",
-            lambda t: f"transform: translate({timing.cart_x(t):.2f}px, {RAIL_TOP:g}px);",
+            lambda t: (
+                f"transform: translate({timing.cart_x(t):.2f}px, {RAIL_TOP:g}px);"
+            ),
         ),
         cart_keyframes(
-            "cart-wheel",
-            # Rolling right turns the wheels clockwise on screen: a rising angle.
-            lambda t: f"transform: rotate({math.degrees((timing.cart_x(t) - timing.CART_STOP_X) / WHEEL_R):.2f}deg);",
+            "cart-wheel", lambda t: f"transform: rotate({wheel_turn(t):.2f}deg);"
         ),
         shutter_keyframes("left"),
         shutter_keyframes("right"),
@@ -269,7 +290,8 @@ def railway() -> tuple[list[str], list[str], list[str], list[str]]:
         ".cart { animation-name: cart-run; }",
         ".cart-wheel { animation-name: cart-wheel; }",
         *(
-            f".cart.c{n}, .cart.c{n} .cart-wheel {{ animation-delay: {-(n - 1) * timing.CART_TURN:g}s; }}"
+            f".cart.c{n}, .cart.c{n} .cart-wheel {{ animation-delay:"
+            f" {-(n - 1) * timing.CART_TURN:g}s; }}"
             for n in range(2, timing.CARTS + 1)
         ),
         ".shutter.left { animation-name: shutter-left; }",
@@ -287,18 +309,22 @@ def railway() -> tuple[list[str], list[str], list[str], list[str]]:
         '<g class="railway">',
         "  <defs>",
         *(
-            f'    <clipPath id="shutter-clip-{side}"><rect x="{cx - timing.OPENING:g}" y="{SPRING_Y:g}" '
-            f'width="{2 * timing.OPENING:g}" height="{GROUND - SPRING_Y:g}"/></clipPath>'
+            f'    <clipPath id="shutter-clip-{side}"><rect x="{cx - timing.OPENING:g}"'
+            f' y="{SPRING_Y:g}" width="{2 * timing.OPENING:g}"'
+            f' height="{GROUND - SPRING_Y:g}"/></clipPath>'
             for side, cx in zip(("left", "right"), timing.ARCH_X)
         ),
         "  </defs>",
         *(
-            f'  <path class="tunnel-inside" d="M{cx - timing.OPENING:g} {GROUND:g} V{SPRING_Y:g} '
-            f'A{timing.OPENING:g} {timing.OPENING:g} 0 0 1 {cx + timing.OPENING:g} {SPRING_Y:g} V{GROUND:g} Z" fill="{BLACK}"/>'
+            f'  <path class="tunnel-inside" d="M{cx - timing.OPENING:g} {GROUND:g}'
+            f" V{SPRING_Y:g} A{timing.OPENING:g} {timing.OPENING:g} 0 0 1"
+            f' {cx + timing.OPENING:g} {SPRING_Y:g} V{GROUND:g} Z" fill="{BLACK}"/>'
             for cx in timing.ARCH_X
         ),
-        f'  <rect class="rail" x="{rail_x0:g}" y="{RAIL_TOP:g}" width="{rail_x1 - rail_x0:g}" '
-        f'height="{RAIL_H:g}" fill="{BLACK}"/>',
+        (
+            f'  <rect class="rail" x="{rail_x0:g}" y="{RAIL_TOP:g}"'
+            f' width="{rail_x1 - rail_x0:g}" height="{RAIL_H:g}" fill="{BLACK}"/>'
+        ),
         f'  <path d="{sleepers}" fill="{BLACK}"/>',
         "</g>",
     ]

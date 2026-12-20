@@ -161,7 +161,8 @@ def tear() -> tuple[list[str], list[str]]:
         f"{run} "
         f"{tear_stop(TEAR_HANG)} {{ {at(dx, dy, 1, 1)} }} "
         # It hangs from the face's edge by its tip while it stretches.
-        f"{tear_stop(TEAR_FALL)} {{ {hung(dx, dy - TEAR_TIP, 0.9, 1.3)} animation-timing-function: {EASE_IN}; }} "
+        f"{tear_stop(TEAR_FALL)} {{ {hung(dx, dy - TEAR_TIP, 0.9, 1.3)}"
+        f" animation-timing-function: {EASE_IN}; }} "
         f"{tear_stop(TEAR_HIT)} {{ {at(lx, ly, 0.8, 1.4)} opacity: 1; }} "
         f"{tear_stop(landed)} {{ {at(lx, ly, 1.6, 0.3)} opacity: 0; }} "
         f"100% {{ {at(lx, ly, 0, 0)} opacity: 0; }} }}"
@@ -174,12 +175,14 @@ def tear() -> tuple[list[str], list[str]]:
     burst = TEAR_HIT + 0.01
     for number, (fx, fy, _) in enumerate(SPLASH, start=1):
         css += [
-            f"@keyframes tear-splash-{number} {{ "
-            f"0%, {tear_stop(TEAR_HIT)} {{ transform: translate(0px, 0px); opacity: 0; }} "
-            f"{tear_stop(burst)} {{ transform: translate(0px, 0px); opacity: 1; "
-            f"animation-timing-function: {EASE_OUT}; }} "
-            f"{tear_stop(TEAR_HIT + SPLASH_TIME)}, 100% {{ "
-            f"transform: translate({fx:g}px, {fy:g}px); opacity: 0; }} }}",
+            (
+                f"@keyframes tear-splash-{number} {{ 0%, {tear_stop(TEAR_HIT)} {{"
+                f" transform: translate(0px, 0px); opacity: 0; }} {tear_stop(burst)} {{"
+                " transform: translate(0px, 0px); opacity: 1;"
+                f" animation-timing-function: {EASE_OUT}; }}"
+                f" {tear_stop(TEAR_HIT + SPLASH_TIME)}, 100% {{ transform:"
+                f" translate({fx:g}px, {fy:g}px); opacity: 0; }} }}"
+            ),
             f".tear-splash.s{number} {{ animation-name: tear-splash-{number}; }}",
         ]
 
@@ -188,13 +191,15 @@ def tear() -> tuple[list[str], list[str]]:
     svg = [
         '<g class="oil-tear">',
         *(
-            f'  <circle class="tear-splash s{number} anim tear" cx="{lx:g}" cy="{ly:g}" r="{r:g}" '
-            f'fill="{BLACK}" {outline}/>'
+            f'  <circle class="tear-splash s{number} anim tear" cx="{lx:g}" cy="{ly:g}"'
+            f' r="{r:g}" fill="{BLACK}" {outline}/>'
             for number, (_, _, r) in enumerate(SPLASH, start=1)
         ),
-        f'  <g class="tear-drop anim tear"><path d="{TEAR_DROP}" fill="{BLACK}" {outline} '
-        f'stroke-linejoin="round"/><ellipse cx="{sx:g}" cy="{sy:g}" rx="{srx:g}" ry="{sry:g}" '
-        f'fill="{BG}"/></g>',
+        (
+            f'  <g class="tear-drop anim tear"><path d="{TEAR_DROP}" fill="{BLACK}"'
+            f' {outline} stroke-linejoin="round"/><ellipse cx="{sx:g}" cy="{sy:g}"'
+            f' rx="{srx:g}" ry="{sry:g}" fill="{BG}"/></g>'
+        ),
         "</g>",
     ]
     return css, svg

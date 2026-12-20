@@ -3,7 +3,8 @@
 # tests/ci/test_loading_screen_tear_browser.py
 
 """
-The loading screen's oil tear (#1385) and its fit in short and tall windows (#1397), in the real page.
+The loading screen's oil tear (#1385) and its fit in short and tall windows (#1397), in
+the real page.
 
 Real DOM, stubbed engine; every animation paused at set times.
 """
@@ -73,7 +74,8 @@ def _drop_point(page: Page) -> tuple[float, float]:
 
 def _assert_tear_starts_on_the_right_eye(page: Page) -> None:
     """
-    The drop's tip is on the right eye's grey ring at 7 o'clock, and stays still while the drop grows.
+    The drop's tip is on the right eye's grey ring at 7 o'clock, and stays still while
+    the drop grows.
 
     Args:
         page: The open shell page.
@@ -109,7 +111,10 @@ def _assert_tear_starts_on_the_right_eye(page: Page) -> None:
 
 @BOTH_SHELLS
 def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
-    """The drop forms at 7 o'clock on the right eye's ring, drips from the face's edge, lands on gear 1, then hides (#1385)."""
+    """
+    The drop forms at 7 o'clock on the right eye's ring, drips from the face's edge,
+    lands on gear 1, then hides (#1385).
+    """
     open_shell(shell_page)
     logo = shell_page.locator("#loading svg").first
     gears = shell_page.locator("#loading svg").nth(1)
@@ -166,7 +171,10 @@ def test_oil_tear_follows_the_face_onto_gear_1(shell_page: Page) -> None:
 
 @BOTH_SHELLS
 def test_oil_tear_runs_down_the_cheek_speeding_up(shell_page: Page) -> None:
-    """Every 0.1 s between 1.2 s and 2.6 s the drop moves further than the 0.1 s before (Sourcery, #1397)."""
+    """
+    Every 0.1 s between 1.2 s and 2.6 s the drop moves further than the 0.1 s before
+    (Sourcery, #1397).
+    """
     open_shell(shell_page)
     points = []
     for step in range(15):
@@ -179,7 +187,10 @@ def test_oil_tear_runs_down_the_cheek_speeding_up(shell_page: Page) -> None:
 
 @BOTH_SHELLS
 def test_oil_tear_restarts_only_after_two_gear_turns(shell_page: Page) -> None:
-    """No splash while the drop falls, no tear at 6.5 s, and the same tear again 12 s later (#1385)."""
+    """
+    No splash while the drop falls, no tear at 6.5 s, and the same tear again 12 s later
+    (#1385).
+    """
     open_shell(shell_page)
     splash = shell_page.locator(".tear-splash").all()
     assert len(splash) == 5
@@ -210,7 +221,10 @@ def test_oil_tear_restarts_only_after_two_gear_turns(shell_page: Page) -> None:
 def test_oil_tear_stays_on_the_eye_in_a_short_window(
     shell_page: Page, height: int
 ) -> None:
-    """A window shorter than the loading screen doesn't squeeze the logo or cut its top, so the tear still starts on the eye (#1385)."""
+    """
+    A window shorter than the loading screen doesn't squeeze the logo or cut its top, so
+    the tear still starts on the eye (#1385).
+    """
     shell_page.set_viewport_size({"width": 1280, "height": height})
     open_shell(shell_page)
     logo_box = shell_page.locator("#loading svg").first.bounding_box()
@@ -258,7 +272,10 @@ def test_loading_screen_is_centred_when_it_fits(shell_page: Page, height: int) -
 def test_loading_screen_recentres_after_resizing_across_fit_boundary(
     shell_page: Page,
 ) -> None:
-    """Resized on one page: centred above the fit height, only the bottom cut off below it, centred again (#1397)."""
+    """
+    Resized on one page: centred above the fit height, only the bottom cut off below it,
+    centred again (#1397).
+    """
     height = 900
     shell_page.set_viewport_size({"width": 1280, "height": height})
     open_shell(shell_page)

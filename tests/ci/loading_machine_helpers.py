@@ -30,7 +30,18 @@ PAGES = [PROJECT_ROOT / "custom_shell.html", PROJECT_ROOT / "test_shell.html"]
 
 
 def load_generator() -> ModuleType:
-    """Import the generator script as a module; it puts its parts' package on the path."""
+    """
+    Import the generator script as a module.
+
+    Run as a script, Python puts the script's folder on the import path, so it
+    finds its ``loading_machine`` package; loaded from its file, it doesn't, so
+    the folder is added here first.
+
+    Returns:
+        ModuleType: The script, as a module.
+    """
+    if str(SCRIPT.parent) not in sys.path:
+        sys.path.insert(0, str(SCRIPT.parent))
     spec = importlib.util.spec_from_file_location("build_loading_machine", SCRIPT)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -46,7 +57,8 @@ def machine_part(name: str) -> ModuleType:
         name: The module's name in ``.github/scripts/loading_machine/``.
 
     Returns:
-        ModuleType: The module the generator uses, so a monkeypatch on it reaches the generator.
+        ModuleType: The module the generator uses, so a monkeypatch on it reaches the
+            generator.
     """
     load_generator()
     return importlib.import_module(f"loading_machine.{name}")
@@ -187,7 +199,8 @@ def turning_centre(css_class: str) -> tuple[float, float]:
         tuple[float, float]: The centre it turns about, in viewBox units.
     """
     match = re.search(
-        rf"\.{re.escape(css_class)} \{{[^}}]*transform-origin: (-?[\d.]+)px (-?[\d.]+)px;",
+        rf"\.{re.escape(css_class)} \{{[^}}]*transform-origin: (-?[\d.]+)px"
+        r" (-?[\d.]+)px;",
         written_css(),
     )
     assert match, f"no transform-origin for .{css_class}"
@@ -202,7 +215,8 @@ def keyframe_stops(name: str) -> list[tuple[list[float], str]]:
         name: Animation name.
 
     Returns:
-        list[tuple[list[float], str]]: Each stop's percentages and declarations, in order.
+        list[tuple[list[float], str]]: Each stop's percentages and declarations, in
+            order.
     """
     rule = re.search(rf"@keyframes {name} \{{(.*)", written_css())
     assert rule, f"no @keyframes {name}"

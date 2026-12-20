@@ -105,7 +105,10 @@ def pump() -> tuple[list[str], list[str]]:
     def rod(t: float) -> str:
         pin_x, pin_y, piston_x = crank(t)
         angle = math.degrees(math.atan2(pin_y - AXIS_Y, pin_x - piston_x))
-        return f"transform: translate({piston_x:.2f}px, {AXIS_Y:g}px) rotate({angle:.3f}deg);"
+        return (
+            f"transform: translate({piston_x:.2f}px, {AXIS_Y:g}px)"
+            f" rotate({angle:.3f}deg);"
+        )
 
     def needle(t: float) -> str:
         pressure = (piston_max - crank(t)[2]) / (piston_max - piston_min)
@@ -114,7 +117,9 @@ def pump() -> tuple[list[str], list[str]]:
     css = [
         keyframes(
             "pump-pin",
-            lambda t: "transform: translate({:.2f}px, {:.2f}px);".format(*crank(t)[:2]),
+            lambda t: (
+                f"transform: translate({crank(t)[0]:.2f}px, {crank(t)[1]:.2f}px);"
+            ),
         ),
         keyframes("pump-rod", rod),
         keyframes(
@@ -123,19 +128,37 @@ def pump() -> tuple[list[str], list[str]]:
         ),
         keyframes(
             "pump-spring",
-            lambda t: f"transform: scale({(crank(t)[2] - HEAD_W - spring_x0) / spring_rest:.4f}, 1);",
+            lambda t: (
+                "transform:"
+                f" scale({(crank(t)[2] - HEAD_W - spring_x0) / spring_rest:.4f}, 1);"
+            ),
         ),
         keyframes("pump-needle", needle),
-        "@keyframes pump-puff { 0%, 55% { opacity: 0; transform: translate(0, 0) scale(0.4); } "
-        "62% { opacity: 0.9; } 100% { opacity: 0; transform: translate(10px, -120px) scale(1.6); } }",
+        (
+            "@keyframes pump-puff { 0%, 55% { opacity: 0; transform: translate(0, 0)"
+            " scale(0.4); } 62% { opacity: 0.9; } 100% { opacity: 0; transform:"
+            " translate(10px, -120px) scale(1.6); } }"
+        ),
         ".pump-pin { animation-name: pump-pin; }",
         ".pump-rod { animation-name: pump-rod; }",
         ".pump-head { animation-name: pump-head; }",
-        f".pump-spring {{ animation-name: pump-spring; transform-origin: {spring_x0:g}px {AXIS_Y:g}px; }}",
-        f".pump-needle {{ animation-name: pump-needle; transform-origin: {gx:g}px {gy:g}px; }}",
-        ".pump-puff { animation-name: pump-puff; transform-box: fill-box; transform-origin: center; }",
+        (
+            ".pump-spring { animation-name: pump-spring; transform-origin:"
+            f" {spring_x0:g}px {AXIS_Y:g}px; }}"
+        ),
+        (
+            f".pump-needle {{ animation-name: pump-needle; transform-origin: {gx:g}px"
+            f" {gy:g}px; }}"
+        ),
+        (
+            ".pump-puff { animation-name: pump-puff; transform-box: fill-box;"
+            " transform-origin: center; }"
+        ),
         ".pump-puff.late { animation-delay: -0.35s; }",
-        ".pump-steam { animation-name: pump-puff; transform-box: fill-box; transform-origin: center; }",
+        (
+            ".pump-steam { animation-name: pump-puff; transform-box: fill-box;"
+            " transform-origin: center; }"
+        ),
         *(
             f".pump-steam.s{number} {{ animation-delay: {-early:g}s; }}"
             for number, (*_, early) in enumerate(STEAM, start=1)
@@ -143,36 +166,67 @@ def pump() -> tuple[list[str], list[str]]:
     ]
 
     zigzag = " ".join(
-        f"L{spring_x0 + spring_rest / 7 * (k + 0.5):.1f} {AXIS_Y + (BORE / 2 - 10) * (-1) ** k:.1f}"
+        f"L{spring_x0 + spring_rest / 7 * (k + 0.5):.1f}"
+        f" {AXIS_Y + (BORE / 2 - 10) * (-1) ** k:.1f}"
         for k in range(7)
     )
     top = AXIS_Y - BORE / 2 - WALL
     svg = [
         '<g class="pump">',
-        f'  <path fill="{BLACK}" d="M{CYL_X0:g} {top:g} H{CYL_X1:g} V{AXIS_Y - BORE / 2:g} '
-        f'H{CYL_X0 + WALL:g} V{AXIS_Y + BORE / 2:g} H{CYL_X1:g} V{AXIS_Y + BORE / 2 + WALL:g} H{CYL_X0:g} Z"/>',
-        f'  <rect x="{CYL_X0 - 30:g}" y="{AXIS_Y + BORE / 2 + WALL:g}" width="{CYL_X1 - CYL_X0 + 40:g}" '
-        f'height="18" rx="9" fill="{BLACK}"/>',
-        f'  <path class="pump-spring anim" d="M{spring_x0:g} {AXIS_Y:g} {zigzag} L{spring_x0 + spring_rest:.1f} '
-        f'{AXIS_Y:g}" fill="none" stroke="{BLACK}" stroke-width="9" stroke-linejoin="round" '
-        'vector-effect="non-scaling-stroke"/>',
-        f'  <g class="pump-head anim"><rect x="{-HEAD_W:g}" y="{-BORE / 2 + 4:g}" width="{HEAD_W:g}" '
-        f'height="{BORE - 8:g}" rx="6" fill="{BLACK}"/></g>',
-        f'  <g class="pump-rod anim"><rect x="-6" y="-9" width="{ROD_L + 12:g}" height="18" rx="9" '
-        f'fill="{BLACK}"/><circle r="15" fill="{BG}"/><circle r="7" fill="{BLACK}"/></g>',
-        f'  <g class="pump-pin anim"><circle r="17" fill="{BG}"/><circle r="8" fill="{BLACK}"/></g>',
-        f'  <rect x="{gx - 7:g}" y="{gy:g}" width="14" height="{top - gy:g}" fill="{BLACK}"/>',
+        (
+            f'  <path fill="{BLACK}" d="M{CYL_X0:g} {top:g} H{CYL_X1:g}'
+            f" V{AXIS_Y - BORE / 2:g} H{CYL_X0 + WALL:g} V{AXIS_Y + BORE / 2:g}"
+            f' H{CYL_X1:g} V{AXIS_Y + BORE / 2 + WALL:g} H{CYL_X0:g} Z"/>'
+        ),
+        (
+            f'  <rect x="{CYL_X0 - 30:g}" y="{AXIS_Y + BORE / 2 + WALL:g}"'
+            f' width="{CYL_X1 - CYL_X0 + 40:g}" height="18" rx="9" fill="{BLACK}"/>'
+        ),
+        (
+            f'  <path class="pump-spring anim" d="M{spring_x0:g} {AXIS_Y:g} {zigzag}'
+            f' L{spring_x0 + spring_rest:.1f} {AXIS_Y:g}" fill="none" stroke="{BLACK}"'
+            ' stroke-width="9" stroke-linejoin="round"'
+            ' vector-effect="non-scaling-stroke"/>'
+        ),
+        (
+            f'  <g class="pump-head anim"><rect x="{-HEAD_W:g}" y="{-BORE / 2 + 4:g}"'
+            f' width="{HEAD_W:g}" height="{BORE - 8:g}" rx="6" fill="{BLACK}"/></g>'
+        ),
+        (
+            f'  <g class="pump-rod anim"><rect x="-6" y="-9" width="{ROD_L + 12:g}"'
+            f' height="18" rx="9" fill="{BLACK}"/><circle r="15" fill="{BG}"/><circle'
+            f' r="7" fill="{BLACK}"/></g>'
+        ),
+        (
+            f'  <g class="pump-pin anim"><circle r="17" fill="{BG}"/><circle r="8"'
+            f' fill="{BLACK}"/></g>'
+        ),
+        (
+            f'  <rect x="{gx - 7:g}" y="{gy:g}" width="14" height="{top - gy:g}"'
+            f' fill="{BLACK}"/>'
+        ),
         f'  <circle cx="{gx:g}" cy="{gy:g}" r="48" fill="{BLACK}"/>',
         f'  <circle cx="{gx:g}" cy="{gy:g}" r="36" fill="{BG}"/>',
-        f'  <path class="pump-needle anim" d="M{gx - 4:g} {gy:g} L{gx:g} {gy - 30:g} L{gx + 4:g} {gy:g} Z" '
-        f'fill="{BLACK}"/>',
+        (
+            f'  <path class="pump-needle anim" d="M{gx - 4:g} {gy:g} L{gx:g}'
+            f' {gy - 30:g} L{gx + 4:g} {gy:g} Z" fill="{BLACK}"/>'
+        ),
         f'  <circle cx="{gx:g}" cy="{gy:g}" r="6" fill="{BLACK}"/>',
-        f'  <rect x="{CYL_X0 + 60:g}" y="{top - 70:g}" width="26" height="70" fill="{BLACK}"/>',
-        f'  <circle class="pump-puff anim" cx="{CYL_X0 + 73:g}" cy="{top - 95:g}" r="20" fill="{PUFF}"/>',
-        f'  <circle class="pump-puff anim late" cx="{CYL_X0 + 83:g}" cy="{top - 105:g}" r="14" fill="{PUFF}"/>',
+        (
+            f'  <rect x="{CYL_X0 + 60:g}" y="{top - 70:g}" width="26" height="70"'
+            f' fill="{BLACK}"/>'
+        ),
+        (
+            f'  <circle class="pump-puff anim" cx="{CYL_X0 + 73:g}" cy="{top - 95:g}"'
+            f' r="20" fill="{PUFF}"/>'
+        ),
+        (
+            f'  <circle class="pump-puff anim late" cx="{CYL_X0 + 83:g}"'
+            f' cy="{top - 105:g}" r="14" fill="{PUFF}"/>'
+        ),
         *(
-            f'  <circle class="pump-steam anim s{number}" cx="{CYL_X0 + 73 + dx:g}" cy="{top - 95 + dy:g}" '
-            f'r="{r:g}" fill="{PUFF}"/>'
+            f'  <circle class="pump-steam anim s{number}" cx="{CYL_X0 + 73 + dx:g}"'
+            f' cy="{top - 95 + dy:g}" r="{r:g}" fill="{PUFF}"/>'
             for number, (dx, dy, r, _) in enumerate(STEAM, start=1)
         ),
         "</g>",

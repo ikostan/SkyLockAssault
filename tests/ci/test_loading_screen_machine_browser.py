@@ -3,7 +3,8 @@
 # tests/ci/test_loading_screen_machine_browser.py
 
 """
-The loading-screen machine in the real page (#1383, #1384, #1390): drawn, painted and moving.
+The loading-screen machine in the real page (#1383, #1384, #1390): drawn, painted and
+moving.
 
 Real DOM, stubbed engine; every animation paused at set times. The oil tear and
 the window-size checks are in ``test_loading_screen_tear_browser.py``.
@@ -25,7 +26,10 @@ from tests.ci.shell_helpers import (
 
 @BOTH_SHELLS
 def test_loading_machine_renders(shell_page: Page) -> None:
-    """The gears, pump, conveyor, drive belt, rails, tunnels, shutters and carts are drawn, painted and fit in a 1280 x 720 window (#1383, #1384, #1390)."""
+    """
+    The gears, pump, conveyor, drive belt, rails, tunnels, shutters and carts are drawn,
+    painted and fit in a 1280 x 720 window (#1383, #1384, #1390).
+    """
     open_shell(shell_page)
     gears = shell_page.locator("#loading svg").nth(1)
 
@@ -66,7 +70,10 @@ def test_loading_machine_renders(shell_page: Page) -> None:
 
 @BOTH_SHELLS
 def test_pump_moves_with_gear_1(shell_page: Page) -> None:
-    """The crank pin turns counter-clockwise with gear 1, 6 s per turn, and drives the piston."""
+    """
+    The crank pin turns counter-clockwise with gear 1, 6 s per turn, and drives the
+    piston.
+    """
     open_shell(shell_page)
     seek(shell_page, 0)
     gear = centre(shell_page, ".g1")
@@ -90,7 +97,8 @@ def test_pump_moves_with_gear_1(shell_page: Page) -> None:
         return math.atan2(point[1] - gear[1], point[0] - gear[0])
 
     turned = (angle(pin_1) - angle(pin_0) + math.pi) % (2 * math.pi) - math.pi
-    # y points down, so counter-clockwise on screen is a falling angle: 0.25 s of 6 s is -15 degrees
+    # y points down, so counter-clockwise on screen is a falling angle: 0.25 s of 6 s is
+    # -15 degrees
     assert math.degrees(turned) == pytest.approx(-15, abs=3)
     assert abs(head_2[0] - head_0[0]) > 5, "the piston did not move"
 
@@ -156,7 +164,10 @@ def test_pump_steam_appears_late_and_clears_for_next_turn(shell_page: Page) -> N
 
 @BOTH_SHELLS
 def test_pump_steam_cloud_follows_the_stroke(shell_page: Page) -> None:
-    """Each stroke puts out a cloud of six puffs, and it clears before the next one (#1385)."""
+    """
+    Each stroke puts out a cloud of six puffs, and it clears before the next one
+    (#1385).
+    """
     open_shell(shell_page)
     puffs = shell_page.locator(".pump-puff, .pump-steam")
     expect(puffs).to_have_count(6)
@@ -218,7 +229,10 @@ def _turned(before: float, after: float) -> float:
 
 @BOTH_SHELLS
 def test_conveyor_is_driven_by_gear_5(shell_page: Page) -> None:
-    """Gear 5's pulley turns with gear 5; the crossed belt turns the rollers the other way (#1384)."""
+    """
+    Gear 5's pulley turns with gear 5; the crossed belt turns the rollers the other way
+    (#1384).
+    """
     open_shell(shell_page)
     start = _turn_and_offsets(shell_page, 0)
     later = _turn_and_offsets(shell_page, 0.25)
@@ -233,7 +247,10 @@ def test_conveyor_is_driven_by_gear_5(shell_page: Page) -> None:
 
 @BOTH_SHELLS
 def test_belt_marks_move_with_the_belts(shell_page: Page) -> None:
-    """The conveyor's top marks move right at gear 5's tip speed; the drive marks at the pulleys' (#1384)."""
+    """
+    The conveyor's top marks move right at gear 5's tip speed; the drive marks at the
+    pulleys' (#1384).
+    """
     open_shell(shell_page)
     start = _turn_and_offsets(shell_page, 0)
     later = _turn_and_offsets(shell_page, 0.5)
@@ -287,13 +304,16 @@ RAILWAY = """() => {
         gears.getScreenCTM().inverse().multiply(element.getScreenCTM())
     );
     const box = selector => document.querySelector(selector).getBBox();
-    const insides = [...document.querySelectorAll(".tunnel-inside")].map(p => p.getBBox());
+    const insides = [...document.querySelectorAll(".tunnel-inside")]
+        .map(p => p.getBBox());
     const rings = [...document.querySelectorAll(".tunnels > path")]
-        .filter(p => p.getAttribute("fill") === "#000" && p.getAttribute("d").includes(" H"))
+        .filter(p => p.getAttribute("fill") === "#000")
+        .filter(p => p.getAttribute("d").includes(" H"))
         .map(p => p.getBBox());
     const lift = side => {
         const panel = document.querySelector(`.shutter.${side} > rect`);
-        const pulled = panel.y.baseVal.value - toView(panel, 0, panel.y.baseVal.value).y;
+        const top = panel.y.baseVal.value;
+        const pulled = top - toView(panel, 0, top).y;
         return Math.round(pulled * 100) / 100;  // 0 when down, not 1e-13
     };
     const belt = [...document.querySelectorAll(".conveyor > path")]
@@ -336,7 +356,10 @@ def _railway(page: Page, seconds: float) -> dict:
 
 @BOTH_SHELLS
 def test_carts_roll_right_and_go_back_unseen(shell_page: Page) -> None:
-    """Each cart moves right or stands; it goes back to the left tunnel once a loop, with both shutters down (#1390)."""
+    """
+    Each cart moves right or stands; it goes back to the left tunnel once a loop, with
+    both shutters down (#1390).
+    """
     open_shell(shell_page)
     times = [k * 0.05 for k in range(81)]
     states = [_railway(shell_page, t) for t in times]
@@ -361,7 +384,10 @@ def test_carts_roll_right_and_go_back_unseen(shell_page: Page) -> None:
 
 @BOTH_SHELLS
 def test_a_cart_stops_under_the_conveyors_end_every_2_s(shell_page: Page) -> None:
-    """At 0, 0.5, 2, 2.5 and 4 s one cart stands under the conveyor's end; at 1.2 and 3.2 s none does (#1390)."""
+    """
+    At 0, 0.5, 2, 2.5 and 4 s one cart stands under the conveyor's end; at 1.2 and 3.2 s
+    none does (#1390).
+    """
     open_shell(shell_page)
 
     def at_end(seconds: float) -> list[int]:
@@ -380,7 +406,10 @@ def test_a_cart_stops_under_the_conveyors_end_every_2_s(shell_page: Page) -> Non
 
 @BOTH_SHELLS
 def test_shutters_are_up_while_a_cart_crosses_their_arch(shell_page: Page) -> None:
-    """A shutter is fully up whenever a cart is part in, part out of its arch; down while a cart waits inside (#1390)."""
+    """
+    A shutter is fully up whenever a cart is part in, part out of its arch; down while a
+    cart waits inside (#1390).
+    """
     open_shell(shell_page)
     crossed = {"left": 0, "right": 0}
     hidden = {"left": 0, "right": 0}
@@ -406,7 +435,10 @@ def test_shutters_are_up_while_a_cart_crosses_their_arch(shell_page: Page) -> No
 
 @BOTH_SHELLS
 def test_no_cart_is_seen_outside_the_rails_between_the_arches(shell_page: Page) -> None:
-    """Every cart stands on the rails, between the left arch's opening and the right one's (#1390)."""
+    """
+    Every cart stands on the rails, between the left arch's opening and the right one's
+    (#1390).
+    """
     open_shell(shell_page)
     for step in range(40):
         state = _railway(shell_page, step * 0.1)

@@ -35,7 +35,8 @@ GEAR_1 = (280.4, 265.0, 149.3)
 
 
 TRANSLATE_SCALE = re.compile(
-    r"transform: translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\((-?[\d.]+), (-?[\d.]+)\);"
+    r"transform: translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\((-?[\d.]+),"
+    r" (-?[\d.]+)\);"
 )
 """The drop's transform at one stop: where it is and how it is stretched."""
 
@@ -77,7 +78,10 @@ def _drop_at(seconds: float) -> tuple[float, float, float, float]:
 def test_tear_stop_preserves_impact_and_burst_timing(
     generator: ModuleType, tear_part: ModuleType, seconds: float
 ) -> None:
-    """A time in the tear's cycle becomes a stop the browser keeps, at that time to within 1 ms (#1385)."""
+    """
+    A time in the tear's cycle becomes a stop the browser keeps, at that time to within
+    1 ms (#1385).
+    """
     stop = tear_part.tear_stop(seconds)
     percent = float(stop[:-1])
 
@@ -87,7 +91,10 @@ def test_tear_stop_preserves_impact_and_burst_timing(
 
 
 def test_tear_stop_keeps_impact_and_burst_apart(tear_part: ModuleType) -> None:
-    """The landing and the splash's burst, 10 ms apart, get two stops in that order; the cycle runs 0% to 100% (#1385)."""
+    """
+    The landing and the splash's burst, 10 ms apart, get two stops in that order; the
+    cycle runs 0% to 100% (#1385).
+    """
     impact = float(tear_part.tear_stop(tear_part.TEAR_HIT)[:-1])
     burst = float(tear_part.tear_stop(tear_part.TEAR_HIT + 0.01)[:-1])
 
@@ -97,7 +104,9 @@ def test_tear_stop_keeps_impact_and_burst_apart(tear_part: ModuleType) -> None:
 
 
 def test_oil_tear_cycle_divides_12_s(generator: ModuleType) -> None:
-    """One tear every 12 s: two gear turns, so the scene still loops every 12 s (#1385)."""
+    """
+    One tear every 12 s: two gear turns, so the scene still loops every 12 s (#1385).
+    """
     period = _tear_period()
     tear_parts = re.findall(r'class="(tear-[\w-]+[^"]*)"', machine_svg())
 
@@ -108,7 +117,10 @@ def test_oil_tear_cycle_divides_12_s(generator: ModuleType) -> None:
 
 
 def test_oil_tear_follows_its_timeline() -> None:
-    """Forms on the eye by 0.8 s, waits, hangs at the face's edge at 2.6 s, lands on gear 1 at 3.35 s."""
+    """
+    Forms on the eye by 0.8 s, waits, hangs at the face's edge at 2.6 s, lands on gear 1
+    at 3.35 s.
+    """
     ex, ey = TEAR_EYE
     assert _drop_at(0) == (ex, ey, 0, 0), "the drop starts as a point at its tip"
     assert _drop_at(0.8) == (ex, ey + TEAR_TIP, 1, 1), "it hangs below its tip"
@@ -129,7 +141,10 @@ def test_oil_tear_follows_its_timeline() -> None:
 def test_oil_tear_tip_stays_still_before_it_drops(
     times: tuple[float, ...], tip: tuple[float, float]
 ) -> None:
-    """While the drop grows, and while it stretches at the face's edge, its tip doesn't move."""
+    """
+    While the drop grows, and while it stretches at the face's edge, its tip doesn't
+    move.
+    """
     for seconds in times:
         x, y, _, sy = _drop_at(seconds)
         assert (x, y - TEAR_TIP * sy) == pytest.approx(tip, abs=1e-6), f"{seconds} s"
@@ -142,7 +157,10 @@ def test_oil_tear_tip_is_the_drop_path_start(tear_part: ModuleType) -> None:
 
 
 def test_oil_tear_stops_are_in_order_and_speed_up() -> None:
-    """Stops run forward in time; the fall speeds up (ease-in). The run down the cheek is computed (#1385)."""
+    """
+    Stops run forward in time; the fall speeds up (ease-in). The run down the cheek is
+    computed (#1385).
+    """
     stops = keyframe_stops("tear-drop")
     times = [stop for selectors, _ in stops for stop in selectors]
     eased = [
@@ -156,7 +174,10 @@ def test_oil_tear_stops_are_in_order_and_speed_up() -> None:
 
 
 def test_oil_tear_speeds_up_all_the_way_down_the_cheek() -> None:
-    """From 1.2 s to 2.6 s the drop gets faster on every step, from rest, with no sudden slow-down (Sourcery, #1397)."""
+    """
+    From 1.2 s to 2.6 s the drop gets faster on every step, from rest, with no sudden
+    slow-down (Sourcery, #1397).
+    """
     period = _tear_period()
     run = []
     for stops, declarations in keyframe_stops("tear-drop"):
@@ -174,7 +195,10 @@ def test_oil_tear_speeds_up_all_the_way_down_the_cheek() -> None:
 
 
 def test_oil_tear_lands_on_gear_1() -> None:
-    """The written landing spot is on gear 1, inside its teeth, straight below the drip point."""
+    """
+    The written landing spot is on gear 1, inside its teeth, straight below the drip
+    point.
+    """
     land = _drop_at(3.35)[:2]
     drip = _drop_at(2.6)[:2]
 
@@ -184,7 +208,10 @@ def test_oil_tear_lands_on_gear_1() -> None:
 
 
 def test_oil_tear_drop_hides_between_tears() -> None:
-    """After it lands the drop stays invisible (opacity 0, no size) until the next tear forms."""
+    """
+    After it lands the drop stays invisible (opacity 0, no size) until the next tear
+    forms.
+    """
     stops = keyframe_stops("tear-drop")
     landed = [
         (selectors, declarations)
@@ -197,7 +224,10 @@ def test_oil_tear_drop_hides_between_tears() -> None:
 
 
 def test_oil_tear_splash_bursts_when_the_drop_lands() -> None:
-    """Five black droplets with grey outlines burst out at 3.35 s, at most about 110 units, and fade in 0.55 s."""
+    """
+    Five black droplets with grey outlines burst out at 3.35 s, at most about 110 units,
+    and fade in 0.55 s.
+    """
     droplets = re.findall(
         r'<circle class="tear-splash s(\d) anim tear" cx="([\d.-]+)" cy="([\d.-]+)" '
         r'r="([\d.]+)" fill="#000" stroke="#3d3d3d" stroke-width="4"/>',
@@ -222,7 +252,10 @@ def test_oil_tear_splash_bursts_when_the_drop_lands() -> None:
 
 
 def test_oil_tear_is_black_and_drawn_last(generator: ModuleType) -> None:
-    """The drop is black with a grey outline and shine, and the tear is the machine's top layer."""
+    """
+    The drop is black with a grey outline and shine, and the tear is the machine's top
+    layer.
+    """
     machine = ElementTree.fromstring("\n".join(generator.build_parts()))
     layers = list(machine)
     tear = layers[-1]
@@ -236,8 +269,9 @@ def test_oil_tear_is_black_and_drawn_last(generator: ModuleType) -> None:
         "#3d3d3d",
         "4",
     )
-    assert path.get("d") == (
-        "M0 -48 C11 -25 28 -4 28 14 A28 28 0 0 1 -28 14 C-28 -4 -11 -25 0 -48 Z"
+    assert (
+        path.get("d")
+        == "M0 -48 C11 -25 28 -4 28 14 A28 28 0 0 1 -28 14 C-28 -4 -11 -25 0 -48 Z"
     )
     assert (shine.tag, shine.get("fill")) == ("ellipse", "#3d3d3d")
     assert [shine.get(k) for k in ("cx", "cy", "rx", "ry")] == ["-11", "7", "5.5", "10"]

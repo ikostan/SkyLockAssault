@@ -3,7 +3,8 @@
 # .github/scripts/loading_machine/railway_timing.py
 
 """
-Where the carts and tunnels stand, and when the carts roll and the shutters move (#1390).
+Where the carts and tunnels stand, and when the carts roll and the shutters move
+(#1390).
 
 Two carts take turns, each on a CART_PERIOD loop, CART_TURN apart. The shutters
 are timed from the carts' rolls, and a cart goes back from the right tunnel to
@@ -74,7 +75,9 @@ SHUTTER_ROLL = 0.25
 
 
 SHUTTER_MARGIN = 0.05
-"""Seconds a shutter is fully open before a cart reaches its arch, and stays open after it."""
+"""
+Seconds a shutter is fully open before a cart reaches its arch, and stays open after it.
+"""
 
 
 def ease(u: float) -> float:
@@ -108,12 +111,16 @@ def roll(t: float, start: float, end: float, x0: float, x1: float) -> float:
 
 
 def leaving() -> tuple[float, float, float, float]:
-    """The roll from under the conveyor's end into the right tunnel: start, end, x0, x1."""
+    """
+    The roll from under the conveyor's end into the right tunnel: start, end, x0, x1.
+    """
     return CART_LEAVE, CART_IN, CART_STOP_X, ARCH_X[1]
 
 
 def coming() -> tuple[float, float, float, float]:
-    """The roll out of the left tunnel to under the conveyor's end: start, end, x0, x1."""
+    """
+    The roll out of the left tunnel to under the conveyor's end: start, end, x0, x1.
+    """
     return CART_OUT, CART_PERIOD, ARCH_X[0], CART_STOP_X
 
 
