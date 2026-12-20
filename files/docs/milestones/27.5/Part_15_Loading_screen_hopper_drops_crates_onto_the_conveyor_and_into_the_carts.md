@@ -165,6 +165,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 | CI, Pull Request Pipeline on `1457647`, `fddb738`, `2e02d62`, `051fb6b` | Cancelled, each by the next push |
 | CI, Pull Request Pipeline on `2e5bd83` (run 50685813820; at 22:31 UTC) | Detect Changed Files, GDScript Docstring Contract, GDScript Lint and Format Check, Markdown Lint, YAML Lint, GDUnit4 Unit Tests, GUT Unit Tests, CI/CD Infrastructure Tests (both jobs): pass. Browser Functional Tests: Build Web Artifact, Shard: CI & Security and Shard: Threaded Boot Check pass; Shard: Core Web Flows still running. Performance Benchmark: not started |
 | CI, other checks on `2e5bd83` | DeepSource (Python, JavaScript, Code Formatters): pass, grade A; Release Drafter PR Updates: pass; Sourcery review: skipped (line limit); CodeRabbit: neutral (rate limit) |
+| CodeRabbit on `61b474b` and `a372528` | Reviewed `61b474b` (4 findings, description check failed; see Review); its check on `a372528`: neutral (review rate limited) |
 | Performance Benchmark (Desktop and Web) | _(pending: not started at 22:31 UTC)_ |
 
 **Breaking the code on purpose** (local copy, undone after the run):
@@ -198,7 +199,16 @@ All 8 review threads are resolved.
     - Low, `resource_preloader.gd` and `settings.gd`: `force_reload` described as a toggle, `InputDefaults` as a resource. Docs fixed.
   - Skipped `2e5bd83` (line limit again), so the fixes have no Sourcery re-review.
 - **@copilot**: fixed all review comments on request (`fddb738`, `2e5bd83`) and replied on each Sourcery thread. Its reply on the Release Drafter thread says runs "queue instead of creating duplicate drafts"; that holds for one waiting run only (below).
-- **@coderabbitai**: no review: the free OSS review limit was reached.
+- **@coderabbitai**:
+  - Skipped the first pushes: the free OSS review limit was reached.
+  - Then reviewed `7bb3b09...61b474b` (all 23 files): 2 inline findings, 2 more in the review's body, and a failed pre-merge check:
+    - Major, `.github/workflows/release_drafter.yml`: with one shared concurrency group, a PR event can replace a pending main-branch Release Drafter job, so that push's `deploy-itch` is skipped (as found in the review below). @copilot split the groups in `a372528`: `release-drafter-main` and `release-drafter-pr`. That stops PR events from cancelling main-branch jobs; as Copilot notes, a PR run and a main-branch run can now overlap, which reopens Sourcery's duplicate-draft case between the two (one shared group with `queue: max` would keep both serialized). The thread is still open.
+    - Minor, `files/docs/Docstring_Bot.md`: the `AMBIGUOUS` row said `--audit` fails, but `--audit` only reports and exits 0; `--check` fails. Fixed in `a372528`; thread resolved.
+    - Minor (review body), `.github/workflows/bi_weekly_gd_docstrings.yml`: with the schedule paused (#1434), `files/docs/Dev_Automation_Plan.md` still says the bot runs on Sundays and Wednesdays and lists an active Sunday run. Not fixed yet.
+    - Minor (review body), `files/docs/Loading_Screen_Machine.md`: the guide says `keyframe_track()` and `track_at()` follow a rule as the browser interpolates it, but they handle only linear motion and `steps(1, start)`, not `steps(1, end)` (`cart-load` at 3.75% would read 0.5, while the browser shows 0). No test reads `cart-load` with them (it has its own reader, `_loaded()`), so this is the guide's wording. Not fixed yet.
+    - ast-grep warning (review context): `animation_duration()` builds its regex from a variable. Not a risk: the class names come from the tests' own literals.
+    - Pre-merge "Description check": failed; the PR description's template sections (Purpose, Key Changes, Testing, Reviewer's Guide, Contributors, Checklist) aren't filled in.
+  - `@coderabbitai review` on `a372528`: already reviewed; `@coderabbitai full review`: the included review limit was reached (one per hour), so `a372528` has no CodeRabbit review.
 - **@qodo-code-review**: reviews are paused for this account.
 - **@claude (Opus 5.5)**, reviewing the PR at `2e5bd83`:
   - **Release Drafter concurrency can drop a deploy (not fixed yet).** A concurrency group holds one running and one pending job; when another job enters, the pending one is cancelled, even with `cancel-in-progress: false`. Both workflows now share one group, so a pull request event (a push to any PR) can cancel a pending main-branch Release Drafter job. That job feeds `deploy-itch` in the Main CI/CD Pipeline (`needs: release_drafter`), so that push's deploy would be skipped. A fix: add `queue: max` to both `concurrency` blocks (allowed with `cancel-in-progress: false`; up to 100 waiting jobs, run in order).
@@ -215,7 +225,8 @@ All 8 review threads are resolved.
 - **#1392's text says the drop, ride and tip take exactly 6 s;** here they take about 5.7 s and the crate waits the rest in the hopper (Design Decisions). The issue could be updated to match.
 - **Firefox and Safari not checked yet.** The gate turns about its hinge and the crates turn about their centres inside translated groups; checked in Chromium only.
 - **Browser Functional Tests' Core Web Flows shard and the Web benchmark not finished yet** on `2e5bd83`. As on #1430, the benchmark measures the game after `#loading` is hidden, so the machine should not show in it.
-- **No Sourcery or CodeRabbit review of the last commit** (free review limits reached).
+- **No Sourcery review since `2e02d62` and no CodeRabbit review of `a372528`** (free review limits reached).
+- **CodeRabbit's open items:** the Release Drafter thread (still open after `a372528`), the docstring bot's schedule in `Dev_Automation_Plan.md`, the readers' wording in the guide, and the PR description (Review).
 - **Rest of #1382:** Godot's jaw spits crates into this hopper from the top (#1386).
 
 ---
@@ -269,7 +280,8 @@ All 8 review threads are resolved.
 - **Review triage and testing**
   - Had @copilot fix every DeepSource and Sourcery finding, and handed it the Release Drafter thread with a chosen model (`claude-sonnet-5.5`).
   - Split `_where()` into two helpers himself (`051fb6b`) to bring its complexity down after Copilot's first fix.
-  - Asked Sourcery to resolve its threads once the fixes were in; all 8 threads are resolved.
+  - Asked Sourcery to resolve its threads once the fixes were in; all 8 of its and DeepSource's threads are resolved.
+  - Asked @coderabbitai for a review and a full review once its limit allowed, and handed its Release Drafter finding to @copilot (`a372528`).
   - Asked for this review of the PR and the note's update.
 - **Coordination**
   - Started this task after #1390 and #1385 were merged; merged #1434 and #1441 into this branch and opened #1450.
@@ -281,3 +293,4 @@ All 8 review threads are resolved.
 - **@copilot**: fixed the DeepSource and Sourcery findings (`fddb738`, `2e5bd83`) and replied on each thread.
 - **@deepsource-io**: static analysis; 2 inline findings in the crate tests, fixed in `fddb738` and `051fb6b`; its Autofix formatted the fix (`2e02d62`); grade A.
 - **@sourcery-ai**: reviewed `2e02d62`: 6 findings (crate checks, Release Drafter, two GDScript docstrings), all fixed in `2e5bd83`; skipped the first and last pushes (line limit).
+- **@coderabbitai**: reviewed `61b474b`: a pending main-branch Release Drafter job could be cancelled (major; groups split in `a372528`), a wrong command in `Docstring_Bot.md` (fixed in `a372528`), the paused schedule still in `Dev_Automation_Plan.md`, the readers' wording in the guide, and an unfilled PR description; no review of the first pushes or of `a372528` (rate limits).
