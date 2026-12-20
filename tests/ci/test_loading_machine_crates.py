@@ -264,11 +264,7 @@ def test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate() -> None:
             x, y, _ = _crate(t, number)
             top = y - layout["half"]
             under_gate = abs(x - layout["hinge_x"] - layout["outlet"] / 2) < 0.01
-            if (
-                under_gate
-                and top < reach
-                and y + layout["half"] > layout["gate_y"]
-            ):
+            if under_gate and top < reach and y + layout["half"] > layout["gate_y"]:
                 assert _gate(t) == pytest.approx(90), f"gate not open at {t:.2f} s"
 
     assert all(len(times) == 2 for times in outs), outs
