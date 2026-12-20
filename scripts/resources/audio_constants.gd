@@ -117,9 +117,11 @@ const BUS_CONFIG: Dictionary = {
 
 # --- Global UI SFX Mappings (Issue #490 Compliance) ---
 # Decoupled from file extensions and folder layouts to prevent silent breaks on asset moves
-## Store mapping of UI input events to sound effect categories.
+## Maps UI input action names (strings such as [code]"ui_up"[/code]) to sound effect
+## identifiers.
 ##
-## Maps UI navigation and action events to their respective audio category names.
+## Keys are InputMap action names, not [InputEvent] objects. Each value is a key of
+## [constant SFX_ASSET_MAP], which resolves it to a file name.
 const UI_SFX: Dictionary = {
 	"ui_up": "ui_navigation",
 	"ui_down": "ui_navigation",
