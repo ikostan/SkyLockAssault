@@ -27,15 +27,25 @@ exports only the shell page itself.
   teeth rest on the belt, so the belt runs at gear 5's tip speed. A crossed
   drive belt from a pulley on gear 5's axle (radius 45) to one on the left
   roller (radius 15) turns the rollers clockwise, 3 times per gear turn, while
-  gear 5 turns counter-clockwise. The belt runs empty for now: the carts come in
-  #1390, the hopper and crates in #1392.
+  gear 5 turns counter-clockwise. The belt runs empty for now: the hopper and
+  crates come in #1392.
+- **Carts, rails, tunnels and shutters** (#1390): rails on the ground between
+  two tunnels, each an arch with a keystone, dark inside. Two carts take turns,
+  each on a 4 s loop, 2 s apart: a cart rolls out of the left tunnel, under the
+  whole conveyor, brakes to a stop under the conveyor's end, stands there for
+  0.8 s (the time a crate will need to tip in, #1392) and rolls into the right
+  tunnel. So one cart stops under the conveyor's end every 2 s. A roll-up
+  shutter in each arch is up before a cart reaches it and comes down after it
+  has passed; the cart then goes back from the right tunnel to the left one
+  while both shutters are down, so no cart appears or vanishes in view. The
+  carts run empty for now; the conveyor is drawn over them.
 - **Oil tear** (#1385): every 12 s a black drop of oil grows from the grey ring
   of the Godot logo's right eye, at 7 o'clock, hanging from its tip, which
-  doesn't move while it grows; then it runs down the cheek, hangs at the face's 
+  doesn't move while it grows; then it runs down the cheek, hangs at the face's
   lower edge, falls onto gear 1 and splashes into five droplets that fade. It is
   drawn last, over the face and the gears; the logo itself is not changed. It is
   the only part on a 12 s clock (two gear turns), so the whole scene repeats every
-  12 s.
+  12 s; the carts' 4 s and the shutters' 2 s divide it.
 
 ## One source: the generator
 
@@ -51,6 +61,23 @@ pages, between three marker pairs:
 
 The traced gears and their CSS (#1381) sit outside the markers and are not
 generated. Never edit the marked blocks by hand: change the script and run it.
+
+Each part is drawn by its own module in `.github/scripts/loading_machine/`, on
+the shared style, clock and layout in `style.py`:
+
+- `style.py`: colours, the 6 s clock (`PERIOD`), the `viewBox` and size, gears
+  1 and 5, the ground line;
+- `pump.py`: pump and steam (#1383, #1385);
+- `conveyor.py`: conveyor and drive belt (#1384);
+- `tear.py`: oil tear (#1385);
+- `railway_timing.py`: where the carts and tunnels stand, when the carts roll
+  and the shutters move, and the railway's rules (#1390);
+- `railway.py`: the carts, rails, tunnels and shutters, drawn, with their
+  keyframes (#1390).
+
+The script itself holds the markers, the CSS check, `build_css()` and
+`build_parts()`, which put the parts together, and the command line. No file is
+over 1000 lines; a new part gets a module of its own.
 
 ## Running it
 
@@ -69,6 +96,26 @@ up-to-date pages changes nothing. `tests/ci/test_loading_machine.py` runs the
 check in CI, together with the drift check from #1193, which keeps the two pages
 identical outside their `TEST-ONLY` blocks.
 
+The tests are split the same way, one file per part:
+
+- `tests/ci/test_loading_machine.py`: `--check`, markers, the CSS check, sizes;
+- `tests/ci/test_loading_machine_pump_conveyor.py`: pump, conveyor and drive
+  belt, read from the written page;
+- `tests/ci/test_loading_machine_tear.py`: oil tear, read from the written page;
+- `tests/ci/test_loading_machine_railway.py`: carts, tunnels and shutters, read
+  from the written page;
+- `tests/ci/test_loading_screen_machine_browser.py`: pump, conveyor and the
+  railway in the real page (Playwright);
+- `tests/ci/test_loading_screen_tear_browser.py`: oil tear and short or tall
+  windows in the real page.
+
+Their shared readers are in `tests/ci/loading_machine_helpers.py` and
+`tests/ci/shell_helpers.py`; the fixtures (`generator`, `pump_part`,
+`conveyor_part`, `tear_part`, `railway_part`, `railway_timing`, `shell_page`)
+are in `tests/ci/conftest.py`.
+The browser tests stay directly in `tests/ci/`, as CI's browser shard runs
+`tests/ci/*.py`.
+
 ## Rules the generator keeps
 
 The script checks its CSS before writing anything and stops with an error if a
@@ -81,23 +128,34 @@ rule is broken:
   those need Chrome/Edge 104+, and the README supports Chrome and Edge 90+.
   Other properties, such as the steam's `opacity`, may be animated too. A static
   start angle becomes a negative `animation-delay`.
+- **The railway keeps #1390's rules** (`check_carts()`, `cart_jump()` in
+  `railway_timing.py`): the carts never overlap and stay on the rails between
+  the arches' middles, only one cart waits in the left tunnel, and there is a
+  time of at least 0.1 s with both shutters down to send a cart back. The
+  shutters are timed from the carts' rolls (`shutter_times()`), so moving an
+  arch or changing a cart's timeline moves them too.
 
 ## Adding a part
 
-1. Write a function in the script that returns the part's CSS rules and SVG
-   lines, like `pump()`.
+1. Write a module in `.github/scripts/loading_machine/` with a function that
+   returns the part's CSS rules and SVG lines, like `pump()` in `pump.py`.
 2. Time it off `PERIOD` (one gear turn, 6 s). A computed motion is written as
    `STEPS` keyframes per turn (see `keyframes()`). A part that runs less often
    needs a cycle that divides 12 s, like the tear's `TEAR_PERIOD`, set with its
-   own `animation-duration` rule (`.machine .anim.tear`).
+   own `animation-duration` rule (`.machine .anim.tear`); the carts (4 s) and
+   shutters (2 s) do the same (`.machine .anim.carts`, `.machine .anim.shutters`).
+   A part that must jump (a cart going back unseen) uses a stop with
+   `animation-timing-function: steps(1, start)`, not two stops a few
+   milliseconds apart, so nothing is drawn on the way.
 3. A belt's moving marks (`stroke-dashoffset`) must move a whole number of
    mark pairs per gear turn, and the belt must be a whole number of pairs
    long, or the marks jump where the path starts and ends. The conveyor's
    rollers are placed for this (`place_left_roller()`,
    `place_right_roller()`).
-4. Add its CSS to `build_css()` and its SVG to `build_parts()`.
-5. Run the script, then `pytest tests/ci/test_loading_machine.py
-   tests/ci/test_web_test_shell.py`.
+4. Import it in the script, and add its CSS to `build_css()` and its SVG to
+   `build_parts()`.
+5. Give it its own test files, then run the script and `pytest
+   tests/ci/test_loading_machine*.py tests/ci/test_loading_screen_*.py`.
 
 ## Size
 
@@ -105,7 +163,8 @@ The gears are drawn 1.45x their old size: the traced gears' 1280-unit-wide
 area, 256 px wide before, is now about 371 px. The gears `<svg>` itself grew
 more, from 256 to 829 px wide (about 3.24x), because its `viewBox` grew too, to
 `viewBox="-650 0 2860 960"`: room on the left for the pump, and on the right and
-below for the parts that #1382 adds next. The size is fixed, not tied to the
+below for the conveyor, the rails and the tunnels (the right arch ends at
+x = 2166, inside the box's right edge at 2210). The size is fixed, not tied to the
 window, so a part drawn over the logo (the oil tear, #1385) keeps its place:
 the tear's points (`TEAR_EYE`, `TEAR_DRIP`, `TEAR_LAND`) are in the gears
 `<svg>`'s units, measured for a 1024 x 414 logo above an 829 px gears `<svg>`.
