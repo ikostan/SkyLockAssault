@@ -218,12 +218,14 @@ def shutter(side: str, cx: float) -> list[str]:
     ]
 
 
-def cart(number: int) -> str:
+def cart(number: int, cargo: str = "") -> str:
     """
     One cart, drawn round the middle of its wheels' contact line.
 
     Args:
         number: 1 or 2; cart 2 runs CART_TURN behind cart 1.
+        cargo: SVG drawn in the cart before its body, so the body hides its
+            lower part: the crate it carries (#1392).
 
     Returns:
         str: One ``<g>`` element.
@@ -246,7 +248,8 @@ def cart(number: int) -> str:
         f'<circle cx="{x:g}" cy="-36" r="3" fill="{BG}"/>' for x in (-36, 0, 36)
     )
     return (
-        f'<g class="cart c{number} anim carts"><path d="{body}" fill="{BLACK}"/><rect'
+        f'<g class="cart c{number} anim carts">{cargo}<path d="{body}"'
+        f' fill="{BLACK}"/><rect'
         f' x="{-timing.CART_HALF:g}" y="{-CART_H:g}" width="{2 * timing.CART_HALF:g}"'
         f' height="9" rx="3" fill="{BLACK}"/><rect x="{-timing.CART_HALF + 12:g}"'
         f' y="-52" width="{2 * timing.CART_HALF - 24:g}" height="3"'
@@ -254,13 +257,16 @@ def cart(number: int) -> str:
     )
 
 
-def railway() -> tuple[list[str], list[str], list[str], list[str]]:
+def railway(cargo: str = "") -> tuple[list[str], list[str], list[str], list[str]]:
     """
     The rails, the two tunnels, their shutters and the two carts (#1390).
 
     The carts take turns: each one's loop is CART_PERIOD, and cart 2 runs
     CART_TURN behind cart 1, so one stops under the conveyor's end every
     CART_TURN. The shutters run on CART_TURN, each rolled up once per pass.
+
+    Args:
+        cargo: SVG drawn in each cart, behind its body (#1392).
 
     Returns:
         tuple[list[str], list[str], list[str], list[str]]: CSS rules; SVG drawn
@@ -330,7 +336,7 @@ def railway() -> tuple[list[str], list[str], list[str], list[str]]:
     ]
     carts = [
         '<g class="carts">',
-        *(f"  {cart(n)}" for n in range(1, timing.CARTS + 1)),
+        *(f"  {cart(n, cargo)}" for n in range(1, timing.CARTS + 1)),
         "</g>",
     ]
     over = [

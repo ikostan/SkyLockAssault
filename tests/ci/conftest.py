@@ -118,3 +118,9 @@ def railway_part() -> ModuleType:
 def railway_timing() -> ModuleType:
     """Where the carts and tunnels stand and when they move (#1390)."""
     return machine_part("railway_timing")
+
+
+@pytest.fixture(scope="module")
+def crates_part() -> ModuleType:
+    """The machine's hopper, gate and crates (#1392)."""
+    return machine_part("crates")
