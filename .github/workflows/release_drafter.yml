@@ -22,7 +22,7 @@ jobs:
       contents: "write"
       pull-requests: "write"
     concurrency:
-      group: "release-drafter"
+      group: "release-drafter-main"
       cancel-in-progress: false
     runs-on: "ubuntu-24.04"
     outputs:
