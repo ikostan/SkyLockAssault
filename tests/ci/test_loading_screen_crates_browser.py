@@ -228,6 +228,38 @@ def test_a_loaded_cart_moves_right_into_the_right_tunnel(shell_page: Page) -> No
         assert last is not None, f"cart {number + 1} never carries a crate"
 
 
+def _before_roller(state: dict, crate: list[float]) -> dict[str, bool]:
+    """Check whether a crate is in the hopper, falling or on the flat belt."""
+    x, y, _ = crate
+    half = state["half"]
+    bx0, by0, bx1, _ = state["bin"]
+    outlet = state["gate"]["hinge"][0] + state["gate"]["outlet"] / 2
+    gate_y, top = state["gate"]["hinge"][1], state["beltTop"]
+    rx = state["roller"][0]
+    return {
+        "hopper": bx0 <= x - half
+        and x + half <= bx1
+        and by0 <= y - half
+        and y + half <= gate_y,
+        "falling": abs(x - outlet) < 0.05 and gate_y < y + half <= top + 0.05,
+        "belt": abs(y + half - top) < 0.05 and outlet - 0.05 <= x <= rx + 0.05,
+    }
+
+
+def _at_roller_or_cart(state: dict, crate: list[float]) -> dict[str, bool]:
+    """Check whether a crate is on the roller or in a standing cart."""
+    x, y, _ = crate
+    half = state["half"]
+    (rx, ry), outer = state["roller"], state["outer"]
+    standing = any(abs(cart["x"] - state["end"]) < 0.05 for cart in state["carts"])
+    return {
+        "roller": x > rx
+        and y < ry
+        and abs(math.dist((x, y), (rx, ry)) - outer - half) < 0.1,
+        "cart": abs(x - rx - outer - half) < 0.1 and y >= ry - 0.05 and standing,
+    }
+
+
 def _where(state: dict, crate: list[float]) -> str:
     """
     Where a crate is at one moment, out of the places it may be seen in.
@@ -245,27 +277,11 @@ def _where(state: dict, crate: list[float]) -> str:
     Raises:
         AssertionError: It is anywhere else.
     """
-    (x, y, _), half = crate, state["half"]
-    bx0, by0, bx1, _ = state["bin"]
-    outlet = state["gate"]["hinge"][0] + state["gate"]["outlet"] / 2
-    gate_y, top = state["gate"]["hinge"][1], state["beltTop"]
-    (rx, ry), outer = state["roller"], state["outer"]
-    standing = any(abs(cart["x"] - state["end"]) < 0.05 for cart in state["carts"])
-    places = {
-        "hopper": bx0 <= x - half
-        and x + half <= bx1
-        and by0 <= y - half
-        and y + half <= gate_y,
-        "falling": abs(x - outlet) < 0.05 and gate_y < y + half <= top + 0.05,
-        "belt": abs(y + half - top) < 0.05 and outlet - 0.05 <= x <= rx + 0.05,
-        "roller": x > rx
-        and y < ry
-        and abs(math.dist((x, y), (rx, ry)) - outer - half) < 0.1,
-        "cart": abs(x - rx - outer - half) < 0.1 and y >= ry - 0.05 and standing,
-    }
+    places = {**_before_roller(state, crate), **_at_roller_or_cart(state, crate)}
     for place, here in places.items():
         if here:
             return place
+    x, y, _ = crate
     raise AssertionError(f"crate seen at ({x:.1f}, {y:.1f})")
 
 
