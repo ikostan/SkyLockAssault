@@ -448,7 +448,10 @@ def test_railway_rejects_two_carts_in_the_left_tunnel(
 def test_cart_positions_at_the_tunnel_and_loop_boundaries(
     railway_timing: ModuleType, cycle: int
 ) -> None:
-    """A hidden cart switches tunnels at the jump, including on wrapped clocks."""
+    """
+    A hidden cart switches tunnels at the jump, also on wrapped clocks (CodeRabbit,
+    #1430).
+    """
     timing = railway_timing
     left, right = timing.ARCH_X
     jump = timing.cart_jump()
@@ -457,14 +460,17 @@ def test_cart_positions_at_the_tunnel_and_loop_boundaries(
     assert timing.rolling(offset + timing.CART_IN + 0.001) is None
     assert timing.cart_x(offset + jump - 0.001) == right
     assert timing.cart_x(offset + jump + 0.001) == left
-    assert timing.rolling(offset + timing.CART_OUT) == pytest.approx(left)
+    # 1 ms into the roll out: exactly CART_OUT could wrap to just under it.
+    assert timing.rolling(offset + timing.CART_OUT + 0.001) == pytest.approx(
+        left, abs=0.01
+    )
     assert timing.rolling(offset + timing.CART_PERIOD) == timing.CART_STOP_X
 
 
 def test_left_shutter_keeps_rolling_up_across_the_turn_boundary(
     railway_timing: ModuleType,
 ) -> None:
-    """Wrapping the shutter clock must preserve its partially open position."""
+    """Wrapping the shutter clock keeps its partly open position (CodeRabbit, #1430)."""
     timing = railway_timing
     start, fully_open, _, _ = timing.shutter_times()["left"]
     turn = timing.CART_TURN
@@ -480,7 +486,10 @@ def test_left_shutter_keeps_rolling_up_across_the_turn_boundary(
 def test_moving_right_arch_retimes_only_right_shutter(
     railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A cart reaches and clears a farther right arch later in its roll."""
+    """
+    A cart reaches and clears a farther right arch later in its roll (CodeRabbit,
+    #1430).
+    """
     timing = railway_timing
     before = timing.shutter_times()
     left, right = timing.ARCH_X
@@ -495,10 +504,11 @@ def test_moving_right_arch_retimes_only_right_shutter(
 def test_cart_jump_uses_longest_gap_after_other_carts_pass(
     railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The other cart's shutter pass splits the available time into two gaps."""
+    """
+    The other cart's shutter pass splits the time into two gaps (CodeRabbit, #1430).
+    """
     timing = railway_timing
     monkeypatch.setattr(timing, "CART_IN", 1.0)
-    monkeypatch.setattr(timing, "CART_TURN", 2.0)
     # The right shutter's other pass occupies 1.125–1.5 s. Before the left
     # shutter starts at 1.9 s, the longer closed interval is 1.5–1.9 s.
     times = {
@@ -514,7 +524,9 @@ def test_cart_jump_uses_longest_gap_after_other_carts_pass(
 def test_cart_jump_requires_at_least_a_tenth_of_a_second(
     railway_timing: ModuleType, monkeypatch: pytest.MonkeyPatch, closed_for: float
 ) -> None:
-    """The minimum closed interval is inclusive, even with both shutters shut."""
+    """
+    Both shutters down for exactly 0.1 s is enough; less is not (CodeRabbit, #1430).
+    """
     timing = railway_timing
     monkeypatch.setattr(timing, "CART_IN", 0.0)
     times = {
@@ -531,7 +543,9 @@ def test_cart_jump_requires_at_least_a_tenth_of_a_second(
 
 
 def test_closed_shutter_panels_match_their_clips(generator: ModuleType) -> None:
-    """A closed panel covers its entire clip without spilling beyond it."""
+    """
+    A closed panel fills its clip exactly, with nothing outside it (CodeRabbit, #1430).
+    """
     machine = ElementTree.fromstring("\n".join(generator.build_parts()))
     for side in ("left", "right"):
         clip = machine.find(f".//clipPath[@id='shutter-clip-{side}']/rect")
@@ -548,7 +562,9 @@ def test_invalid_railway_timing_leaves_both_pages_untouched(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Write mode reports the timing failure before overwriting either stale page."""
+    """
+    Write mode reports broken timing and leaves both stale pages (CodeRabbit, #1430).
+    """
     pages = {}
     for source in PAGES:
         copy = tmp_path / source.name
