@@ -3,22 +3,30 @@
 
 ## PR Summary
 
-**Title:** Add loading-screen hopper and crates  
-**PR:** _(to be added when the PR is opened)_  
+**Title:** Loading screen hopper drops crates onto the conveyor and into the carts  
+**PR:** [#1450](https://github.com/ikostan/SkyLockAssault/pull/1450)  
 **Branch:** `loading-screen-hopper-drops-crates-onto-the-conveyor-and-into-the-carts` → `main`  
 **Author:** @ikostan  
 **Resolves:**
 
 - [#1392 – [TASK] Loading screen: hopper drops crates onto the conveyor and into the carts](https://github.com/ikostan/SkyLockAssault/issues/1392)
 
+**Also carries** (merged into this branch before the PR was opened, not part of #1392; Key Changes 11):
+
+- [#1434 – ci(docs): pause the docstring bot's schedule](https://github.com/ikostan/SkyLockAssault/pull/1434)
+- [#1441 – Automation/weekly gdscript docs](https://github.com/ikostan/SkyLockAssault/pull/1441)
+- `f8a41b3` (the docstring bot's design, `Docstring_Bot.md`, for #1432) and `88e42f4` (Release Drafter counts pre-releases)
+
 **Milestone:** Milestone 27.5: Separate test-only web code from production builds  
-**Labels:** `web`, `GUI`
+**Labels:** `web`, `testing`, `python`
 
 ### Purpose
 
 A sub-task of the #1382 epic, split from #1384. After #1384 and #1390 a conveyor ran under gear 5 and a cart stopped under its end every 2 s, but both ran empty.
 
 This PR adds, through the generator, a hopper on a post over the start of the belt, right of gear 5. Every 2 s the gate under it swings open and a crate falls onto the belt, rides it to the right roller, rolls over the roller with the belt and drops into the cart standing under the conveyor's end; the cart takes it into the right tunnel. Each crate's run, hopper to cart, is one gear turn (6 s), so three crates are on their way at once, one per cart. No crate appears or vanishes in view.
+
+The branch also carries the docstring bot's pause and design, a round of GDScript docstring fixes and two Release Drafter changes (Key Changes 11).
 
 | Preset | Page | Before | After |
 |---|---|---|---|
@@ -59,7 +67,7 @@ Crate 1 lands in cart 1 at 0.3 s; crates 2 and 3 run 2 s and 4 s behind it (`ani
 
 ### 4. The generator refuses broken crates (`check_crates()`, `gate_clear()`, `rim_time()`)
 
-Before anything is written: one crate leaves the hopper per cart; the crates' cycle divides 12 s; the run fits in it with at least 0.1 s left to wait in the hopper; a crate dips below a cart's rim only once the cart stands under the conveyor's end, and lands at least 0.2 s before the cart leaves; it fits in the cart and below a shut shutter's top; and, every 5 ms over a run, no crate runs into the gate, touches gear 5 or cuts into the belt round the right roller (polygon overlap and distance checks, `overlap()` and `distance_to_polygon()`). The gate shuts only once the crate it dropped is out of its reach (`gate_clear()`, 1.21 s into the run) and before the next crate waits on it.
+Before anything is written: one crate leaves the hopper per cart; the crates' cycle divides 12 s and equals the gears' turn (`PERIOD`, whose 6 s the crates' animation inherits; added in `2e5bd83`); the run fits in it with at least 0.1 s left to wait in the hopper; a crate dips below a cart's rim only once the cart stands under the conveyor's end, and lands at least 0.2 s before the cart leaves; it fits in the cart and below a shut shutter's top; a crate that never dips below the rim is refused (`rim_time()` returns `None` for it, `2e5bd83`); and, every 5 ms over a run, no crate runs into the gate, touches gear 5 or cuts into the belt round the right roller (polygon overlap and distance checks, `overlap()` and `distance_to_polygon()`). The gate shuts only once the crate it dropped is out of its reach (`gate_clear()`, 1.21 s into the run) and before the next crate waits on it. On import, `CRATES` or `CRATE_CYCLE` at 0 or below is refused before `CRATE_TURN` divides by it (`2e5bd83`).
 
 ### 5. Loops and layers (`build_loading_machine.py`)
 
@@ -82,7 +90,7 @@ They read the written page, not the generator's constants, except where noted.
 - `test_both_pages_are_up_to_date_with_the_crates`: `--check` passes; both pages carry the same hopper and crates.
 - `test_crates_run_one_gear_turn_2_s_apart`: crates on 6 s, three 2 s apart; gate on 2 s; cart 2's crate delayed like cart 2.
 - `test_crate_stops_run_forward_within_0_and_100_percent` (`crate-run`, `hopper-gate`, `cart-load`).
-- `test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate`: each crate comes out twice in 12 s, the three 2 s apart; the gate is fully open whenever a crate passes it; it shuts.
+- `test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate`: each crate comes out twice in 12 s, the three 2 s apart; the gate is fully open whenever a crate passes it; it shuts. Its nested `if` is one condition since `fddb738` (Key Changes 10).
 - `test_crates_only_move_right_or_down_except_one_jump_back_per_run`: every 0.01 s over 12 s; each jump goes from the cart's spot to the hopper.
 - `test_a_crate_rides_the_belt_at_the_belts_speed`: on the belt's top face, at the belt's speed (read from `belt-run`).
 - `test_a_crate_rolls_over_the_right_roller_on_the_belt`: centre on the roller's outer face plus half a crate, turned with it.
@@ -99,7 +107,27 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 - `test_hopper_and_crates_render`: hopper, bin, gate, stand, three crates and a loaded cart's crate drawn, painted and inside a 1280 × 720 window.
 - `test_a_crate_drops_from_the_gate_and_rides_the_belt_right`: every 0.02 s over 6 s, each crate falls straight down under the outlet with the gate open, then rides right at the belt's speed.
 - `test_a_loaded_cart_moves_right_into_the_right_tunnel`: while a cart's crate shows the cart never moves left; it is unloaded only in the right tunnel with its shutter down.
-- `test_no_crate_is_seen_outside_the_hopper_belt_a_cart_or_a_tunnel`: every 0.02 s over 6 s, each crate is in the hopper, falling under the gate, on the belt, rolling round the right roller or dropping into a standing cart; each of those is seen.
+- `test_no_crate_is_seen_outside_the_hopper_belt_a_cart_or_a_tunnel`: every 0.02 s over 6 s, each crate is in the hopper, falling under the gate, on the belt, rolling round the right roller or dropping into a standing cart; each of those is seen. Its places are read by `_before_roller()` (hopper, falling, belt) and `_at_roller_or_cart()` (roller, cart) since `051fb6b`, which `_where()` checks in that order.
+
+### 10. Review fixes (`fddb738`, `2e02d62`, `051fb6b`, `2e5bd83`)
+
+- **`fddb738`** (@copilot, for @deepsource-io's two findings): the collapsible `if` in `test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate` merged into one condition; `_where()`'s five `if` checks turned into a table of places.
+- **`2e02d62`** (DeepSource Autofix): Black put that condition back on one line.
+- **`051fb6b`** (@ikostan): `_where()` split into `_before_roller()` and `_at_roller_or_cart()`, to bring its complexity down. The same checks, in the same order.
+- **`2e5bd83`** (@copilot, for @sourcery-ai's six findings):
+  - `crates.py`: the cycle must equal `PERIOD`; `rim_time()` returns `None` when a crate never dips below the rim, and `check_crates()` refuses it; `CRATES` and `CRATE_CYCLE` must be above 0 (Key Changes 4).
+  - `release_drafter.yml` and `release_drafter_pr.yml`: both jobs in one `release-drafter` concurrency group with `cancel-in-progress: false` (see Review: this can drop a pending main-branch run).
+  - `settings.gd`: `InputDefaults` described as a preloaded script, not a resource; `resource_preloader.gd`: `force_reload` described as an editor-only, one-shot reload trigger.
+
+### 11. Also in this PR, not part of #1392
+
+| Commit | What | Files |
+|---|---|---|
+| `89a49fe` (#1434) | The docstring bot's Sunday and Wednesday schedule commented out until epic #1432 lands; manual runs still work | `.github/workflows/bi_weekly_gd_docstrings.yml` |
+| `f8a41b3` | The docstring bot's design for #1432: truth checks, the ledger, the Wednesday check run, PR checkbox sign-off, the rolling "needs a human" issue; linked from the automation plan, the Wednesday check added to its bot calendar | `files/docs/Docstring_Bot.md` (new), `files/docs/Dev_Automation_Plan.md` |
+| `88e42f4` | Release Drafter counts published pre-releases (`include-pre-releases: true`), so a pre-release's tag (v0.9.131, handed out twice) isn't resolved again | `.github/release-drafter.yml` |
+| `bf5f308` (#1441) | GDScript docstrings added or fixed in five files: `SFX_ASSET_MAP` values are file names, `UI_SFX` keys are input action names, no "cannot be unbound" claim on `CRITICAL_ACTIONS`, `[code]InputEvent[/code]` inside the approved BBCode | `scripts/core/input_layout_migration.gd`, `scripts/core/settings.gd`, `scripts/entities/player.gd`, `scripts/managers/resource_preloader.gd`, `scripts/resources/audio_constants.gd` |
+| `2e5bd83` (part) | Release Drafter concurrency group; the two GDScript docstrings above (Key Changes 10) | `.github/workflows/release_drafter.yml`, `release_drafter_pr.yml`, `settings.gd`, `resource_preloader.gd` |
 
 ---
 
@@ -117,6 +145,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 - All four presets: while the WASM loads, crates drop from the hopper onto the belt every 2 s, ride it and drop into the carts, which take them into the right tunnel.
 - The GPU warning modal, the loading progress and the hand-off to the game are unchanged. No JavaScript added.
+- The docstring bot no longer runs on a schedule (#1434). Release Drafter counts published pre-releases, and its two workflows wait for each other (Key Changes 11).
 
 ---
 
@@ -124,16 +153,19 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 | State | Result |
 |---|---|
-| Local, generator tests (Python 3.13): `test_loading_machine.py`, `test_loading_machine_pump_conveyor.py`, `test_loading_machine_tear.py`, `test_loading_machine_railway.py`, `test_loading_machine_crates.py` | All pass (28 new runs) |
-| Local, browser tests (Playwright, Chromium): `test_web_test_shell.py`, `test_loading_screen_machine_browser.py`, `test_loading_screen_tear_browser.py`, `test_loading_screen_crates_browser.py` | All pass (8 new runs) |
-| Local, the above with the drift check and player-page check (`tests/ci/test_player_shell.py`) | 233/233 |
+| Local, generator tests (Python 3.13) on `2e5bd83`: `test_loading_machine.py`, `test_loading_machine_pump_conveyor.py`, `test_loading_machine_tear.py`, `test_loading_machine_railway.py`, `test_loading_machine_crates.py` | All pass (28 new runs) |
+| Local, browser tests (Playwright, Chromium) on `2e5bd83`: `test_web_test_shell.py`, `test_loading_screen_machine_browser.py`, `test_loading_screen_tear_browser.py`, `test_loading_screen_crates_browser.py` | All pass (8 new runs) |
+| Local, the above with the drift check and player-page check (`tests/ci/test_player_shell.py`) on `2e5bd83` | 233/233 |
 | Local, `tests/ci` collected against `main` | No test case removed; 36 added |
-| Local, `build_loading_machine.py --check` | Exit 0: both pages up to date |
-| Local, Black, isort, flake8 (88 characters, code and docstrings), pyflakes and pylint on every Python file in the change | Clean (pylint 10.00/10) |
-| Local, file sizes | Largest file in the change 702 lines (`crates.py`) |
+| Local, `build_loading_machine.py --check` on `2e5bd83` | Exit 0: both pages up to date |
+| Local, Black, flake8 (88 characters, code and docstrings) and pylint on `crates.py` and both crate test files at `2e5bd83`; yamllint on both Release Drafter workflows | Clean (pylint 10.00/10) |
+| Local, the checks `2e5bd83` added, tried by hand | A 4 s cycle with 2 crates (divides 12 s) is refused ("must match the animation period"); a crate kept above the rim is refused, by the fit check, before the new "must dip below a cart's rim" check is reached |
+| File sizes | Largest file in the PR 793 lines (`scripts/core/settings.gd`); `crates.py` 712 |
 | Rendered frames (Chromium, animations paused, 1280 × 720, 4× zoom) | Gate opens, crate falls out and lands on the belt, rides, rolls over the roller and drops behind the cart's front into it; the cart carries it into the right tunnel; at the landing (2.299–2.351 s) exactly one crate shows in the cart |
-| CI | _(pending: to be filled when the PR's checks have run)_ |
-| Performance Benchmark (Desktop and Web) | _(pending)_ |
+| CI, Pull Request Pipeline on `1457647`, `fddb738`, `2e02d62`, `051fb6b` | Cancelled, each by the next push |
+| CI, Pull Request Pipeline on `2e5bd83` (run 50685813820; at 22:31 UTC) | Detect Changed Files, GDScript Docstring Contract, GDScript Lint and Format Check, Markdown Lint, YAML Lint, GDUnit4 Unit Tests, GUT Unit Tests, CI/CD Infrastructure Tests (both jobs): pass. Browser Functional Tests: Build Web Artifact, Shard: CI & Security and Shard: Threaded Boot Check pass; Shard: Core Web Flows still running. Performance Benchmark: not started |
+| CI, other checks on `2e5bd83` | DeepSource (Python, JavaScript, Code Formatters): pass, grade A; Release Drafter PR Updates: pass; Sourcery review: skipped (line limit); CodeRabbit: neutral (rate limit) |
+| Performance Benchmark (Desktop and Web) | _(pending: not started at 22:31 UTC)_ |
 
 **Breaking the code on purpose** (local copy, undone after the run):
 
@@ -153,15 +185,37 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 ## Review
 
-_(to be filled once the PR has been reviewed)_
+All 8 review threads are resolved.
+
+- **@deepsource-io** (on `1457647`): 2 inline findings, both in the crate tests: a collapsible nested `if` (major) in `test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate`, and `_where()`'s cyclomatic complexity of 16 (minor). Fixed by @copilot in `fddb738`, formatted by DeepSource Autofix in `2e02d62`, and `_where()` split by @ikostan in `051fb6b` (Key Changes 10). Its review of `7bb3b09...2e5bd83` finds nothing more; grade A.
+- **@sourcery-ai**:
+  - Skipped the first push: the account had used its 10,000 free review lines for the month.
+  - Then reviewed `2e02d62`: 6 findings, 3 medium and 3 low, all fixed by @copilot in `2e5bd83` (Key Changes 10):
+    - Medium, `.github/release-drafter.yml`: two main-branch runs at once can both create a draft for the same tag. Fixed with a shared concurrency group; see the note below.
+    - Medium, `crates.py`: a cycle other than `PERIOD` would play at the wrong speed, because the crates inherit the gears' duration. Fixed: refused.
+    - Medium, `crates.py`: a crate that never dips below the rim would be accepted and hover. Fixed: `rim_time()` returns `None` and it is refused. With today's layout the fit check already refused such a crate, so the new check is a guard for later layouts.
+    - Low, `crates.py`: `CRATES` or `CRATE_CYCLE` at 0 divides by zero. Fixed with a check on import.
+    - Low, `resource_preloader.gd` and `settings.gd`: `force_reload` described as a toggle, `InputDefaults` as a resource. Docs fixed.
+  - Skipped `2e5bd83` (line limit again), so the fixes have no Sourcery re-review.
+- **@copilot**: fixed all review comments on request (`fddb738`, `2e5bd83`) and replied on each Sourcery thread. Its reply on the Release Drafter thread says runs "queue instead of creating duplicate drafts"; that holds for one waiting run only (below).
+- **@coderabbitai**: no review: the free OSS review limit was reached.
+- **@qodo-code-review**: reviews are paused for this account.
+- **@claude (Opus 5.5)**, reviewing the PR at `2e5bd83`:
+  - **Release Drafter concurrency can drop a deploy (not fixed yet).** A concurrency group holds one running and one pending job; when another job enters, the pending one is cancelled, even with `cancel-in-progress: false`. Both workflows now share one group, so a pull request event (a push to any PR) can cancel a pending main-branch Release Drafter job. That job feeds `deploy-itch` in the Main CI/CD Pipeline (`needs: release_drafter`), so that push's deploy would be skipped. A fix: add `queue: max` to both `concurrency` blocks (allowed with `cancel-in-progress: false`; up to 100 waiting jobs, run in order).
+  - **The `2e5bd83` checks have no tests.** The crate tests still run 28 cases; no case covers a cycle other than `PERIOD`, a crate that never dips below the rim, or a zero `CRATES`. The import check also can't catch a value patched after import (a patched `CRATE_CYCLE = 0` still divides by zero in `check_crates()`).
+  - **Scope.** Release Drafter and the docstring bot are outside #1392 and a loading-screen PR; Key Changes 11 lists them for reviewers.
+  - Checked and fine: `fddb738`, `2e02d62` and `051fb6b` keep the same checks in the same order; the GDScript docstring fixes match the code (`InputDefaults` preloads a script; `force_reload` resets itself and only acts in the editor).
 
 ---
 
 ## Known Limitations / Follow-ups
 
+- **Release Drafter concurrency** (Review): a pending main-branch run can be cancelled by a PR's run, skipping that push's deploy to itch.io. Add `queue: max`, or give the PR workflow its own group, before merging.
+- **No tests for the three checks `2e5bd83` added** (Review).
 - **#1392's text says the drop, ride and tip take exactly 6 s;** here they take about 5.7 s and the crate waits the rest in the hopper (Design Decisions). The issue could be updated to match.
 - **Firefox and Safari not checked yet.** The gate turns about its hinge and the crates turn about their centres inside translated groups; checked in Chromium only.
-- **Web benchmark not run yet.** As on #1430, the benchmark measures the game after `#loading` is hidden, so the machine should not show in it.
+- **Browser Functional Tests' Core Web Flows shard and the Web benchmark not finished yet** on `2e5bd83`. As on #1430, the benchmark measures the game after `#loading` is hidden, so the machine should not show in it.
+- **No Sourcery or CodeRabbit review of the last commit** (free review limits reached).
 - **Rest of #1382:** Godot's jaw spits crates into this hopper from the top (#1386).
 
 ---
@@ -172,16 +226,19 @@ _(to be filled once the PR has been reviewed)_
 
 | Change | Details | Files |
 |---|---|---|
-| Hopper and crates. | <ul><li>Layout and clock settings; `spin()`, `on_roller()`, `drop_off()`, `run_times()`, `crate_at()`, `crate_page()`, `gate_clear()`, `gate_angle()`; shapes and checks (`crate_corners()`, `gate_corners()`, `overlap()`, `distance_to_polygon()`, `rim_time()`, `check_crates()`); keyframes and SVG (`crate_keyframes()`, `gate_keyframes()`, `cart_load_keyframes()`, `crate_shape()`, `cart_crate()`, `hopper()`, `crates()`).</li></ul> | `.github/scripts/loading_machine/crates.py` |
+| Hopper and crates. | <ul><li>Layout and clock settings; `spin()`, `on_roller()`, `drop_off()`, `run_times()`, `crate_at()`, `crate_page()`, `gate_clear()`, `gate_angle()`; shapes and checks (`crate_corners()`, `gate_corners()`, `overlap()`, `distance_to_polygon()`, `rim_time()`, `check_crates()`); keyframes and SVG (`crate_keyframes()`, `gate_keyframes()`, `cart_load_keyframes()`, `crate_shape()`, `cart_crate()`, `hopper()`, `crates()`).</li><li>Review fixes: the cycle must equal `PERIOD`, `rim_time()` returns `None`, positive `CRATES` and `CRATE_CYCLE` (`2e5bd83`).</li></ul> | `.github/scripts/loading_machine/crates.py` |
 | A crate in each cart. | <ul><li>`cart()` and `railway()` take `cargo`, drawn in the cart before its body.</li></ul> | `.github/scripts/loading_machine/railway.py` |
 | Generator. | <ul><li>Crates' CSS in `build_css()`; stand, crates and hopper in `build_parts()`, in the layer order above.</li></ul> | `.github/scripts/build_loading_machine.py` |
 | Generated blocks. | <ul><li>New CSS and SVG between the existing markers, identical in both pages.</li></ul> | `custom_shell.html`, `test_shell.html` |
 | Guide. | <ul><li>Hopper and crates on the screen, their rules, the hand-over, the hopper's top.</li></ul> | `files/docs/Loading_Screen_Machine.md` |
-| Generator tests. | <ul><li>16 tests (28 runs); `crates_part` fixture.</li></ul> | `tests/ci/test_loading_machine_crates.py`, `tests/ci/conftest.py` |
-| Browser tests. | <ul><li>4 tests on both pages.</li></ul> | `tests/ci/test_loading_screen_crates_browser.py` |
+| Generator tests. | <ul><li>16 tests (28 runs); `crates_part` fixture.</li><li>One condition merged (`fddb738`, `2e02d62`).</li></ul> | `tests/ci/test_loading_machine_crates.py`, `tests/ci/conftest.py` |
+| Browser tests. | <ul><li>4 tests on both pages.</li><li>`_where()` split into `_before_roller()` and `_at_roller_or_cart()` (`fddb738`, `051fb6b`).</li></ul> | `tests/ci/test_loading_screen_crates_browser.py` |
 | Shared readers. | <ul><li>Keyframe readers moved from the railway tests; the layer test expects the new layers.</li></ul> | `tests/ci/loading_machine_helpers.py`, `tests/ci/test_loading_machine_railway.py` |
+| Docstring bot (not #1392). | <ul><li>Schedule paused (#1434); design doc for #1432, linked from the automation plan.</li></ul> | `.github/workflows/bi_weekly_gd_docstrings.yml`, `files/docs/Docstring_Bot.md`, `files/docs/Dev_Automation_Plan.md` |
+| GDScript docstrings (not #1392). | <ul><li>#1441's fixes, and two more from Sourcery's review (`2e5bd83`). Docstrings only, no code.</li></ul> | `scripts/core/input_layout_migration.gd`, `scripts/core/settings.gd`, `scripts/entities/player.gd`, `scripts/managers/resource_preloader.gd`, `scripts/resources/audio_constants.gd` |
+| Release Drafter (not #1392). | <ul><li>Counts published pre-releases (`88e42f4`).</li><li>Both workflows in one concurrency group (`2e5bd83`; see Review).</li></ul> | `.github/release-drafter.yml`, `.github/workflows/release_drafter.yml`, `.github/workflows/release_drafter_pr.yml` |
 
-**Where to start:** `loading_machine/crates.py` top to bottom: the layout and clock settings, then the run (`run_times()` and `crate_at()`), then the gate and the checks, then the CSS and SVG. Then `build_parts()` for the layers, and the two test files.
+**Where to start:** `loading_machine/crates.py` top to bottom: the layout and clock settings, then the run (`run_times()` and `crate_at()`), then the gate and the checks, then the CSS and SVG. Then `build_parts()` for the layers, and the two test files. Then the two Release Drafter workflows, which can affect deploys; the docstring and design-doc commits are documentation only.
 
 ### Assessment against linked issues
 
@@ -190,9 +247,9 @@ _(to be filled once the PR has been reviewed)_
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | Every 2 s the gate opens and a crate drops onto the belt, rides it and tips into a waiting cart | ✅ | Key Changes 1–3; generator and browser tests. The by-hand browser check is still open. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | Crates come out of the hopper and end in a cart that takes them into the right tunnel; no crate appears or vanishes in view | ✅ | Key Changes 3; `test_no_crate_is_seen_outside_the_hopper_belt_a_cart_or_a_tunnel`, `test_a_loaded_cart_moves_right_into_the_right_tunnel`, the hand-over test. |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | The whole scene loops every 12 s with no jump | ✅ | 6 s, 4 s and 2 s cycles; `test_crates_run_one_gear_turn_2_s_apart`. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1392> | Drift check, player-page check and `--check` pass | ✅ | Locally; CI pending. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1392> | All GUT, gdUnit4, Playwright, and lint jobs pass, with no test cases removed | ⏳ | Playwright and Python lint pass locally, no test case removed; CI pending. |
-| <https://github.com/ikostan/SkyLockAssault/issues/1392> | No file in the change is over 1000 lines | ✅ | The largest is 702 lines. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | Drift check, player-page check and `--check` pass | ✅ | Locally on `2e5bd83`; in CI, Browser Functional Tests' last shard is still running. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | All GUT, gdUnit4, Playwright, and lint jobs pass, with no test cases removed | ⏳ | GUT, gdUnit4 and every lint job pass in CI; two of three Playwright shards pass, Core Web Flows still running. No test case removed. |
+| <https://github.com/ikostan/SkyLockAssault/issues/1392> | No file in the change is over 1000 lines | ✅ | The largest is 793 lines (`settings.gd`). |
 | <https://github.com/ikostan/SkyLockAssault/issues/1392> | The PR's milestone note is added under `files/docs/milestones/` | ✅ | This note. |
 
 ---
@@ -208,11 +265,19 @@ _(to be filled once the PR has been reviewed)_
 - **Decisions**
   - Put the carts' timing in #1390, before any crate depended on it, which this task is timed against.
   - Kept filling the hopper from the top for #1386.
+  - Paused the docstring bot's schedule (#1434) and planned its redesign (#1432), with the docs check, ledger and sign-off design in `Docstring_Bot.md`; had Release Drafter count pre-releases after v0.9.131 was handed out twice.
 - **Review triage and testing**
-  - _(to be filled as the PR is reviewed and checked by hand)_
+  - Had @copilot fix every DeepSource and Sourcery finding, and handed it the Release Drafter thread with a chosen model (`claude-sonnet-5.5`).
+  - Split `_where()` into two helpers himself (`051fb6b`) to bring its complexity down after Copilot's first fix.
+  - Asked Sourcery to resolve its threads once the fixes were in; all 8 threads are resolved.
+  - Asked for this review of the PR and the note's update.
 - **Coordination**
-  - Started this task after #1390 and #1385 were merged.
+  - Started this task after #1390 and #1385 were merged; merged #1434 and #1441 into this branch and opened #1450.
   - Controls the pushes, review, CI and the merge.
 
 ### Bots / AI contributions
 
+- **@claude (Opus 5.5)**: the hopper and crates in the generator, the tests, the guide and this note; the docstring bot's pause and design doc, the Release Drafter pre-release fix and the docstring fixes in #1441; the review of the PR at `2e5bd83`.
+- **@copilot**: fixed the DeepSource and Sourcery findings (`fddb738`, `2e5bd83`) and replied on each thread.
+- **@deepsource-io**: static analysis; 2 inline findings in the crate tests, fixed in `fddb738` and `051fb6b`; its Autofix formatted the fix (`2e02d62`); grade A.
+- **@sourcery-ai**: reviewed `2e02d62`: 6 findings (crate checks, Release Drafter, two GDScript docstrings), all fixed in `2e5bd83`; skipped the first and last pushes (line limit).
