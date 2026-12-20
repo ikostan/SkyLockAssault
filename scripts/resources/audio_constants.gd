@@ -120,7 +120,7 @@ const BUS_CONFIG: Dictionary = {
 ## Maps UI input action names (strings such as [code]"ui_up"[/code]) to sound effect
 ## identifiers.
 ##
-## Keys are InputMap action names, not [InputEvent] objects. Each value is a key of
+## Keys are InputMap action names, not [code]InputEvent[/code] objects. Each value is a key of
 ## [constant SFX_ASSET_MAP], which resolves it to a file name.
 const UI_SFX: Dictionary = {
 	"ui_up": "ui_navigation",
