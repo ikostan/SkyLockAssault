@@ -119,6 +119,8 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
   - `release_drafter.yml` and `release_drafter_pr.yml`: both jobs in one `release-drafter` concurrency group with `cancel-in-progress: false` (see Review: this can drop a pending main-branch run).
   - `settings.gd`: `InputDefaults` described as a preloaded script, not a resource; `resource_preloader.gd`: `force_reload` described as an editor-only, one-shot reload trigger.
 
+- **`a372528`** (@copilot, for CodeRabbit's Release Drafter finding): each Release Drafter workflow in a group of its own (`release-drafter-main`, `release-drafter-pr`); `Docstring_Bot.md`'s `AMBIGUOUS` row names `--check` as the failing command.
+- **After `3536868`** (@claude, for the same Release Drafter finding): both workflows back in one `release-drafter` group, with `queue: "max"`, so PR and main-branch runs never write the draft at once and a waiting main-branch job is never replaced (it feeds `deploy-itch`). The same setting as `benchmark_baselines.yml` (#1111); CI's actionlint step already ignores the `queue` key, which actionlint 1.7.7 doesn't know yet.
 - **`5a90772`, `a2a2169`** (@copilot, for Sourcery's 6 s finding): the hopper moved left to x = 1272, the pages regenerated and the note's timings updated. **Reverted** in the commit that adds this line: the hidden wait was down to 0.103 s against the generator's 0.1 s minimum, for no change on screen; #1392 was reworded instead (Review).
 
 ### 11. Also in this PR, not part of #1392
@@ -129,7 +131,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 | `f8a41b3` | The docstring bot's design for #1432: truth checks, the ledger, the Wednesday check run, PR checkbox sign-off, the rolling "needs a human" issue; linked from the automation plan, the Wednesday check added to its bot calendar | `files/docs/Docstring_Bot.md` (new), `files/docs/Dev_Automation_Plan.md` |
 | `88e42f4` | Release Drafter counts published pre-releases (`include-pre-releases: true`), so a pre-release's tag (v0.9.131, handed out twice) isn't resolved again | `.github/release-drafter.yml` |
 | `bf5f308` (#1441) | GDScript docstrings added or fixed in five files: `SFX_ASSET_MAP` values are file names, `UI_SFX` keys are input action names, no "cannot be unbound" claim on `CRITICAL_ACTIONS`, `[code]InputEvent[/code]` inside the approved BBCode | `scripts/core/input_layout_migration.gd`, `scripts/core/settings.gd`, `scripts/entities/player.gd`, `scripts/managers/resource_preloader.gd`, `scripts/resources/audio_constants.gd` |
-| `2e5bd83` (part) | Release Drafter concurrency group; the two GDScript docstrings above (Key Changes 10) | `.github/workflows/release_drafter.yml`, `release_drafter_pr.yml`, `settings.gd`, `resource_preloader.gd` |
+| `2e5bd83` (part), `a372528`, and the commit after `3536868` | Release Drafter concurrency: one shared group, then one group each, then one shared group with `queue: max`; the two GDScript docstrings above (Key Changes 10) | `.github/workflows/release_drafter.yml`, `release_drafter_pr.yml`, `settings.gd`, `resource_preloader.gd` |
 
 ---
 
@@ -168,6 +170,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 | CI, Pull Request Pipeline on `2e5bd83` (run 50685813820) | All 15 jobs pass: Detect Changed Files, GDScript Docstring Contract, GDScript Lint and Format Check, Markdown Lint, YAML Lint, GDUnit4 Unit Tests, GUT Unit Tests, CI/CD Infrastructure Tests (2 jobs), Browser Functional Tests (Build Web Artifact and the Core Web Flows, CI & Security and Threaded Boot Check shards), Performance Benchmark (Desktop and Web) |
 | CI, Pull Request Pipeline on `61b474b` (run 50690513461) | All 15 jobs pass, the same jobs |
 | CI, Pull Request Pipeline on `a372528` and later (at 23:44 UTC) | `a372528` (Release Drafter workflows and `Docstring_Bot.md` only): running; `5b5964c`: cancelled by the next push; `5a90772`: waiting for approval (pushed by @copilot); `a2a2169`: queued. The revert of the hopper move brings the code back to `5b5964c`'s |
+| Local, the Release Drafter workflows after `3536868` | yamllint (`.yamllint.yaml`) and actionlint 1.7.7 with CI's flags (`-ignore` for the `queue` key): pass |
 | Local, on the revert of `5a90772` and `a2a2169` | `crates.py` and both pages identical to `5b5964c`; `--check` passes; loading-screen, shell and player-page tests: all pass |
 | CI, other checks on `2e5bd83` | DeepSource (Python, JavaScript, Code Formatters): pass, grade A; Release Drafter PR Updates: pass; Sourcery review: skipped (line limit); CodeRabbit: neutral (rate limit) |
 | CodeRabbit on `61b474b` and `a372528` | Reviewed `61b474b` (4 findings, description check failed; see Review); its check on `a372528`: neutral (review rate limited) |
@@ -191,7 +194,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 ## Review
 
-11 review threads: 10 resolved; 1 open (CodeRabbit's Release Drafter thread).
+11 review threads: 10 resolved; 1 open (CodeRabbit's Release Drafter thread, answered after the fix below).
 
 - **@deepsource-io** (on `1457647`): 2 inline findings, both in the crate tests: a collapsible nested `if` (major) in `test_a_crate_leaves_the_hopper_every_2_s_through_the_open_gate`, and `_where()`'s cyclomatic complexity of 16 (minor). Fixed by @copilot in `fddb738`, formatted by DeepSource Autofix in `2e02d62`, and `_where()` split by @ikostan in `051fb6b` (Key Changes 10). Its review of `7bb3b09...2e5bd83` finds nothing more; grade A.
 - **@sourcery-ai**:
@@ -210,7 +213,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 - **@coderabbitai**:
   - Skipped the first pushes: the free OSS review limit was reached.
   - Then reviewed `7bb3b09...61b474b` (all 23 files): 2 inline findings, 2 more in the review's body, and a failed pre-merge check:
-    - Major, `.github/workflows/release_drafter.yml`: with one shared concurrency group, a PR event can replace a pending main-branch Release Drafter job, so that push's `deploy-itch` is skipped (as found in the review below). @copilot split the groups in `a372528`: `release-drafter-main` and `release-drafter-pr`. That stops PR events from cancelling main-branch jobs; as Copilot notes, a PR run and a main-branch run can now overlap, which reopens Sourcery's duplicate-draft case between the two (one shared group with `queue: max` would keep both serialized). The thread is still open.
+    - Major, `.github/workflows/release_drafter.yml`: with one shared concurrency group, a PR event can replace a pending main-branch Release Drafter job, so that push's `deploy-itch` is skipped (as found in the review below). @copilot split the groups in `a372528`: `release-drafter-main` and `release-drafter-pr`. That stopped PR events from cancelling main-branch jobs, but, as Copilot noted, let a PR run and a main-branch run overlap, reopening Sourcery's duplicate-draft case. Fixed for both in the commit after `3536868`: one shared `release-drafter` group again, with `queue: max`, so every waiting job is kept (up to 100) and run in turn. Answered on the thread.
     - Minor, `files/docs/Docstring_Bot.md`: the `AMBIGUOUS` row said `--audit` fails, but `--audit` only reports and exits 0; `--check` fails. Fixed in `a372528`; thread resolved.
     - Minor (review body), `.github/workflows/bi_weekly_gd_docstrings.yml`: with the schedule paused (#1434), `files/docs/Dev_Automation_Plan.md` still says the bot runs on Sundays and Wednesdays and lists an active Sunday run. Not fixed yet.
     - Minor (review body), `files/docs/Loading_Screen_Machine.md`: the guide says `keyframe_track()` and `track_at()` follow a rule as the browser interpolates it, but they handle only linear motion and `steps(1, start)`, not `steps(1, end)` (`cart-load` at 3.75% would read 0.5, while the browser shows 0). No test reads `cart-load` with them (it has its own reader, `_loaded()`), so this is the guide's wording. Not fixed yet.
@@ -219,7 +222,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
   - `@coderabbitai review` on `a372528`: already reviewed; `@coderabbitai full review`: the included review limit was reached (one per hour), so `a372528` has no CodeRabbit review.
 - **@qodo-code-review**: reviews are paused for this account.
 - **@claude (Opus 5.5)**, reviewing the PR at `2e5bd83`:
-  - **Release Drafter concurrency could drop a deploy (partly fixed in `a372528`).** A concurrency group holds one running and one pending job; when another job enters, the pending one is cancelled, even with `cancel-in-progress: false`. With both workflows in one group (`2e5bd83`), a pull request event (a push to any PR) could cancel a pending main-branch Release Drafter job. That job feeds `deploy-itch` in the Main CI/CD Pipeline (`needs: release_drafter`), so that push's deploy would be skipped. `a372528` gives each workflow its own group, which stops that, but a PR run and a main-branch run can again write the draft at the same time (Sourcery's duplicate-draft case). One shared group with `queue: max` (allowed with `cancel-in-progress: false`; up to 100 waiting jobs, run in order) would do both.
+  - **Release Drafter concurrency could drop a deploy (fixed after `3536868`: one shared group with `queue: max`).** A concurrency group holds one running and one pending job; when another job enters, the pending one is cancelled, even with `cancel-in-progress: false`. With both workflows in one group (`2e5bd83`), a pull request event (a push to any PR) could cancel a pending main-branch Release Drafter job. That job feeds `deploy-itch` in the Main CI/CD Pipeline (`needs: release_drafter`), so that push's deploy would be skipped. `a372528` gives each workflow its own group, which stops that, but a PR run and a main-branch run can again write the draft at the same time (Sourcery's duplicate-draft case). One shared group with `queue: max` (allowed with `cancel-in-progress: false`; up to 100 waiting jobs, run in order) would do both.
   - **The `2e5bd83` checks have no tests.** The crate tests still run 28 cases; no case covers a cycle other than `PERIOD`, a crate that never dips below the rim, or a zero `CRATES`. The import check also can't catch a value patched after import (a patched `CRATE_CYCLE = 0` still divides by zero in `check_crates()`).
   - **Scope.** Release Drafter and the docstring bot are outside #1392 and a loading-screen PR; Key Changes 11 lists them for reviewers.
   - Checked and fine: `fddb738`, `2e02d62` and `051fb6b` keep the same checks in the same order; the GDScript docstring fixes match the code (`InputDefaults` preloads a script; `force_reload` resets itself and only acts in the editor).
@@ -228,7 +231,6 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 
 ## Known Limitations / Follow-ups
 
-- **Release Drafter concurrency** (Review): since `a372528` a PR's run can no longer cancel a pending main-branch run (and its deploy), but the two can now update the draft at the same time. One shared group with `queue: max` would serialize them without dropping either.
 - **No tests for the three checks `2e5bd83` added** (Review).
 - **Firefox and Safari not checked yet.** The gate turns about its hinge and the crates turn about their centres inside translated groups; checked in Chromium only.
 - **No Sourcery review since `2e02d62` and no CodeRabbit review of `a372528`** (free review limits reached).
@@ -253,7 +255,7 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 | Shared readers. | <ul><li>Keyframe readers moved from the railway tests; the layer test expects the new layers.</li></ul> | `tests/ci/loading_machine_helpers.py`, `tests/ci/test_loading_machine_railway.py` |
 | Docstring bot (not #1392). | <ul><li>Schedule paused (#1434); design doc for #1432, linked from the automation plan.</li></ul> | `.github/workflows/bi_weekly_gd_docstrings.yml`, `files/docs/Docstring_Bot.md`, `files/docs/Dev_Automation_Plan.md` |
 | GDScript docstrings (not #1392). | <ul><li>#1441's fixes, and two more from Sourcery's review (`2e5bd83`). Docstrings only, no code.</li></ul> | `scripts/core/input_layout_migration.gd`, `scripts/core/settings.gd`, `scripts/entities/player.gd`, `scripts/managers/resource_preloader.gd`, `scripts/resources/audio_constants.gd` |
-| Release Drafter (not #1392). | <ul><li>Counts published pre-releases (`88e42f4`).</li><li>Both workflows in one concurrency group (`2e5bd83`; see Review).</li></ul> | `.github/release-drafter.yml`, `.github/workflows/release_drafter.yml`, `.github/workflows/release_drafter_pr.yml` |
+| Release Drafter (not #1392). | <ul><li>Counts published pre-releases (`88e42f4`).</li><li>One shared concurrency group with `queue: max`, after two other tries (`2e5bd83`, `a372528`; see Review).</li></ul> | `.github/release-drafter.yml`, `.github/workflows/release_drafter.yml`, `.github/workflows/release_drafter_pr.yml` |
 
 **Where to start:** `loading_machine/crates.py` top to bottom: the layout and clock settings, then the run (`run_times()` and `crate_at()`), then the gate and the checks, then the CSS and SVG. Then `build_parts()` for the layers, and the two test files. Then the two Release Drafter workflows, which can affect deploys; the docstring and design-doc commits are documentation only.
 
@@ -303,5 +305,5 @@ Real DOM, stubbed engine; positions read in the gears `<svg>`'s units through `g
 - **@copilot**: fixed the DeepSource and Sourcery findings (`fddb738`, `2e5bd83`) and replied on each thread.
 - **@deepsource-io**: static analysis; 2 inline findings in the crate tests, fixed in `fddb738` and `051fb6b`; its Autofix formatted the fix (`2e02d62`); grade A.
 - **@sourcery-ai**: reviewed `2e02d62`: 6 findings (crate checks, Release Drafter, two GDScript docstrings), all fixed in `2e5bd83`; checked #1392's requirements at `5b5964c` (11 of 15 met, the 6 s run partly met, 3 to check by hand); skipped `1457647` and `2e5bd83` (line limit).
-- **@coderabbitai**: reviewed `61b474b`: a pending main-branch Release Drafter job could be cancelled (major; groups split in `a372528`), a wrong command in `Docstring_Bot.md` (fixed in `a372528`), the paused schedule still in `Dev_Automation_Plan.md`, the readers' wording in the guide, and an unfilled PR description; no review of the first pushes or of `a372528` (rate limits).
+- **@coderabbitai**: reviewed `61b474b`: a pending main-branch Release Drafter job could be cancelled (major; fixed with one queued group after `3536868`), a wrong command in `Docstring_Bot.md` (fixed in `a372528`), the paused schedule still in `Dev_Automation_Plan.md`, the readers' wording in the guide, and an unfilled PR description; no review of the first pushes or of `a372528` (rate limits).
 - **@qodo-code-review**: reviews paused for this account.
