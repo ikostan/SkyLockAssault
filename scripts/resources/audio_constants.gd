@@ -11,19 +11,30 @@ class_name AudioConstants
 const SFX_DIR_PATH: String = "res://files/sounds/sfx/"
 
 # --- Audio Bus Names ---
+## Represents the default master audio bus name.
+##
+## The constant string used to reference the main master audio bus.
 const BUS_MASTER: String = "Master"
+## Represents the music audio bus name.
 const BUS_MUSIC: String = "Music"
+## Represents the sound effects audio bus identifier.
 const BUS_SFX: String = "SFX"
+## Represents the audio bus name for rotor sound effects.
 const BUS_SFX_ROTORS: String = "SFX_Rotors"
 ## Playback buses of the left and right rotors. Both send to SFX_Rotors, which owns their
 ## volume and mute, so they are not in BUS_CONFIG.
 const BUS_SFX_ROTOR_LEFT: String = "SFX_Rotor_Left"
+## Represents the audio bus identifier for the right rotor sound effects.
 const BUS_SFX_ROTOR_RIGHT: String = "SFX_Rotor_Right"
+## Represents the audio bus name for weapon sound effects.
 const BUS_SFX_WEAPON: String = "SFX_Weapon"
+## Represents the menu sound effects audio bus identifier.
 const BUS_SFX_MENU: String = "SFX_Menu"
 
 # --- SFX Asset IDs ---
+## Represents the slider identifier for sound effects audio.
 const SFX_SLIDER: String = "slider"
+## Represents the UI navigation sound effect identifier string.
 const SFX_UI_NAVIGATION: String = "ui_navigation"
 ## Confirmation click for toggles, mute buttons and key binding.
 const SFX_CHECK: String = "check"
@@ -106,6 +117,9 @@ const BUS_CONFIG: Dictionary = {
 
 # --- Global UI SFX Mappings (Issue #490 Compliance) ---
 # Decoupled from file extensions and folder layouts to prevent silent breaks on asset moves
+## Store mapping of UI input events to sound effect categories.
+##
+## Maps UI navigation and action events to their respective audio category names.
 const UI_SFX: Dictionary = {
 	"ui_up": "ui_navigation",
 	"ui_down": "ui_navigation",
@@ -120,6 +134,7 @@ const UI_SFX: Dictionary = {
 # --- SFX Asset Path Resolution Map ---
 # Maps logical SFX identifiers to their exact filenames with extensions.
 # This prevents asset changes from requiring script alterations.
+## Maps sound effect identifiers to their respective file paths.
 const SFX_ASSET_MAP: Dictionary = {
 	"slider": "slider.wav",
 	"check": "check.wav",

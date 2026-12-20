@@ -5,6 +5,7 @@
 @tool  # Runs in editor
 extends ResourcePreloader
 
+## Toggles forced reloading behavior on setting.
 @export var force_reload: bool = false:
 	set = _force_reload
 
