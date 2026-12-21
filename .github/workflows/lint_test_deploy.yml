@@ -125,3 +125,6 @@ jobs:
       environment: "itch-production"
       itch_target: "ikostan/sky-lock-assault:main"
       godot_version: "4.7.1-stable"
+    secrets:
+      ITCHIO_API_KEY: "${{ secrets.ITCHIO_API_KEY }}"
+      PRODUCTION_SALT: "${{ secrets.PRODUCTION_SALT }}"

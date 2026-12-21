@@ -20,6 +20,16 @@ on:  # yamllint disable-line rule:truthy
         description: "The Godot version string passed from the calling pipeline"
         type: "string"
         required: true
+    # Named (never `inherit`) so the job can read them. The job's GitHub
+    # Environment secret of the same name takes precedence; keep these two
+    # secrets only in the itch-staging / itch-production environments.
+    secrets:
+      ITCHIO_API_KEY:
+        description: "itch.io API key (read from the job's environment)"
+        required: false
+      PRODUCTION_SALT:
+        description: "Save-file salt (read from the job's environment)"
+        required: false
 
 env:
   BUTLER_VERSION: "15.27.0"
@@ -207,8 +217,8 @@ jobs:
       - name: "Deploy to itch.io with Butler"
         run: |
           set -euo pipefail
-          # Fail fast: the key comes only from the job's GitHub Environment
-          # (callers pass no repository secrets), so empty means unconfigured.
+          # Fail fast: an empty key means the job's GitHub Environment does not
+          # define ITCHIO_API_KEY (the repository copy should be deleted).
           if [ -z "${BUTLER_API_KEY:-}" ]; then
             echo "❌ ERROR: ITCHIO_API_KEY is not set in the '$DEPLOY_ENV' environment."
             exit 1

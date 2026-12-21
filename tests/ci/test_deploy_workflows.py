@@ -11,6 +11,10 @@ import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
+DEPLOY_SECRETS = {
+    "ITCHIO_API_KEY": "${{ secrets.ITCHIO_API_KEY }}",
+    "PRODUCTION_SALT": "${{ secrets.PRODUCTION_SALT }}",
+}
 
 
 def _load_workflow(name: str) -> dict[str, Any]:
@@ -51,7 +55,7 @@ def test_staging_deploy_targets_staging() -> None:
         "staging-${{ needs.prepare.outputs.short_sha }}"
     )
     assert deploy["needs"] == ["prepare"]
-    assert "secrets" not in deploy, "staging must use itch-staging env secrets only"
+    assert deploy["secrets"] == DEPLOY_SECRETS, "staging passes only the two named"
 
 
 def test_production_deploy_targets_production() -> None:
@@ -61,7 +65,7 @@ def test_production_deploy_targets_production() -> None:
 
     assert deploy["with"]["environment"] == "itch-production"
     assert deploy["with"]["itch_target"] == "ikostan/sky-lock-assault:main"
-    assert "secrets" not in deploy, "production must use itch-production env secrets"
+    assert deploy["secrets"] == DEPLOY_SECRETS, "production passes only the two named"
 
 
 def test_deploy_job_uses_inputs() -> None:
@@ -79,15 +83,16 @@ def test_deploy_job_uses_inputs() -> None:
     assert deploy["environment"] == "${{ inputs.environment }}"
     assert deploy_step["env"]["ITCH_TARGET"] == "${{ inputs.itch_target }}"
     assert all("ikostan/" not in step.get("run", "") for step in steps)
-    assert "secrets" not in triggers["workflow_call"]
+    declared = triggers["workflow_call"]["secrets"]
+    assert sorted(declared) == sorted(DEPLOY_SECRETS)
+    assert all(secret["required"] is False for secret in declared.values())
 
 
-def test_no_caller_passes_repository_secrets_to_deploy() -> None:
-    """No workflow hands repository secrets to the itch.io deploy.
+def test_no_caller_passes_extra_secrets_to_deploy() -> None:
+    """Every caller passes only ITCHIO_API_KEY and PRODUCTION_SALT, by name.
 
-    The deploy job reads ITCHIO_API_KEY and PRODUCTION_SALT from its GitHub
-    Environment only, so neither ``secrets: inherit`` nor a secrets mapping
-    may be set on any job that calls deploy_to_itch.yml.
+    ``secrets: inherit`` would hand every repository secret to branch code;
+    the deploy job reads the two named secrets from its GitHub Environment.
     """
     callers = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
@@ -95,7 +100,7 @@ def test_no_caller_passes_repository_secrets_to_deploy() -> None:
         for job_id, job in (workflow.get("jobs") or {}).items():
             if str(job.get("uses", "")).endswith("deploy_to_itch.yml"):
                 callers.append(path.name)
-                assert "secrets" not in job, f"{path.name}:{job_id} passes secrets"
+                assert job.get("secrets") == DEPLOY_SECRETS, f"{path.name}:{job_id}"
 
     assert sorted(callers) == ["deploy_staging.yml", "lint_test_deploy.yml"]
 
