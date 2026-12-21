@@ -14,14 +14,17 @@ WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
 
 
 def _load_workflow(name: str) -> dict[str, Any]:
+    """Parse a workflow file from .github/workflows into a dictionary."""
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
 def _triggers(workflow: dict[str, Any]) -> dict[str, Any]:
+    """Return the trigger mapping; PyYAML parses the ``on`` key as ``True``."""
     return workflow.get("on", workflow.get(True)) or {}
 
 
 def test_staging_deploy_is_dispatch_only() -> None:
+    """Staging deploys only on manual dispatch, with read-only permissions."""
     workflow = _load_workflow("deploy_staging.yml")
 
     assert list(_triggers(workflow)) == ["workflow_dispatch"]
@@ -38,6 +41,7 @@ def test_staging_deploy_is_dispatch_only() -> None:
 
 
 def test_staging_deploy_targets_staging() -> None:
+    """Staging calls the shared deploy with the staging environment and target."""
     workflow = _load_workflow("deploy_staging.yml")
     deploy = workflow["jobs"]["deploy"]
 
@@ -51,6 +55,7 @@ def test_staging_deploy_targets_staging() -> None:
 
 
 def test_production_deploy_targets_production() -> None:
+    """Production keeps its environment and the existing main target."""
     workflow = _load_workflow("lint_test_deploy.yml")
     deploy = workflow["jobs"]["deploy-itch"]
 
@@ -60,13 +65,16 @@ def test_production_deploy_targets_production() -> None:
 
 
 def test_deploy_job_uses_inputs() -> None:
+    """The reusable deploy takes its environment and target from inputs."""
     workflow = _load_workflow("deploy_to_itch.yml")
     deploy = workflow["jobs"]["export-and-deploy"]
     triggers = _triggers(workflow)
     steps = deploy["steps"]
-    deploy_step = next(
+    matches = [
         step for step in steps if step.get("name") == "Deploy to itch.io with Butler"
-    )
+    ]
+    assert len(matches) == 1, "expected exactly one Butler deploy step"
+    deploy_step = matches[0]
 
     assert deploy["environment"] == "${{ inputs.environment }}"
     assert deploy_step["env"]["ITCH_TARGET"] == "${{ inputs.itch_target }}"
