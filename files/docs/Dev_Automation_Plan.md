@@ -75,6 +75,10 @@ only, see Bot calendar), one run at a time, with a 30-minute timeout.
 6. Optional GitHub App token, so the PR triggers the other workflows.
 7. Open or update one rolling PR from `automation/weekly-gdscript-docs`.
 
+The docstring bot's redesign (epic #1432: truth checks, ledger, Wednesday check
+run) is described in [Docstring_Bot.md](Docstring_Bot.md). Its schedule is
+paused until that epic lands.
+
 Also in place: CodeRabbit, Sourcery, Qodo, DeepSource (+Autofix), Copilot,
 Claude Code, CodeQL (JavaScript only), Snyk, Trivy, Dependabot, ImgBot, stale,
 Release Drafter and All Contributors.
@@ -244,6 +248,7 @@ with a separate key.
 | Bot                       | When (UTC)         | AI and key                                 | What it may change                        |
 |---------------------------|--------------------|--------------------------------------------|-------------------------------------------|
 | Docstring sync (existing) | Sun 00:00 (weekly) | Gemini, existing key                       | Docstrings in the 6 production folders    |
+| Docstring check (planned) | Wed 00:00          | Gemini, checker model TBD (#1432)          | `.github/scripts/docstring_ledger.jsonl`  |
 | Code-smell report         | Fri 00:00          | Provider chosen in task 2.2, its own quota | One new file in `files/docs/code_health/` |
 | API docs publish          | On push to `main`  | None                                       | The docs site only                        |
 <!-- markdownlint-enable MD013 -->

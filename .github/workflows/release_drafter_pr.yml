@@ -13,6 +13,14 @@ jobs:
     permissions:
       contents: "write"
       pull-requests: "write"
+    concurrency:
+      # One group for both Release Drafter workflows, so a push to main and a
+      # PR update never write the draft at once; queue: max keeps every waiting
+      # job (up to 100) instead of replacing it, so a PR update can't cancel a
+      # pending main-push job and skip its deploy-itch.
+      group: "release-drafter"
+      cancel-in-progress: false
+      queue: "max"
     runs-on: "ubuntu-24.04"
     steps:
       # yamllint disable-line rule:line-length

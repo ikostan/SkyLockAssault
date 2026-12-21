@@ -8,6 +8,8 @@ Readers of the loading-screen machine's written pages, shared by its tests (#138
 The generator writes the machine into both web pages between marker pairs
 (``.github/scripts/build_loading_machine.py``); its tests read the written CSS
 and SVG back with these, not the generator's own constants, where they can.
+``keyframe_track()`` and ``track_at()`` follow one number through a written
+``@keyframes`` rule, as the browser interpolates it (#1390, #1392).
 ``load_generator()`` and ``machine_part()`` back the fixtures in ``conftest.py``.
 """
 
@@ -225,3 +227,79 @@ def keyframe_stops(name: str) -> list[tuple[list[float], str]]:
         ([float(stop.strip()[:-1]) for stop in selectors.split(",")], declarations)
         for selectors, declarations in re.findall(r"([\d.%, ]+)\{([^}]*)\}", body)
     ]
+
+
+TRANSLATE = re.compile(r"transform: translate\((-?[\d.]+)px, (-?[\d.]+)px\);")
+"""A ``translate()`` at one stop: x and y."""
+
+
+ROTATE = re.compile(r"transform: rotate\((-?[\d.]+)deg\);")
+"""A ``rotate()`` at one stop: degrees."""
+
+
+JUMP = "animation-timing-function: steps(1, start);"
+"""
+A stop that steps straight to the next one: a cart goes back, or a crate into the
+hopper, unseen.
+"""
+
+
+def animation_duration(css_class: str) -> float:
+    """
+    Seconds per cycle of the machine's parts with a class, from the written CSS.
+
+    Args:
+        css_class: ``carts``, ``shutters`` or ``gate``.
+
+    Returns:
+        float: The ``animation-duration``.
+    """
+    match = re.search(
+        rf"\.machine \.anim\.{css_class} \{{ animation-duration: ([\d.]+)s; \}}",
+        written_css(),
+    )
+    assert match, f"no animation-duration for .anim.{css_class}"
+    return float(match.group(1))
+
+
+def keyframe_track(
+    name: str, pattern: re.Pattern[str], group: int = 1
+) -> list[tuple[float, float, bool]]:
+    """
+    One number through a written ``@keyframes`` rule.
+
+    Args:
+        name: Animation name.
+        pattern: Matches the declaration that holds the number.
+        group: The pattern's group with the number.
+
+    Returns:
+        list[tuple[float, float, bool]]: Each stop's percentage, the number, and
+        whether the stop steps straight to the next one.
+    """
+    track = []
+    for stops, declarations in keyframe_stops(name):
+        match = pattern.search(declarations)
+        assert match, f"{name}: {declarations}"
+        for stop in stops:
+            track.append((stop, float(match.group(group)), JUMP in declarations))
+    return track
+
+
+def track_at(track: list[tuple[float, float, bool]], percent: float) -> float:
+    """
+    The number a track gives at a percentage, as the browser interpolates it.
+
+    Args:
+        track: From ``keyframe_track()``.
+        percent: 0 to 100.
+
+    Returns:
+        float: Linear between stops; after a stepping stop, the next stop's number.
+    """
+    for (p0, v0, step), (p1, v1, _) in zip(track, track[1:]):
+        if p0 <= percent <= p1:
+            if step and percent > p0:
+                return v1
+            return v0 if p1 == p0 else v0 + (v1 - v0) * (percent - p0) / (p1 - p0)
+    raise AssertionError(f"{percent}% outside the track")

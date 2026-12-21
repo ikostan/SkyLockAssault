@@ -15,6 +15,7 @@ signal input_device_changed(device: String)
 signal bindings_changed
 
 # Change to v3 if you add another migration etc...
+## Stores the configuration key used for legacy data migration.
 const LEGACY_MIGRATION_KEY: String = "settings_migrated_v2"
 ## One-time repair of saves broken by the shared arrow-key and left-stick defaults (see
 ## [method _migrate_input_layout_v3]).
@@ -25,16 +26,26 @@ const INPUT_LAYOUT_MIGRATION_KEY: String = "input_layout_migrated_v3"
 const MIGRATION_KEYS: Array[String] = [LEGACY_MIGRATION_KEY, INPUT_LAYOUT_MIGRATION_KEY]
 ## Input devices the player can pick in Key Mapping.
 const INPUT_DEVICES: Array[String] = ["keyboard", "gamepad"]
+## Defines the file path for user settings configuration.
 const CONFIG_PATH: String = "user://settings.cfg"
 ## Smallest joystick axis value treated as deliberate input: an axis at or above it counts,
 ## as Godot counts an action pressed from its deadzone up. Smaller movements are stick
 ## noise: Key Mapping ignores them when remapping, and the main scene ignores them when
 ## checking for unbound inputs.
 const AXIS_DEADZONE_THRESHOLD: float = 0.5
+## Preloaded input defaults script constant.
+##
+## Preloaded reference to the input defaults script for fallback bindings.
 const InputDefaults = preload("res://scripts/core/input_defaults.gd")
+## Preloaded input layout migration script constant.
 const InputLayoutMigration = preload("res://scripts/core/input_layout_migration.gd")
 
 # Critical actions that must be bound for playable game.
+## Essential gameplay and UI actions that must stay bound for the game to be playable.
+##
+## A remap conflict can still leave one unbound. [method has_unbound_critical_actions] and
+## [method has_unbound_critical_actions_for_current_device] detect that, so the main menu
+## and main scene can warn the player.
 const CRITICAL_ACTIONS: Array[String] = [
 	"fire",
 	"speed_up",
@@ -50,6 +61,7 @@ const CRITICAL_ACTIONS: Array[String] = [
 	"ui_right"
 ]
 
+## Define the list of configurable action names.
 const ACTIONS: Array[String] = [
 	"speed_up",
 	"speed_down",
@@ -70,8 +82,13 @@ const ACTIONS: Array[String] = [
 ## Gameplay/menu conflict groups and default bindings live in input_defaults.gd; these
 ## aliases keep the Settings API (Settings.DEFAULT_KEYBOARD, ...) unchanged for callers.
 const GAMEPLAY_ACTIONS: Array[String] = InputDefaults.GAMEPLAY_ACTIONS
+## Represents the array of menu actions defined in [code]InputDefaults[/code].
 const MENU_ACTIONS: Array[String] = InputDefaults.MENU_ACTIONS
+## Represents the default keyboard input mapping configuration.
 const DEFAULT_KEYBOARD: Dictionary = InputDefaults.KEYBOARD
+## Represents the default gamepad input configuration.
+##
+## Initialized from [code]InputDefaults.GAMEPAD[/code].
 const DEFAULT_GAMEPAD: Dictionary = InputDefaults.GAMEPAD
 
 # Flag for legacy upgrade OR missing defaults (first-run, new actions)

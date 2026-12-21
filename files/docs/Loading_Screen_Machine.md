@@ -27,25 +27,38 @@ exports only the shell page itself.
   teeth rest on the belt, so the belt runs at gear 5's tip speed. A crossed
   drive belt from a pulley on gear 5's axle (radius 45) to one on the left
   roller (radius 15) turns the rollers clockwise, 3 times per gear turn, while
-  gear 5 turns counter-clockwise. The belt runs empty for now: the hopper and
-  crates come in #1392.
+  gear 5 turns counter-clockwise.
 - **Carts, rails, tunnels and shutters** (#1390): rails on the ground between
   two tunnels, each an arch with a keystone, dark inside. Two carts take turns,
   each on a 4 s loop, 2 s apart: a cart rolls out of the left tunnel, under the
   whole conveyor, brakes to a stop under the conveyor's end, stands there for
-  0.8 s (the time a crate will need to tip in, #1392) and rolls into the right
+  0.8 s (the time a crate has to drop in, #1392) and rolls into the right
   tunnel. So one cart stops under the conveyor's end every 2 s. A roll-up
   shutter in each arch is up before a cart reaches it and comes down after it
   has passed; the cart then goes back from the right tunnel to the left one
   while both shutters are down, so no cart appears or vanishes in view. The
-  carts run empty for now; the conveyor is drawn over them.
+  conveyor is drawn over the carts.
+- **Hopper and crates** (#1392): a hopper on a post over the conveyor's start,
+  right of gear 5, with a gate under its outlet. Every 2 s the gate swings open
+  and a crate falls onto the belt, rides it to the right roller at the belt's
+  speed, rolls a quarter turn round the roller with the belt and drops straight
+  down into the cart standing under the conveyor's end, 0.3 s after the cart
+  stops. The crate sticks out over the rim, and the cart takes it into the
+  right tunnel. Each crate's run, hopper to cart, is one gear turn (6 s), so
+  three are on their way at once; the belt's speed and gear 5's place fix the
+  ride (about 4.1 s), so each run starts with the crate waiting about 0.3 s in
+  the hopper, out of sight. A crate never appears or vanishes in view: as it
+  lands, a crate drawn in the cart shows in the same place, and 0.05 s later
+  the falling one goes back into the hopper behind its front; the cart's crate
+  is hidden again only when the cart goes back unseen.
 - **Oil tear** (#1385): every 12 s a black drop of oil grows from the grey ring
   of the Godot logo's right eye, at 7 o'clock, hanging from its tip, which
   doesn't move while it grows; then it runs down the cheek, hangs at the face's
   lower edge, falls onto gear 1 and splashes into five droplets that fade. It is
   drawn last, over the face and the gears; the logo itself is not changed. It is
   the only part on a 12 s clock (two gear turns), so the whole scene repeats every
-  12 s; the carts' 4 s and the shutters' 2 s divide it.
+  12 s; the carts' 4 s, the crates' 6 s and the shutters' and the gate's 2 s
+  divide it.
 
 ## One source: the generator
 
@@ -73,7 +86,10 @@ the shared style, clock and layout in `style.py`:
 - `railway_timing.py`: where the carts and tunnels stand, when the carts roll
   and the shutters move, and the railway's rules (#1390);
 - `railway.py`: the carts, rails, tunnels and shutters, drawn, with their
-  keyframes (#1390).
+  keyframes (#1390); each cart is drawn with the crate it carries;
+- `crates.py`: the hopper, its gate and the crates, their run timed against
+  the carts in `railway_timing.py`, drawn, with their keyframes, and the crates'
+  rules (#1392).
 
 The script itself holds the markers, the CSS check, `build_css()` and
 `build_parts()`, which put the parts together, and the command line. No file is
@@ -104,15 +120,21 @@ The tests are split the same way, one file per part:
 - `tests/ci/test_loading_machine_tear.py`: oil tear, read from the written page;
 - `tests/ci/test_loading_machine_railway.py`: carts, tunnels and shutters, read
   from the written page;
+- `tests/ci/test_loading_machine_crates.py`: hopper, gate and crates, read from
+  the written page;
 - `tests/ci/test_loading_screen_machine_browser.py`: pump, conveyor and the
   railway in the real page (Playwright);
 - `tests/ci/test_loading_screen_tear_browser.py`: oil tear and short or tall
-  windows in the real page.
+  windows in the real page;
+- `tests/ci/test_loading_screen_crates_browser.py`: hopper and crates in the
+  real page.
 
-Their shared readers are in `tests/ci/loading_machine_helpers.py` and
+Their shared readers are in `tests/ci/loading_machine_helpers.py` (among
+them `keyframe_track()` and `track_at()`, which follow one number through a
+written `@keyframes` rule as the browser interpolates it) and
 `tests/ci/shell_helpers.py`; the fixtures (`generator`, `pump_part`,
-`conveyor_part`, `tear_part`, `railway_part`, `railway_timing`, `shell_page`)
-are in `tests/ci/conftest.py`.
+`conveyor_part`, `tear_part`, `railway_part`, `railway_timing`, `crates_part`,
+`shell_page`) are in `tests/ci/conftest.py`.
 The browser tests stay directly in `tests/ci/`, as CI's browser shard runs
 `tests/ci/*.py`.
 
@@ -134,6 +156,14 @@ rule is broken:
   time of at least 0.1 s with both shutters down to send a cart back. The
   shutters are timed from the carts' rolls (`shutter_times()`), so moving an
   arch or changing a cart's timeline moves them too.
+- **The crates keep #1392's rules** (`check_crates()` in `crates.py`): one
+  crate leaves the hopper per cart, their cycle divides 12 s, the run fits in
+  it with time left to wait in the hopper, a crate dips below a cart's rim only
+  once the cart stands under the conveyor's end and lands at least 0.2 s before
+  it leaves, it fits in the cart and below a shut shutter's top, and, checked
+  every 5 ms, no crate runs into the gate, touches gear 5 or cuts into the belt
+  round the right roller. The gate shuts only once the crate it dropped is out
+  of its reach (`gate_clear()`), and before the next crate waits on it.
 
 ## Adding a part
 
@@ -146,7 +176,10 @@ rule is broken:
    shutters (2 s) do the same (`.machine .anim.carts`, `.machine .anim.shutters`).
    A part that must jump (a cart going back unseen) uses a stop with
    `animation-timing-function: steps(1, start)`, not two stops a few
-   milliseconds apart, so nothing is drawn on the way.
+   milliseconds apart, so nothing is drawn on the way. To hand a part over to
+   another one in the same place (a landed crate to the crate drawn in the
+   cart, #1392), let the two overlap for a moment rather than swap on the same
+   instant: a frame on that instant could show neither.
 3. A belt's moving marks (`stroke-dashoffset`) must move a whole number of
    mark pairs per gear turn, and the belt must be a whole number of pairs
    long, or the marks jump where the path starts and ends. The conveyor's
@@ -163,8 +196,9 @@ The gears are drawn 1.45x their old size: the traced gears' 1280-unit-wide
 area, 256 px wide before, is now about 371 px. The gears `<svg>` itself grew
 more, from 256 to 829 px wide (about 3.24x), because its `viewBox` grew too, to
 `viewBox="-650 0 2860 960"`: room on the left for the pump, and on the right and
-below for the conveyor, the rails and the tunnels (the right arch ends at
-x = 2166, inside the box's right edge at 2210). The size is fixed, not tied to the
+below for the conveyor, the hopper, the rails and the tunnels (the right arch
+ends at x = 2166, inside the box's right edge at 2210; the hopper's top is at
+y = 465, below the box's top). The size is fixed, not tied to the
 window, so a part drawn over the logo (the oil tear, #1385) keeps its place:
 the tear's points (`TEAR_EYE`, `TEAR_DRIP`, `TEAR_LAND`) are in the gears
 `<svg>`'s units, measured for a 1024 x 414 logo above an 829 px gears `<svg>`.

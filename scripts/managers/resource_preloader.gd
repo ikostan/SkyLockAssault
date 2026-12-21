@@ -5,6 +5,8 @@
 @tool  # Runs in editor
 extends ResourcePreloader
 
+## Editor-only one-shot trigger: setting it to [code]true[/code] in the editor reloads the
+## resources, then the flag resets itself. It does nothing outside the editor.
 @export var force_reload: bool = false:
 	set = _force_reload
 

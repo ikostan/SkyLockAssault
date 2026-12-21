@@ -47,7 +47,11 @@ Parts so far:
 * #1390: two carts on rails between two tunnels, taking turns on a 4 s cycle
   each, so one stops under the conveyor's end every 2 s; a roll-up shutter in
   each tunnel's arch, timed from the carts' motion, hides a cart that waits
-  inside or goes back from the right tunnel to the left one.
+  inside or goes back from the right tunnel to the left one;
+* #1392: a hopper over the conveyor's start, whose gate drops a crate onto the
+  belt every 2 s; the crate rides to the right roller, rolls over it and drops
+  into the waiting cart, which takes it into the right tunnel. Each crate's
+  run is one gear turn, so three are on their way at once.
 
 Usage::
 
@@ -67,6 +71,7 @@ from pathlib import Path
 # puts the script's own folder on the import path when it runs it, from any
 # folder; the tests, which load it from its file, add that folder first.
 from loading_machine.conveyor import conveyor
+from loading_machine.crates import cart_crate, crates
 from loading_machine.pump import pump
 from loading_machine.railway import railway
 from loading_machine.style import PERIOD, VIEW, WIDTH
@@ -101,6 +106,7 @@ def build_css() -> list[str]:
     pump_css, _ = pump()
     conveyor_css, _ = conveyor()
     railway_css, *_ = railway()
+    crates_css, *_ = crates()
     tear_css, _ = tear()
     css = [
         (
@@ -128,6 +134,7 @@ def build_css() -> list[str]:
         *pump_css,
         *conveyor_css,
         *railway_css,
+        *crates_css,
         *tear_css,
     ]
     validate_css(css)
@@ -157,14 +164,28 @@ def build_parts() -> list[str]:
     """
     _, pump_svg = pump()
     _, conveyor_svg = conveyor()
-    _, under, carts, over = railway()
+    _, under, carts, over = railway(cart_crate())
+    _, stand, crate_svg, hopper = crates()
     _, tear_svg = tear()
-    parts = (*pump_svg, *under, *carts, *over, *conveyor_svg, *tear_svg)
+    parts = (
+        *pump_svg,
+        *under,
+        *stand,
+        *crate_svg,
+        *carts,
+        *over,
+        *hopper,
+        *conveyor_svg,
+        *tear_svg,
+    )
     return [
         '<g class="machine">',
         # The carts roll on the rails, in and out of the tunnels behind their
         # shutters and arches, and under the conveyor, which is drawn over them.
-        # The tear goes last, so it is drawn over the face and the gears.
+        # The crates ride in front of the hopper's stand, out of the hopper's
+        # bin and down behind a cart's body into it, so a crate in a cart shows
+        # over the rim. The tear goes last, so it is drawn over the face and the
+        # gears.
         *(f"  {line}" for line in parts),
         "</g>",
     ]

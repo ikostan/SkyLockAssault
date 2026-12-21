@@ -23,40 +23,16 @@ import pytest
 
 from tests.ci.loading_machine_helpers import (
     PAGES,
+    ROTATE,
+    TRANSLATE,
+    animation_duration,
     keyframe_stops,
+    keyframe_track,
     machine_svg,
     path_commands,
+    track_at,
     written_css,
 )
-
-TRANSLATE = re.compile(r"transform: translate\((-?[\d.]+)px, (-?[\d.]+)px\);")
-"""A ``translate()`` at one stop: x and y."""
-
-
-ROTATE = re.compile(r"transform: rotate\((-?[\d.]+)deg\);")
-"""A ``rotate()`` at one stop: degrees."""
-
-
-JUMP = "animation-timing-function: steps(1, start);"
-"""A stop that steps straight to the next one: the cart goes back unseen."""
-
-
-def _duration(css_class: str) -> float:
-    """
-    Seconds per cycle of the machine's parts with a class, from the written CSS.
-
-    Args:
-        css_class: ``carts`` or ``shutters``.
-
-    Returns:
-        float: The ``animation-duration``.
-    """
-    match = re.search(
-        rf"\.machine \.anim\.{css_class} \{{ animation-duration: ([\d.]+)s; \}}",
-        written_css(),
-    )
-    assert match, f"no animation-duration for .anim.{css_class}"
-    return float(match.group(1))
 
 
 def _cart_delay() -> float:
@@ -67,49 +43,6 @@ def _cart_delay() -> float:
     )
     assert match, "no animation-delay for cart 2"
     return float(match.group(1))
-
-
-def _track(
-    name: str, pattern: re.Pattern[str], group: int = 1
-) -> list[tuple[float, float, bool]]:
-    """
-    One number through a written ``@keyframes`` rule.
-
-    Args:
-        name: Animation name.
-        pattern: Matches the declaration that holds the number.
-        group: The pattern's group with the number.
-
-    Returns:
-        list[tuple[float, float, bool]]: Each stop's percentage, the number, and
-        whether the stop steps straight to the next one.
-    """
-    track = []
-    for stops, declarations in keyframe_stops(name):
-        match = pattern.search(declarations)
-        assert match, f"{name}: {declarations}"
-        for stop in stops:
-            track.append((stop, float(match.group(group)), JUMP in declarations))
-    return track
-
-
-def _at(track: list[tuple[float, float, bool]], percent: float) -> float:
-    """
-    The number a track gives at a percentage, as the browser interpolates it.
-
-    Args:
-        track: From ``_track``.
-        percent: 0 to 100.
-
-    Returns:
-        float: Linear between stops; after a stepping stop, the next stop's number.
-    """
-    for (p0, v0, step), (p1, v1, _) in zip(track, track[1:]):
-        if p0 <= percent <= p1:
-            if step and percent > p0:
-                return v1
-            return v0 if p1 == p0 else v0 + (v1 - v0) * (percent - p0) / (p1 - p0)
-    raise AssertionError(f"{percent}% outside the track")
 
 
 def _cart_x(seconds: float, number: int = 1) -> float:
@@ -123,9 +56,9 @@ def _cart_x(seconds: float, number: int = 1) -> float:
     Returns:
         float: The cart's ``translate()`` x.
     """
-    period = _duration("carts")
+    period = animation_duration("carts")
     local = (seconds - (_cart_delay() if number == 2 else 0)) % period
-    return _at(_track("cart-run", TRANSLATE), 100 * local / period)
+    return track_at(keyframe_track("cart-run", TRANSLATE), 100 * local / period)
 
 
 def _shutter_lift(side: str, seconds: float) -> float:
@@ -139,9 +72,9 @@ def _shutter_lift(side: str, seconds: float) -> float:
     Returns:
         float: Minus the shutter's ``translate()`` y.
     """
-    period = _duration("shutters")
-    track = _track(f"shutter-{side}", TRANSLATE, 2)
-    return -_at(track, 100 * (seconds % period) / period)
+    period = animation_duration("shutters")
+    track = keyframe_track(f"shutter-{side}", TRANSLATE, 2)
+    return -track_at(track, 100 * (seconds % period) / period)
 
 
 def _railway() -> dict[str, float]:
@@ -207,7 +140,7 @@ def test_cart_and_shutter_cycles_divide_12_s() -> None:
     Carts loop every 4 s, two of them 2 s apart; shutters every 2 s: the scene still
     loops every 12 s (#1390).
     """
-    carts, shutters = _duration("carts"), _duration("shutters")
+    carts, shutters = animation_duration("carts"), animation_duration("shutters")
 
     assert (carts, shutters, _cart_delay()) == (4, 2, -2)
     for seconds in (carts, shutters):
@@ -273,7 +206,7 @@ def test_carts_stay_on_the_rails_between_the_arches() -> None:
     right one's (#1390).
     """
     layout = _railway()
-    track = _track("cart-run", TRANSLATE, 2)
+    track = keyframe_track("cart-run", TRANSLATE, 2)
 
     assert {y for _, y, _ in track} == {layout["rail_top"]}
     for t in _clock():
@@ -289,8 +222,8 @@ def test_a_cart_goes_back_only_while_both_shutters_are_down() -> None:
     The jump from the right tunnel to the left one happens with both shutters down, for
     0.1 s around it (#1390).
     """
-    period = _duration("carts")
-    jumps = [stop for stop, _, step in _track("cart-run", TRANSLATE) if step]
+    period = animation_duration("carts")
+    jumps = [stop for stop, _, step in keyframe_track("cart-run", TRANSLATE) if step]
 
     assert len(jumps) == 1, "one jump per loop"
     for number in (1, 2):
@@ -341,7 +274,7 @@ def test_shutters_are_down_while_a_cart_waits_hidden() -> None:
     its shutter down (#1390).
     """
     layout = _railway()
-    period = _duration("carts")
+    period = animation_duration("carts")
     for side in ("left", "right"):
         hidden = {
             (number, int(t // period))
@@ -359,7 +292,9 @@ def test_cart_wheels_turn_with_the_distance_rolled(railway_part: ModuleType) -> 
     Between stops each wheel turns the distance its cart rolls over its radius,
     clockwise going right (#1390).
     """
-    xs, angles = _track("cart-run", TRANSLATE), _track("cart-wheel", ROTATE)
+    xs, angles = keyframe_track("cart-run", TRANSLATE), keyframe_track(
+        "cart-wheel", ROTATE
+    )
     wheel = re.search(
         r'<g class="cart-wheel anim carts"><circle r="([\d.]+)"', machine_svg()
     )
@@ -380,7 +315,8 @@ def test_cart_wheels_turn_with_the_distance_rolled(railway_part: ModuleType) -> 
 def test_carts_run_behind_the_conveyor_and_the_arches(generator: ModuleType) -> None:
     """
     Rails and the tunnels' insides under the carts; shutters and arches over them; then
-    the conveyor (#1390).
+    the conveyor (#1390). The hopper's stand and the crates go under the carts, the
+    hopper over the crates (#1392).
     """
     machine = ElementTree.fromstring("\n".join(generator.build_parts()))
     layers = [group.get("class") for group in machine]
@@ -388,8 +324,11 @@ def test_carts_run_behind_the_conveyor_and_the_arches(generator: ModuleType) -> 
     assert layers == [
         "pump",
         "railway",
+        "hopper-stand",
+        "crates",
         "carts",
         "tunnels",
+        "hopper",
         "conveyor",
         "drive",
         "oil-tear",
