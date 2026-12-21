@@ -109,9 +109,11 @@ def test_butler_step_rejects_missing_api_key() -> None:
     """The Butler push fails fast when the environment has no ITCHIO_API_KEY."""
     workflow = _load_workflow("deploy_to_itch.yml")
     steps = workflow["jobs"]["export-and-deploy"]["steps"]
-    deploy_step = next(
+    matches = [
         step for step in steps if step.get("name") == "Deploy to itch.io with Butler"
-    )
+    ]
+    assert len(matches) == 1, "expected exactly one Butler deploy step"
+    deploy_step = matches[0]
     run = deploy_step["run"]
 
     assert deploy_step["env"]["BUTLER_API_KEY"] == "${{ secrets.ITCHIO_API_KEY }}"
