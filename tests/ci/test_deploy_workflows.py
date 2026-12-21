@@ -55,7 +55,7 @@ def test_staging_deploy_targets_staging() -> None:
         "staging-${{ needs.prepare.outputs.short_sha }}"
     )
     assert deploy["needs"] == ["prepare"]
-    assert deploy["secrets"] == DEPLOY_SECRETS, "staging passes only the two named"
+    assert "secrets" not in deploy, "staging must never forward repository secrets"
 
 
 def test_production_deploy_targets_production() -> None:
@@ -89,20 +89,28 @@ def test_deploy_job_uses_inputs() -> None:
 
 
 def test_no_caller_passes_extra_secrets_to_deploy() -> None:
-    """Every caller passes only ITCHIO_API_KEY and PRODUCTION_SALT, by name.
+    """Only production forwards secrets to the deploy, and only the two named.
 
-    ``secrets: inherit`` would hand every repository secret to branch code;
-    the deploy job reads the two named secrets from its GitHub Environment.
+    ``secrets: inherit`` would hand every repository secret to branch code.
+    Production passes ITCHIO_API_KEY and PRODUCTION_SALT by name; staging
+    passes nothing, so it can never receive the production repository values.
     """
+    expected = {
+        "deploy_staging.yml": None,
+        "lint_test_deploy.yml": DEPLOY_SECRETS,
+    }
     callers = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
         workflow = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         for job_id, job in (workflow.get("jobs") or {}).items():
             if str(job.get("uses", "")).endswith("deploy_to_itch.yml"):
                 callers.append(path.name)
-                assert job.get("secrets") == DEPLOY_SECRETS, f"{path.name}:{job_id}"
+                assert path.name in expected, f"unexpected caller {path.name}"
+                assert (
+                    job.get("secrets") == expected[path.name]
+                ), f"{path.name}:{job_id}"
 
-    assert sorted(callers) == ["deploy_staging.yml", "lint_test_deploy.yml"]
+    assert sorted(callers) == sorted(expected)
 
 
 def test_butler_step_rejects_missing_api_key() -> None:

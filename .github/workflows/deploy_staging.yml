@@ -32,11 +32,11 @@ jobs:
     needs:
       - "prepare"
     uses: "./.github/workflows/deploy_to_itch.yml"
+    # No `secrets:` on purpose: the key and salt come only from the
+    # itch-staging Environment. A missing one stays empty and the deploy
+    # fails, instead of falling back to the production repository secret.
     with:
       environment: "itch-staging"
       itch_target: "ikostan/sky-lock-assault-staging:web"
       version: "staging-${{ needs.prepare.outputs.short_sha }}"
       godot_version: "4.7.1-stable"
-    secrets:
-      ITCHIO_API_KEY: "${{ secrets.ITCHIO_API_KEY }}"
-      PRODUCTION_SALT: "${{ secrets.PRODUCTION_SALT }}"
