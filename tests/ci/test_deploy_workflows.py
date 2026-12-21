@@ -98,3 +98,18 @@ def test_no_caller_passes_repository_secrets_to_deploy() -> None:
                 assert "secrets" not in job, f"{path.name}:{job_id} passes secrets"
 
     assert sorted(callers) == ["deploy_staging.yml", "lint_test_deploy.yml"]
+
+
+def test_butler_step_rejects_missing_api_key() -> None:
+    """The Butler push fails fast when the environment has no ITCHIO_API_KEY."""
+    workflow = _load_workflow("deploy_to_itch.yml")
+    steps = workflow["jobs"]["export-and-deploy"]["steps"]
+    deploy_step = next(
+        step for step in steps if step.get("name") == "Deploy to itch.io with Butler"
+    )
+    run = deploy_step["run"]
+
+    assert deploy_step["env"]["BUTLER_API_KEY"] == "${{ secrets.ITCHIO_API_KEY }}"
+    assert deploy_step["env"]["DEPLOY_ENV"] == "${{ inputs.environment }}"
+    assert '[ -z "${BUTLER_API_KEY:-}" ]' in run
+    assert run.index("exit 1") < run.index("butler push")

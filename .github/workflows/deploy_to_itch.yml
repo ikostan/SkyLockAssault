@@ -207,6 +207,12 @@ jobs:
       - name: "Deploy to itch.io with Butler"
         run: |
           set -euo pipefail
+          # Fail fast: the key comes only from the job's GitHub Environment
+          # (callers pass no repository secrets), so empty means unconfigured.
+          if [ -z "${BUTLER_API_KEY:-}" ]; then
+            echo "❌ ERROR: ITCHIO_API_KEY is not set in the '$DEPLOY_ENV' environment."
+            exit 1
+          fi
           butler push \
             "$ARCHIVE_DIR/Web.zip" \
             "$ITCH_TARGET" \
@@ -216,3 +222,4 @@ jobs:
           ITCH_TARGET: "${{ inputs.itch_target }}"
           VERSION: "${{ inputs.version }}"
           ARCHIVE_DIR: "${{ steps.export.outputs.archive_directory }}"
+          DEPLOY_ENV: "${{ inputs.environment }}"
