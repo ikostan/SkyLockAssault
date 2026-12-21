@@ -20,10 +20,11 @@ on:  # yamllint disable-line rule:truthy
         description: "The Godot version string passed from the calling pipeline"
         type: "string"
         required: true
-    # Never `inherit`. The job's GitHub Environment secret of the same name
-    # takes precedence. Production passes the repository copies by name until
-    # #1231 moves them into itch-production; staging passes nothing, so a
-    # missing itch-staging secret is empty and the deploy fails closed.
+    # Never `inherit`. Both callers pass these two by name: GitHub leaves a
+    # reusable workflow's secret empty unless the caller passes it, even when
+    # it lives in an Environment. The job's Environment secret of the same
+    # name (itch-staging / itch-production) takes precedence over the value
+    # passed from the repository.
     secrets:
       ITCHIO_API_KEY:
         description: "itch.io API key (read from the job's environment)"

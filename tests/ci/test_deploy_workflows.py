@@ -55,7 +55,7 @@ def test_staging_deploy_targets_staging() -> None:
         "staging-${{ needs.prepare.outputs.short_sha }}"
     )
     assert deploy["needs"] == ["prepare"]
-    assert "secrets" not in deploy, "staging must never forward repository secrets"
+    assert deploy["secrets"] == DEPLOY_SECRETS, "staging passes only the two named"
 
 
 def test_production_deploy_targets_production() -> None:
@@ -89,14 +89,15 @@ def test_deploy_job_uses_inputs() -> None:
 
 
 def test_no_caller_passes_extra_secrets_to_deploy() -> None:
-    """Only production forwards secrets to the deploy, and only the two named.
+    """Every caller passes only ITCHIO_API_KEY and PRODUCTION_SALT, by name.
 
     ``secrets: inherit`` would hand every repository secret to branch code.
-    Production passes ITCHIO_API_KEY and PRODUCTION_SALT by name; staging
-    passes nothing, so it can never receive the production repository values.
+    A reusable workflow's secret is empty unless the caller passes it, even
+    when it lives in an Environment, so staging must pass the two names too;
+    the called job's Environment value then takes precedence.
     """
     expected = {
-        "deploy_staging.yml": None,
+        "deploy_staging.yml": DEPLOY_SECRETS,
         "lint_test_deploy.yml": DEPLOY_SECRETS,
     }
     callers = []
