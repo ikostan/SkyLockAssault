@@ -202,8 +202,26 @@ Best Practice: Test web exports locally with Docker before pushing.
 ## 5. Deployment
 
 - Export: Project > Export > Web preset to export/web.
-- CI: deploy.yml uses Butler to push to itch.io (secrets: BUTLER_CREDENTIALS).
+- CI: `deploy_to_itch.yml` uses Butler to deploy to itch.io with
+  `ITCHIO_API_KEY` and `PRODUCTION_SALT`.
 - Tip: Align paths (e.g., build/html5) across workflows.
+
+### Deploying to staging
+
+Dispatch the staging workflow from the branch you want to test:
+
+```bash
+gh workflow run deploy_staging.yml --ref <branch>
+```
+
+Approve the run when GitHub requests approval for the `itch-staging`
+environment. The workflow deploys to the separate draft project
+`sky-lock-assault-staging`; verify changes there before merging.
+
+Keep the staging project's HTML5 embed settings in sync with production,
+including viewport size, SharedArrayBuffer support, fullscreen, mobile, and
+scrollbar settings. In particular, SharedArrayBuffer support must match the
+threaded Web export.
 
 ## 6. Best Practices and Tips
 
