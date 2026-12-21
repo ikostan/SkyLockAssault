@@ -61,6 +61,22 @@ def test_called_workflows_default_to_read(name):
         assert job.get("permissions") == READ, f"{name}:{job_name}"
 
 
+def test_staging_deploy_is_read_only():
+    """The staging caller and every job in it are granted exactly contents: read."""
+    staging = _load("deploy_staging.yml")
+    assert staging["permissions"] == READ
+    for job_name, job in staging["jobs"].items():
+        assert job.get("permissions") == READ, job_name
+
+
+def test_deploy_callers_never_forward_inherited_secrets():
+    """No caller of deploy_to_itch.yml uses `secrets: inherit`."""
+    for name in ("lint_test_deploy.yml", "deploy_staging.yml"):
+        for job_name, job in _load(name)["jobs"].items():
+            if job.get("uses", "").endswith("deploy_to_itch.yml"):
+                assert job.get("secrets") != "inherit", f"{name}:{job_name}"
+
+
 def test_no_blanket_permissions():
     """No workflow or job uses write-all, read-all or a plain string."""
     for path in sorted(WORKFLOWS.glob("*.yml")):
