@@ -31,9 +31,7 @@ def test_staging_deploy_is_dispatch_only() -> None:
     assert prepare["permissions"] == {"contents": "read"}
     assert prepare["runs-on"] == "ubuntu-24.04"
     assert "timeout-minutes" in prepare
-    assert "${{ steps.short-sha.outputs.short_sha }}" == prepare["outputs"][
-        "short_sha"
-    ]
+    assert "${{ steps.short-sha.outputs.short_sha }}" == prepare["outputs"]["short_sha"]
     short_sha_step = prepare["steps"][0]
     assert "set -euo pipefail" in short_sha_step["run"]
     assert "%.7s" in short_sha_step["run"]
@@ -44,9 +42,7 @@ def test_staging_deploy_targets_staging() -> None:
     deploy = workflow["jobs"]["deploy"]
 
     assert deploy["with"]["environment"] == "itch-staging"
-    assert deploy["with"]["itch_target"].endswith(
-        "sky-lock-assault-staging:web"
-    )
+    assert deploy["with"]["itch_target"].endswith("sky-lock-assault-staging:web")
     assert deploy["with"]["version"] == (
         "staging-${{ needs.prepare.outputs.short_sha }}"
     )
