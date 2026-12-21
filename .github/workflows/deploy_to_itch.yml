@@ -8,17 +8,29 @@ on:  # yamllint disable-line rule:truthy
         description: "The version to inject (e.g., v0.6.1)"
         type: "string"
         required: true
+      environment:
+        description: "The GitHub Environment providing deployment secrets"
+        type: "string"
+        required: true
+      itch_target:
+        description: "The itch.io user/game:channel target"
+        type: "string"
+        required: true
       godot_version:
         description: "The Godot version string passed from the calling pipeline"
         type: "string"
         required: true
+    # Never `inherit`. The job's GitHub Environment secret of the same name
+    # takes precedence. Production passes the repository copies by name until
+    # #1231 moves them into itch-production; staging passes nothing, so a
+    # missing itch-staging secret is empty and the deploy fails closed.
     secrets:
       ITCHIO_API_KEY:
-        description: "Itch.io API key"
-        required: true
+        description: "itch.io API key (read from the job's environment)"
+        required: false
       PRODUCTION_SALT:
-        description: "production salt secret key"
-        required: true
+        description: "Save-file salt (read from the job's environment)"
+        required: false
 
 env:
   BUTLER_VERSION: "15.27.0"
@@ -27,6 +39,7 @@ env:
 
 jobs:
   export-and-deploy:
+    environment: "${{ inputs.environment }}"
     permissions:
       contents: "read"
     runs-on: "ubuntu-24.04"
@@ -205,12 +218,19 @@ jobs:
       - name: "Deploy to itch.io with Butler"
         run: |
           set -euo pipefail
+          # Fail fast: an empty key means neither the job's GitHub Environment
+          # nor the caller provided ITCHIO_API_KEY.
+          if [ -z "${BUTLER_API_KEY:-}" ]; then
+            echo "❌ ERROR: ITCHIO_API_KEY is not set in the '$DEPLOY_ENV' environment."
+            exit 1
+          fi
           butler push \
             "$ARCHIVE_DIR/Web.zip" \
-            "ikostan/sky-lock-assault:$REF_NAME" \
+            "$ITCH_TARGET" \
             --userversion "$VERSION"
         env:
           BUTLER_API_KEY: "${{ secrets.ITCHIO_API_KEY }}"
-          REF_NAME: "${{ github.ref_name }}"
+          ITCH_TARGET: "${{ inputs.itch_target }}"
           VERSION: "${{ inputs.version }}"
           ARCHIVE_DIR: "${{ steps.export.outputs.archive_directory }}"
+          DEPLOY_ENV: "${{ inputs.environment }}"

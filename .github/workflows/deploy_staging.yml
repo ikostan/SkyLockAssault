@@ -1,0 +1,42 @@
+---
+name: "Deploy to itch.io Staging"
+
+on:  # yamllint disable-line rule:truthy
+  workflow_dispatch: {}
+
+permissions:
+  contents: "read"
+
+jobs:
+  prepare:
+    name: "Prepare staging version"
+    permissions:
+      contents: "read"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 2
+    outputs:
+      short_sha: "${{ steps.short-sha.outputs.short_sha }}"
+    steps:
+      - name: "Get short commit SHA"
+        id: "short-sha"
+        env:
+          GITHUB_SHA: "${{ github.sha }}"
+        run: |
+          set -euo pipefail
+          printf 'short_sha=%.7s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: "Deploy staging build"
+    permissions:
+      contents: "read"
+    needs:
+      - "prepare"
+    uses: "./.github/workflows/deploy_to_itch.yml"
+    # No `secrets:` on purpose: the key and salt come only from the
+    # itch-staging Environment. A missing one stays empty and the deploy
+    # fails, instead of falling back to the production repository secret.
+    with:
+      environment: "itch-staging"
+      itch_target: "ikostan/sky-lock-assault-staging:web"
+      version: "staging-${{ needs.prepare.outputs.short_sha }}"
+      godot_version: "4.7.1-stable"
