@@ -51,7 +51,7 @@ def test_staging_deploy_targets_staging() -> None:
         "staging-${{ needs.prepare.outputs.short_sha }}"
     )
     assert deploy["needs"] == ["prepare"]
-    assert deploy["secrets"] == "inherit"
+    assert "secrets" not in deploy, "staging must use itch-staging env secrets only"
 
 
 def test_production_deploy_targets_production() -> None:
@@ -61,7 +61,7 @@ def test_production_deploy_targets_production() -> None:
 
     assert deploy["with"]["environment"] == "itch-production"
     assert deploy["with"]["itch_target"] == "ikostan/sky-lock-assault:main"
-    assert deploy["secrets"] == "inherit"
+    assert "secrets" not in deploy, "production must use itch-production env secrets"
 
 
 def test_deploy_job_uses_inputs() -> None:
@@ -80,3 +80,21 @@ def test_deploy_job_uses_inputs() -> None:
     assert deploy_step["env"]["ITCH_TARGET"] == "${{ inputs.itch_target }}"
     assert all("ikostan/" not in step.get("run", "") for step in steps)
     assert "secrets" not in triggers["workflow_call"]
+
+
+def test_no_caller_passes_repository_secrets_to_deploy() -> None:
+    """No workflow hands repository secrets to the itch.io deploy.
+
+    The deploy job reads ITCHIO_API_KEY and PRODUCTION_SALT from its GitHub
+    Environment only, so neither ``secrets: inherit`` nor a secrets mapping
+    may be set on any job that calls deploy_to_itch.yml.
+    """
+    callers = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for job_id, job in (workflow.get("jobs") or {}).items():
+            if str(job.get("uses", "")).endswith("deploy_to_itch.yml"):
+                callers.append(path.name)
+                assert "secrets" not in job, f"{path.name}:{job_id} passes secrets"
+
+    assert sorted(callers) == ["deploy_staging.yml", "lint_test_deploy.yml"]

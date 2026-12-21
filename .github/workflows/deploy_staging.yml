@@ -37,4 +37,3 @@ jobs:
       itch_target: "ikostan/sky-lock-assault-staging:web"
       version: "staging-${{ needs.prepare.outputs.short_sha }}"
       godot_version: "4.7.1-stable"
-    secrets: "inherit"

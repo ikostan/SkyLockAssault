@@ -125,4 +125,3 @@ jobs:
       environment: "itch-production"
       itch_target: "ikostan/sky-lock-assault:main"
       godot_version: "4.7.1-stable"
-    secrets: "inherit"
