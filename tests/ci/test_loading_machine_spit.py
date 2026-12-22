@@ -89,6 +89,7 @@ def _eased(u: float, declarations: str) -> float:
     x1, y1, x2, y2 = map(float, match.groups())
 
     def bezier(p1: float, p2: float, s: float) -> float:
+        """Evaluate a cubic Bezier with endpoints 0 and 1 at parameter s."""
         return 3 * p1 * s * (1 - s) ** 2 + 3 * p2 * s**2 * (1 - s) + s**3
 
     low, high = 0.0, 1.0
