@@ -238,6 +238,7 @@ def test_the_jaw_drops_20_units_and_shuts_on_time() -> None:
     period = _jaw_period()
 
     def drop(seconds: float) -> float:
+        """Return the jaw's vertical drop at the given time in seconds."""
         return _value("godot-jaw", MOVE, 100 * seconds / period)[1]
 
     assert [drop(t) for t in (0, 0.5, 0.94)] == pytest.approx([0, 0, 0])
