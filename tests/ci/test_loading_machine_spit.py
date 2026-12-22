@@ -328,10 +328,12 @@ def test_flight_model_matches_the_written_animation(
     """The path validator should check the trajectory that the shell renders."""
     delay = _delays()[0]
     leaves = delay % animation_duration("spit")
+    *place, size = spit_part.flight_at(elapsed)
+    *drawn_place, drawn_size = _crate(leaves + elapsed, delay)
     # CSS rounds the keyframe percentages, rotation and easing controls.
-    assert spit_part.flight_at(elapsed) == pytest.approx(
-        _crate(leaves + elapsed, delay), abs=0.08
-    )
+    assert place == pytest.approx(drawn_place, abs=0.08)
+    # Size runs from 0.25 to 1, so it needs a much tighter limit.
+    assert size == pytest.approx(drawn_size, abs=0.001)
 
 
 def test_a_crate_goes_in_through_the_hoppers_top() -> None:
@@ -400,6 +402,9 @@ def test_spat_crates_are_outlined_and_fly_behind_the_hoppers_front(
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
+        ({"SPIT_EVERY": 0.0}, "must be above 0"),
+        ({"CRATE_TURN": 0.0}, "must be above 0"),
+        ({"FLIGHT": 0.002, "RISE_TIME": 0.001}, "too short to check"),
         ({"SPIT_EVERY": 5.0}, "divide the 12 s scene"),
         ({"CRATE_TURN": 2.5}, "whole number of crates"),
         ({"CRATE_TURN": 60.0}, "whole number of crates"),
@@ -415,6 +420,9 @@ def test_spat_crates_are_outlined_and_fly_behind_the_hoppers_front(
         ({"LAND": (1310.0, 542.0)}, "hidden behind"),
     ],
     ids=[
+        "zero-spit-interval",
+        "zero-gate-interval",
+        "no-flight-to-check",
         "breaks-the-loop",
         "uneven-count",
         "no-crates",

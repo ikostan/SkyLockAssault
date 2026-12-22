@@ -186,6 +186,9 @@ def check_timing() -> None:
     Raises:
         ValueError: A rule is broken.
     """
+    # First, as the checks below divide by them.
+    if SPIT_EVERY <= 0 or CRATE_TURN <= 0:
+        raise ValueError("SPIT_EVERY and CRATE_TURN must be above 0")
     spits = TEAR_PERIOD / SPIT_EVERY
     if round(spits) < 1 or not math.isclose(spits, round(spits)):
         raise ValueError("the spits must divide the 12 s scene")
@@ -215,6 +218,8 @@ def check_path() -> None:
     top = GATE_Y - FUNNEL_H - BIN_H
     left, right = HOPPER_X - BIN_HALF, HOPPER_X + BIN_HALF
     steps = round(FLIGHT / 0.005)
+    if steps < 1:
+        raise ValueError("a crate's flight is too short to check")
     for k in range(steps + 1):
         s = FLIGHT * k / steps
         xs, ys = zip(*flight_corners(s))
