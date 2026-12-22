@@ -51,22 +51,33 @@ exports only the shell page itself.
   lands, a crate drawn in the cart shows in the same place, and 0.05 s later
   the falling one goes back into the hopper behind its front; the cart's crate
   is hidden again only when the cart goes back unseen.
+- **Godot's jaw and the spat crates** (#1386): once per gear turn the logo's
+  lower jaw drops 20 logo units, at 0.95 s, and shuts by 1.85 s. Three crates
+  leave the mouth 0.2 s apart (1.02, 1.22 and 1.42 s), a quarter of their size,
+  grow to full size within 0.1 s, fly a low arc below the tear and the logo's
+  "Game engine", turning once, and land in the top of the hopper 0.93 s later.
+  Three go in per 6 s and one comes out every 2 s, so the hopper's count
+  balances. A crate has a grey outline, so it shows on the black face. It ends
+  behind the hopper's front and waits there, out of sight, until the next spit.
 - **Oil tear** (#1385): every 12 s a black drop of oil grows from the grey ring
   of the Godot logo's right eye, at 7 o'clock, hanging from its tip, which
   doesn't move while it grows; then it runs down the cheek, hangs at the face's
   lower edge, falls onto gear 1 and splashes into five droplets that fade. It is
-  drawn last, over the face and the gears; the logo itself is not changed. It is
+  drawn last, over the face and the gears; it does not change the logo. It is
   the only part on a 12 s clock (two gear turns), so the whole scene repeats every
-  12 s; the carts' 4 s, the crates' 6 s and the shutters' and the gate's 2 s
-  divide it.
+  12 s; the carts' 4 s, the crates' and the spit's 6 s and the shutters' and the
+  gate's 2 s divide it.
 
 ## One source: the generator
 
 `.github/scripts/build_loading_machine.py` writes the machine into both
-pages, between three marker pairs:
+pages, between four marker pairs:
 
 - `/* LOADING-MACHINE:CSS:START */` … `END`: the machine's CSS, in `<style>`,
   after the gears' own CSS;
+- `<!-- LOADING-MACHINE:JAW:START -->` … `END`: the logo's lower jaw, inside the
+  logo's `<svg>`: its own path with `class="godot-jaw"` added, the only change
+  to the logo;
 - `<!-- LOADING-MACHINE:SVG:START -->` … `END`: the gears `<svg>` opening tag
   (`viewBox`, width, `overflow`);
 - `<!-- LOADING-MACHINE:PARTS:START -->` … `END`: the machine's SVG, just before
@@ -89,7 +100,9 @@ the shared style, clock and layout in `style.py`:
   keyframes (#1390); each cart is drawn with the crate it carries;
 - `crates.py`: the hopper, its gate and the crates, their run timed against
   the carts in `railway_timing.py`, drawn, with their keyframes, and the crates'
-  rules (#1392).
+  rules (#1392);
+- `spit.py`: Godot's jaw and the crates he spits, timed against the hopper in
+  `crates.py` and the tear in `tear.py`, and their rules (#1386).
 
 The script itself holds the markers, the CSS check, `build_css()` and
 `build_parts()`, which put the parts together, and the command line. No file is
@@ -122,19 +135,23 @@ The tests are split the same way, one file per part:
   from the written page;
 - `tests/ci/test_loading_machine_crates.py`: hopper, gate and crates, read from
   the written page;
+- `tests/ci/test_loading_machine_spit.py`: the jaw and the spat crates, read from
+  the written page, and that nothing else in the logo changed;
 - `tests/ci/test_loading_screen_machine_browser.py`: pump, conveyor and the
   railway in the real page (Playwright);
 - `tests/ci/test_loading_screen_tear_browser.py`: oil tear and short or tall
   windows in the real page;
 - `tests/ci/test_loading_screen_crates_browser.py`: hopper and crates in the
-  real page.
+  real page;
+- `tests/ci/test_loading_screen_spit_browser.py`: the jaw and the spat crates in
+  the real page.
 
 Their shared readers are in `tests/ci/loading_machine_helpers.py` (among
 them `keyframe_track()` and `track_at()`, which follow one number through a
 written `@keyframes` rule as the browser interpolates it) and
 `tests/ci/shell_helpers.py`; the fixtures (`generator`, `pump_part`,
 `conveyor_part`, `tear_part`, `railway_part`, `railway_timing`, `crates_part`,
-`shell_page`) are in `tests/ci/conftest.py`.
+`spit_part`, `shell_page`) are in `tests/ci/conftest.py`.
 The browser tests stay directly in `tests/ci/`, as CI's browser shard runs
 `tests/ci/*.py`.
 
@@ -164,6 +181,13 @@ rule is broken:
   every 5 ms, no crate runs into the gate, touches gear 5 or cuts into the belt
   round the right roller. The gate shuts only once the crate it dropped is out
   of its reach (`gate_clear()`), and before the next crate waits on it.
+- **The spit keeps #1386's rules** (`check_timing()` and `check_path()` in
+  `spit.py`): a spit has as many crates as the gate drops until the next one,
+  the spits divide 12 s, every crate leaves while the jaw is open and lands
+  before the next spit, and the jaw never moves while the tear is on it (2.03 to
+  3.12 s, measured on the page); checked every 5 ms, a crate passes below the
+  logo's text, goes in through the hopper's top, not its side, and ends hidden
+  behind its front.
 
 ## Adding a part
 
@@ -202,7 +226,8 @@ y = 465, below the box's top). The size is fixed, not tied to the
 window, so a part drawn over the logo (the oil tear, #1385) keeps its place:
 the tear's points (`TEAR_EYE`, `TEAR_DRIP`, `TEAR_LAND`) are in the gears
 `<svg>`'s units, measured for a 1024 x 414 logo above an 829 px gears `<svg>`.
-If either size changes, measure them again;
+The same goes for `MOUTH` and `LOGO_TEXT` in `spit.py`. If either size changes,
+measure them again;
 `test_oil_tear_follows_the_face_onto_gear_1` fails first. Neither `<svg>` may
 shrink: `#loading` is a flex column, and in a window shorter than about 700 px
 it used to squeeze the logo (to 322 px high at 600 px) but not the gears, which

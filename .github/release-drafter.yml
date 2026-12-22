@@ -41,7 +41,7 @@ commitish: main  # Add this to fix the target_commitish error
 # Count published pre-releases as the last release, so a pre-release's tag is
 # never resolved again for the next draft (v0.9.131 was handed out twice).
 include-pre-releases: true
-change-template: '* $TITLE (#$NUMBER) @$AUTHOR'
+change-template: '* $CHANGE_TITLE ($CHANGE_REFERENCE) @$CHANGE_AUTHOR'
 no-changes-template: '* No changes'
 version-resolver:
   default: patch

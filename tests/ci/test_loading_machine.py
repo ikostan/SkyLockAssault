@@ -11,7 +11,8 @@ generator in step, and hold the generator to its rules: keyframe stops within
 0-100%, and motion only through the ``transform`` property, never the separate
 ``rotate`` / ``translate`` / ``scale`` properties (Chrome/Edge 90+). Each part
 of the machine has its own test file: ``test_loading_machine_pump_conveyor.py``,
-``test_loading_machine_tear.py`` and ``test_loading_machine_railway.py``.
+``test_loading_machine_tear.py``, ``test_loading_machine_railway.py``,
+``test_loading_machine_crates.py`` and ``test_loading_machine_spit.py``.
 """
 
 import re

@@ -124,3 +124,9 @@ def railway_timing() -> ModuleType:
 def crates_part() -> ModuleType:
     """The machine's hopper, gate and crates (#1392)."""
     return machine_part("crates")
+
+
+@pytest.fixture(scope="module")
+def spit_part() -> ModuleType:
+    """Godot's jaw and the crates he spits into the hopper (#1386)."""
+    return machine_part("spit")
