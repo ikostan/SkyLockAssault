@@ -210,6 +210,27 @@ def test_the_logo_only_gains_the_jaws_class(shell_file: Path) -> None:
     assert hashlib.sha256(logo.encode("utf-8")).hexdigest() == LOGO_SHA256
 
 
+@pytest.mark.parametrize("shell_file", PAGES, ids=lambda p: p.name)
+def test_jaw_drift_is_detected_and_repaired(shell_file: Path, tmp_path: Path) -> None:
+    """A stale jaw alone fails the drift check and can be regenerated."""
+    original = shell_file.read_text(encoding="utf-8")
+    jaw = marked_block(original, JAW_START, JAW_END)
+    stale_jaw = jaw.replace('class="godot-jaw"', 'class="stale-jaw"', 1)
+    assert stale_jaw != jaw
+    stale = original.replace(jaw, stale_jaw, 1)
+    copy = tmp_path / shell_file.name
+    copy.write_text(stale, encoding="utf-8")
+
+    check = run_generator("--check", copy)
+    assert check.returncode == 1, check.stderr
+    assert copy.name in check.stderr
+    assert copy.read_text(encoding="utf-8") == stale
+
+    write = run_generator(copy)
+    assert write.returncode == 0, write.stderr
+    assert copy.read_text(encoding="utf-8") == original
+
+
 # ---------------------------------------------------------------- clock
 
 
@@ -300,6 +321,19 @@ def test_a_crate_flies_one_smooth_arc_and_tumbles_once() -> None:
     assert list(turns) == sorted(turns) and turns[-1] == pytest.approx(360, abs=4)
 
 
+@pytest.mark.parametrize("elapsed", [0.025, 0.075, 0.1, 0.3, 0.6, 0.925])
+def test_flight_model_matches_the_written_animation(
+    spit_part: ModuleType, elapsed: float
+) -> None:
+    """The path validator should check the trajectory that the shell renders."""
+    delay = _delays()[0]
+    leaves = delay % animation_duration("spit")
+    # CSS rounds the keyframe percentages, rotation and easing controls.
+    assert spit_part.flight_at(elapsed) == pytest.approx(
+        _crate(leaves + elapsed, delay), abs=0.08
+    )
+
+
 def test_a_crate_goes_in_through_the_hoppers_top() -> None:
     """Once it reaches the lip's height, it is between the hopper's sides."""
     left, top, right, _ = _bin_box()
@@ -368,11 +402,14 @@ def test_spat_crates_are_outlined_and_fly_behind_the_hoppers_front(
     [
         ({"SPIT_EVERY": 5.0}, "divide the 12 s scene"),
         ({"CRATE_TURN": 2.5}, "whole number of crates"),
+        ({"CRATE_TURN": 60.0}, "whole number of crates"),
         ({"JAW_OPEN": 0.9}, "must open, then shut"),
         ({"SPIT_GAP": 0.5}, "while the jaw is open"),
         ({"SPIT_FIRST": 0.5}, "while the jaw is open"),
         ({"FLIGHT": 5.0}, "land before the next spit"),
+        ({"RISE_TIME": 0.93}, "land before the next spit"),
         ({"JAW_SHUT": 2.2}, "the tear is on it"),
+        ({"TEAR_ON_JAW": (7.0, 7.2)}, "the tear is on it"),
         ({"RISE": 150.0}, "the logo's text"),
         ({"LAND": (1240.0, 515.0)}, "the hopper's side"),
         ({"LAND": (1310.0, 542.0)}, "hidden behind"),
@@ -380,11 +417,14 @@ def test_spat_crates_are_outlined_and_fly_behind_the_hoppers_front(
     ids=[
         "breaks-the-loop",
         "uneven-count",
+        "no-crates",
         "jaw-out-of-order",
         "last-crate-too-late",
         "first-crate-too-early",
         "flight-too-long",
+        "no-descent",
         "jaw-under-the-tear",
+        "second-spit-under-the-tear",
         "through-the-text",
         "through-the-hoppers-side",
         "sticks-out-of-the-hopper",
@@ -402,6 +442,21 @@ def test_spit_rejects_broken_settings(
 
     with pytest.raises(ValueError, match=message):
         spit_part.spit()
+
+
+def test_landing_requires_room_for_the_outline(
+    spit_part: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A landing with room for the crate body alone leaves its stroke visible."""
+    _, top, _, _ = _bin_box()
+    x, _ = spit_part.LAND
+    # The 48-unit body reaches 24 units from its centre; the stroke adds 2.
+    monkeypatch.setattr(spit_part, "LAND", (x, top + 27))
+    spit_part.check_path()
+
+    monkeypatch.setattr(spit_part, "LAND", (x, top + 25))
+    with pytest.raises(ValueError, match="hidden behind the hopper's front"):
+        spit_part.check_path()
 
 
 def test_crates_per_spit_follow_the_spit_interval(
