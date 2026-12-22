@@ -316,7 +316,7 @@ def test_carts_run_behind_the_conveyor_and_the_arches(generator: ModuleType) -> 
     """
     Rails and the tunnels' insides under the carts; shutters and arches over them; then
     the conveyor (#1390). The hopper's stand and the crates go under the carts, the
-    hopper over the crates (#1392).
+    hopper over the crates (#1392) and the ones Godot spits into it (#1386).
     """
     machine = ElementTree.fromstring("\n".join(generator.build_parts()))
     layers = [group.get("class") for group in machine]
@@ -328,6 +328,7 @@ def test_carts_run_behind_the_conveyor_and_the_arches(generator: ModuleType) -> 
         "crates",
         "carts",
         "tunnels",
+        "spit-crates",
         "hopper",
         "conveyor",
         "drive",

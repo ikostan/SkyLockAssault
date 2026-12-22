@@ -8,10 +8,12 @@ Write the loading-screen machine into both web pages (#1382).
 The loading screen (``#loading`` in ``custom_shell.html`` and ``test_shell.html``)
 shows the Godot logo and, below it, five traced gears that turn once every 6 s
 (#1381). This script owns everything the gears drive, and writes it into both
-pages between three marker pairs, so the two pages can't drift apart:
+pages between four marker pairs, so the two pages can't drift apart:
 
 * ``/* LOADING-MACHINE:CSS:START */`` … ``END``: the machine's CSS, in ``<style>``,
   right after the gears' own CSS;
+* ``<!-- LOADING-MACHINE:JAW:START -->`` … ``END``: the logo's lower jaw, inside
+  the logo's ``<svg>`` (its own path, with a class added);
 * ``<!-- LOADING-MACHINE:SVG:START -->`` … ``END``: the gears ``<svg>`` opening
   tag (its ``viewBox``, size and ``overflow``);
 * ``<!-- LOADING-MACHINE:PARTS:START -->`` … ``END``: the machine's SVG, just
@@ -51,7 +53,9 @@ Parts so far:
 * #1392: a hopper over the conveyor's start, whose gate drops a crate onto the
   belt every 2 s; the crate rides to the right roller, rolls over it and drops
   into the waiting cart, which takes it into the right tunnel. Each crate's
-  run is one gear turn, so three are on their way at once.
+  run is one gear turn, so three are on their way at once;
+* #1386: once per gear turn Godot's lower jaw drops and he spits three crates
+  into the top of the hopper, as many as its gate drops until the next spit.
 
 Usage::
 
@@ -74,6 +78,7 @@ from loading_machine.conveyor import conveyor
 from loading_machine.crates import cart_crate, crates
 from loading_machine.pump import pump
 from loading_machine.railway import railway
+from loading_machine.spit import jaw_svg, spit
 from loading_machine.style import PERIOD, VIEW, WIDTH
 from loading_machine.tear import tear
 
@@ -82,6 +87,7 @@ PAGES = (REPO_ROOT / "custom_shell.html", REPO_ROOT / "test_shell.html")
 
 MARKERS = {
     "css": ("/* LOADING-MACHINE:CSS:START */", "/* LOADING-MACHINE:CSS:END */"),
+    "jaw": ("<!-- LOADING-MACHINE:JAW:START -->", "<!-- LOADING-MACHINE:JAW:END -->"),
     "svg": ("<!-- LOADING-MACHINE:SVG:START -->", "<!-- LOADING-MACHINE:SVG:END -->"),
     "parts": (
         "<!-- LOADING-MACHINE:PARTS:START -->",
@@ -90,7 +96,7 @@ MARKERS = {
 }
 """Marker pairs, by the block the script writes between them."""
 
-INDENT = {"css": " " * 10, "svg": " " * 10, "parts": " " * 12}
+INDENT = {"css": " " * 10, "jaw": " " * 10, "svg": " " * 10, "parts": " " * 12}
 """Indentation of each block, matching the lines around it."""
 
 # ---------------------------------------------------------------- blocks
@@ -107,6 +113,7 @@ def build_css() -> list[str]:
     conveyor_css, _ = conveyor()
     railway_css, *_ = railway()
     crates_css, *_ = crates()
+    spit_css, _ = spit()
     tear_css, _ = tear()
     css = [
         (
@@ -135,6 +142,7 @@ def build_css() -> list[str]:
         *conveyor_css,
         *railway_css,
         *crates_css,
+        *spit_css,
         *tear_css,
     ]
     validate_css(css)
@@ -166,6 +174,7 @@ def build_parts() -> list[str]:
     _, conveyor_svg = conveyor()
     _, under, carts, over = railway(cart_crate())
     _, stand, crate_svg, hopper = crates()
+    _, spit_svg = spit()
     _, tear_svg = tear()
     parts = (
         *pump_svg,
@@ -174,6 +183,7 @@ def build_parts() -> list[str]:
         *crate_svg,
         *carts,
         *over,
+        *spit_svg,
         *hopper,
         *conveyor_svg,
         *tear_svg,
@@ -184,8 +194,9 @@ def build_parts() -> list[str]:
         # shutters and arches, and under the conveyor, which is drawn over them.
         # The crates ride in front of the hopper's stand, out of the hopper's
         # bin and down behind a cart's body into it, so a crate in a cart shows
-        # over the rim. The tear goes last, so it is drawn over the face and the
-        # gears.
+        # over the rim. The spat crates fly over the face and the gears and end
+        # behind the hopper's front. The tear goes last, so it is drawn over the
+        # face and the gears.
         *(f"  {line}" for line in parts),
         "</g>",
     ]
@@ -193,6 +204,7 @@ def build_parts() -> list[str]:
 
 BLOCKS: dict[str, Callable[[], list[str]]] = {
     "css": build_css,
+    "jaw": jaw_svg,
     "svg": build_svg_tag,
     "parts": build_parts,
 }
@@ -258,7 +270,7 @@ def validate_css(lines: Sequence[str]) -> None:
 
 def render(page: str) -> str:
     """
-    Rewrite the three marked blocks of a page.
+    Rewrite the four marked blocks of a page.
 
     Args:
         page: The page's text.
