@@ -16,11 +16,10 @@ from playwright.sync_api import (
     Page,
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-from playwright.sync_api import (
-    expect,
-)
+from playwright.sync_api import expect
 
 from tests.gpu_detection_modal_test import get_webgl_mock_script
+from tests.scene_transition_lifecycle_test import _start_sla_ms
 from tests.test_utils import (
     ARTIFACTS_DIR,
     DEFAULT_TIMEOUT,
@@ -272,13 +271,14 @@ def _dump_failure_diagnostics(
 
 
 def test_pw_trans_01_main_menu_to_gameplay_sla(page: Page) -> None:
-    """PW-TRANS-01: Main Menu to Gameplay transition satisfies SLA (<2500ms)."""
+    """PW-TRANS-01: Main Menu to Gameplay transition stays within its time limit."""
     logs: list[dict[str, Any]] = []
     page_errors: list[str] = []
     cdp_session = None
 
     try:
         cdp_session = _setup_game_page(page, logs, page_errors)
+        sla_ms = _start_sla_ms(page, MAX_TRANSITION_SLA_MS)
         start_button = page.locator("#start-button")
         expect(start_button).to_be_visible(timeout=TEST_TIMEOUT)
 
@@ -295,10 +295,9 @@ def test_pw_trans_01_main_menu_to_gameplay_sla(page: Page) -> None:
         )
         t_duration_ms = (time.perf_counter() - t_start) * 1000.0
 
-        assert t_duration_ms < MAX_TRANSITION_SLA_MS, (
-            f"Forward transition SLA breached: {t_duration_ms:.2f}ms >= "
-            f"{MAX_TRANSITION_SLA_MS}ms"
-        )
+        assert (
+            t_duration_ms < sla_ms
+        ), f"Forward transition SLA breached: {t_duration_ms:.2f}ms >= {sla_ms}ms"
 
         _assert_single_gameplay_and_player(page, logs, start_click_idx)
         assert len(page_errors) == 0, f"Uncaught page errors: {page_errors}"
@@ -527,6 +526,7 @@ def test_pw_trans_06_lifecycle_reentry_multiple_cycles(page: Page) -> None:
 
     try:
         cdp_session = _setup_game_page(page, logs, page_errors)
+        sla_ms = _start_sla_ms(page, MAX_TRANSITION_SLA_MS)
 
         for cycle_idx in range(1, 3):
             # 1. Ensure Start button and JS bridge are ready for this cycle
@@ -560,10 +560,9 @@ def test_pw_trans_06_lifecycle_reentry_multiple_cycles(page: Page) -> None:
                 timeout_ms=TEST_TIMEOUT,
             )
             duration_ms = (time.perf_counter() - t_start) * 1000.0
-            assert duration_ms < MAX_TRANSITION_SLA_MS, (
-                f"Cycle {cycle_idx} exceeded SLA: {duration_ms:.2f}ms >= "
-                f"{MAX_TRANSITION_SLA_MS}ms"
-            )
+            assert (
+                duration_ms < sla_ms
+            ), f"Cycle {cycle_idx} exceeded SLA: {duration_ms:.2f}ms >= {sla_ms}ms"
 
             _assert_single_gameplay_and_player(page, logs, cycle_start_idx)
 

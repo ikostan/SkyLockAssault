@@ -12,6 +12,8 @@
 ## 4. Each screen's settings carry through from its _init(); the bar and label come
 ##    from overridable getters.
 ## 5. Both screens still log the same lines, word for word (PW-HOLD-01 reads the ticks lines).
+## 6. Slow web loads (#1364): the frame rate is lowered only on web and only after
+##    SLOW_LOAD_SEC, and always put back.
 ## Scene changes are stubbed on partial doubles, except in the manual-swap log test, which swaps
 ## in a dummy scene and restores the previous current scene afterwards.
 
@@ -67,6 +69,7 @@ var _loader: Control
 var _original_next_scene: String
 var _original_settings: GameSettingsResource
 var _original_current_scene: Node
+var _original_max_fps: int
 var _log: LogCapture = null
 
 
@@ -74,6 +77,7 @@ func before_each() -> void:
 	_original_next_scene = Globals.next_scene
 	_original_current_scene = get_tree().current_scene
 	_original_settings = Globals.settings
+	_original_max_fps = Engine.max_fps
 	# Silence logs unless a test captures them
 	Globals.settings = GameSettingsResource.new()
 	Globals.settings.current_log_level = 4
@@ -95,6 +99,11 @@ func after_each() -> void:
 			_loader.queue_free()
 	Globals.next_scene = _original_next_scene
 	Globals.settings = _original_settings
+	# GUT frees the loader after this. If a failed test left the cap on, freeing the loader
+	# would put the test's own limit back, so lift it first.
+	if is_instance_valid(_loader):
+		_loader._lift_slow_load_cap()
+	Engine.max_fps = _original_max_fps
 	_loader = null
 	# Undo a real manual swap: restore the previous current scene and free the dummy.
 	var current: Node = get_tree().current_scene
@@ -270,6 +279,38 @@ func test_positive_hold_waits_before_swapping() -> void:
 			HOLD_SEC - TIMING_MARGIN_SEC,
 			"The swap came %.3f s in, before the %.1f s hold." % [held_sec, HOLD_SEC]
 		)
+
+
+## A slow frame right before the hold must not shorten it (#1364). A SceneTreeTimer is charged
+## that whole frame, so at 10 FPS a 1.0 s hold ended after about 0.88 s. The clock here starts
+## when the hold is requested, with no allowance for the slow frame.
+func test_slow_frame_before_hold_does_not_shorten_it() -> void:
+	const HOLD_SEC := 0.3
+	const SLOW_FRAME_MSEC := 200
+	const TIMEOUT_MSEC := 3000
+	Globals.next_scene = ALT_TARGET_SCENE
+	_loader = _create_bare_loader(func(l: Control) -> void: l.completion_hold_sec = HOLD_SEC)
+	await _settle_as_loaded(_loader, _make_dummy_scene())
+	var swap_msecs: Array[int] = []
+	stub(_loader, "_change_scene_to_packed").to_call(
+		func(_packed: PackedScene) -> void: swap_msecs.append(Time.get_ticks_msec())
+	)
+	await get_tree().process_frame
+	OS.delay_msec(SLOW_FRAME_MSEC)
+	await get_tree().process_frame  # This frame's delta now holds the slow frame.
+	assert_gte(get_process_delta_time(), 0.1, "The test must run the hold after a slow frame.")
+
+	var start_msec := Time.get_ticks_msec()
+	_loader._change_to_next_scene()
+	while swap_msecs.is_empty() and Time.get_ticks_msec() - start_msec < TIMEOUT_MSEC:
+		await get_tree().process_frame
+
+	assert_eq(swap_msecs.size(), 1, "The swap must happen exactly once.")
+	if not swap_msecs.is_empty():
+		assert_gte(
+			swap_msecs[0] - start_msec, int(HOLD_SEC * 1000.0), "The hold must last its full time."
+		)
+
 
 ## The hold runs on real time and the failed load keeps its original destination.
 func test_completion_hold_preserves_next_request_at_slow_time_scale() -> void:
@@ -600,10 +641,15 @@ func test_loading_screen_logs_unchanged_on_failures() -> void:
 
 	_loader.resolved_next_scene = ""
 	_loader._change_to_next_scene()
-	await wait_seconds(1.1)  # The loading screen's 1.0 s hold comes first.
-	assert_eq(
-		_log.lines_matching(r"\[ERROR\] Empty next_scene - returning to main menu\.$").size(), 1
-	)
+	# The loading screen's 1.0 s hold comes first.
+	var empty_target_pattern := r"\[ERROR\] Empty next_scene - returning to main menu\.$"
+	var deadline_msec := Time.get_ticks_msec() + 5000
+	while (
+		_log.lines_matching(empty_target_pattern).is_empty()
+		and Time.get_ticks_msec() < deadline_msec
+	):
+		await get_tree().process_frame
+	assert_eq(_log.lines_matching(empty_target_pattern).size(), 1)
 	assert_eq(_log.lines_with("Empty startup scene").size(), 0)
 
 
@@ -631,6 +677,155 @@ func test_splash_screen_logs_unchanged() -> void:
 		1
 	)
 	assert_eq(_log.lines_with("(ticks:").size(), 0, "The splash screen must not log ticks lines.")
+
+
+# ==========================================================================
+# 6. SLOW WEB LOADS (#1364)
+# ==========================================================================
+
+
+## Builds a bare loader whose load is still running, [param elapsed_sec] seconds after it
+## started. Polling is off, so the test decides when the load settles.
+func _create_running_loader(is_web: bool, elapsed_sec: float) -> Control:
+	Globals.next_scene = ALT_TARGET_SCENE
+	var loader: Control = _create_bare_loader(
+		func(l: Control) -> void: stub(l, "_is_web").to_return(is_web)
+	)
+	loader.set_process(false)
+	loader.load_start_time = Time.get_ticks_msec() / 1000.0 - elapsed_sec
+	return loader
+
+
+## A slow web load lowers the frame rate, and the end of the load puts the old limit back.
+func test_slow_web_load_lowers_frame_rate_until_loaded() -> void:
+	Engine.max_fps = 60
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS, "The cap must stay on.")
+
+	_loader.is_scene_loaded = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 60, "The limit from before the cap must come back.")
+
+
+## A failed load puts the frame rate back too.
+func test_slow_web_load_restores_frame_rate_on_failure() -> void:
+	Engine.max_fps = 0
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+
+	_loader.load_failed = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 0, "0 (no limit) must come back.")
+
+
+## Removing the screen in the middle of a slow load must not leave the game at 10 FPS.
+func test_slow_web_load_restores_frame_rate_when_screen_is_removed() -> void:
+	Engine.max_fps = 0
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+
+	remove_child(_loader)
+	assert_eq(Engine.max_fps, 0)
+	add_child(_loader)  # after_each() and autofree expect it in the tree.
+	_loader.set_process(false)
+
+
+## A web load that is still within SLOW_LOAD_SEC runs at the normal frame rate.
+func test_fast_web_load_keeps_frame_rate() -> void:
+	Engine.max_fps = 0
+	_loader = _create_running_loader(true, 0.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 0)
+
+
+## Other platforms never lower the frame rate, however long the load takes.
+func test_slow_load_outside_web_keeps_frame_rate() -> void:
+	Engine.max_fps = 0
+	_loader = _create_running_loader(false, ThreadedSceneLoader.SLOW_LOAD_SEC + 60.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 0)
+
+
+## A limit that is already below the cap is not raised to it.
+func test_slow_web_load_keeps_a_lower_existing_limit() -> void:
+	Engine.max_fps = 5
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 5)
+	_loader.is_scene_loaded = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 5)
+
+
+## A limit already at the cap belongs to the caller, even if it changes before the load ends.
+func test_slow_web_load_does_not_claim_an_equal_existing_limit() -> void:
+	Engine.max_fps = ThreadedSceneLoader.SLOW_LOAD_MAX_FPS
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+
+	Engine.max_fps = 30
+	_loader.is_scene_loaded = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 30, "Settling must not restore a limit the loader never set.")
+
+
+## A limit that something else sets during a slow load is newer than the saved one, so it stays.
+func test_slow_web_load_keeps_a_limit_set_during_the_cap() -> void:
+	Engine.max_fps = 60
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+
+	Engine.max_fps = 30
+	_loader.is_scene_loaded = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 30)
+
+
+## _process() runs the check itself, so a slow load is capped with no other call.
+func test_process_applies_slow_load_cap() -> void:
+	Engine.max_fps = 0
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	await _drain_threaded_load(_loader.resolved_next_scene)
+	stub(_loader, "_poll_resource_backend").to_do_nothing()
+
+	_loader._process(0.016)
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+	_loader.load_failed = true
+	_loader._process(0.016)
+	assert_eq(Engine.max_fps, 0)
+
+
+## A load that settles during polling restores the frame rate before the same frame's swap.
+func test_process_restores_frame_rate_before_swapping_loaded_scene() -> void:
+	Engine.max_fps = 60
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	await _drain_threaded_load(_loader.resolved_next_scene)
+	stub(_loader, "_poll_resource_backend").to_do_nothing()
+	_loader._process(0.016)
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+
+	var packed := _make_dummy_scene()
+	_loader.loader_progress = 100.0
+	stub(_loader, "_poll_resource_backend").to_call(
+		func() -> void:
+			_loader.scene = packed
+			_loader.is_scene_loaded = true
+			_loader.display_target = 100.0
+	)
+	var fps_at_swap: Array[int] = []
+	stub(_loader, "_change_scene_to_packed").to_call(
+		func(_packed: PackedScene) -> void: fps_at_swap.append(Engine.max_fps)
+	)
+
+	_loader._process(0.016)
+	assert_eq(fps_at_swap, [60], "The scene should swap once at the original frame limit.")
 
 
 ## Returns the position of [param line] among the captured lines (stripped), or -1.
