@@ -35,8 +35,9 @@ if ! curl -sI -fL "$TEMPLATE_URL" > /dev/null; then
 fi
 
 echo "📥 Fetching distribution binaries from GitHub..."
-curl -fL --show-error -o "$EXE_FILE" "$EXE_URL"
-curl -fL --show-error -o "$TEMPLATE_FILE" "$TEMPLATE_URL"
+# Without --retry-all-errors, curl does not retry a reset connection (exit 56)
+curl -fL --show-error --retry 3 --retry-delay 5 --retry-all-errors -o "$EXE_FILE" "$EXE_URL"
+curl -fL --show-error --retry 3 --retry-delay 5 --retry-all-errors -o "$TEMPLATE_FILE" "$TEMPLATE_URL"
 
 echo "📥 Locating official cryptographic verification manifest..."
 TARGET_MANIFEST="GODOT_TARGET_SUMS.txt"
