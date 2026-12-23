@@ -32,8 +32,8 @@ from tests.test_utils import (
 MAX_TRANSITION_SLA_MS = 3500.0  # Raised from 2500.0 for CI/WASM overhead
 
 # PW-TRANS-01 limits. Without a GPU, drawing slows down the threaded build's
-# loader, and the loading screen only steps in after 1.5 s (#1364), so that build
-# gets a higher limit.
+# loader, and the loading screen only steps in after 1.5 s (#1364), so that
+# build gets a higher limit.
 START_SLA_MS = 2500.0
 START_SLA_THREADED_MS = 5000.0
 
