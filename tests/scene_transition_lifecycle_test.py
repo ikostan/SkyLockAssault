@@ -31,6 +31,11 @@ from tests.test_utils import (
 
 MAX_TRANSITION_SLA_MS = 3500.0  # Raised from 2500.0 for CI/WASM overhead
 
+# PW-TRANS-01 limits. Without a GPU, drawing slows down the threaded build's loader, and the
+# loading screen only steps in after 1.5 s (#1364), so that build gets a higher limit.
+START_SLA_MS = 2500.0
+START_SLA_THREADED_MS = 5000.0
+
 
 def _has_log(logs: list[dict[str, str]], keyword: str) -> bool:
     """Check if any log entry contains the specified keyword."""
@@ -56,6 +61,22 @@ def _main_menu_ready_predicate(text: str) -> bool:
     return (
         "exposed main menu callbacks to js" in t or "quitdialog signals connected" in t
     )
+
+
+def _start_sla_ms(page: Page) -> float:
+    """Return PW-TRANS-01's limit for the build under test.
+
+    Only a build with thread support has Emscripten's PThread code in index.js. A
+    script that can't be read is an error, so the limit is never picked by accident.
+    """
+    threaded = page.evaluate("""async () => {
+            const response = await fetch('index.js');
+            if (!response.ok) {
+                throw new Error(`index.js: HTTP ${response.status}`);
+            }
+            return (await response.text()).includes('PThread');
+        }""")
+    return START_SLA_THREADED_MS if threaded else START_SLA_MS
 
 
 def _setup_mock_page(page: Page, logs: list[dict[str, str]]) -> Any:
@@ -166,7 +187,8 @@ def _save_coverage(cdp_session: Any, test_id: str) -> None:
 def test_pw_trans_01_main_menu_to_gameplay_lifecycle_sla(page: Page) -> None:
     """
     PW-TRANS-01: Main Menu to active Gameplay transition completes cleanly
-    within the <= 2500 ms performance contract SLA without uncaught errors.
+    within its performance limit without uncaught errors: 2500 ms, or 5000 ms on a
+    build with thread support (#1364).
     """
     logs: list[dict[str, str]] = []
     page_errors: list[str] = []
@@ -175,6 +197,7 @@ def test_pw_trans_01_main_menu_to_gameplay_lifecycle_sla(page: Page) -> None:
 
     try:
         cdp_session = _setup_mock_page(page, logs)
+        sla_ms = _start_sla_ms(page)
 
         page.wait_for_selector("#start-button", state="visible", timeout=TEST_TIMEOUT)
         page.wait_for_function(
@@ -198,9 +221,9 @@ def test_pw_trans_01_main_menu_to_gameplay_lifecycle_sla(page: Page) -> None:
         transition_duration_ms = (time.perf_counter() - t_start) * 1000
 
         # Functional and Performance SLA Assertions
-        assert transition_duration_ms < 2500.0, (
+        assert transition_duration_ms < sla_ms, (
             f"Transition SLA violated: took {transition_duration_ms:.2f} ms "
-            "(limit: 2500 ms)"
+            f"(limit: {sla_ms:.0f} ms)"
         )
         assert (
             len(page_errors) == 0

@@ -16,6 +16,10 @@
 ##      [method _change_to_next_scene], which clears [member Globals.next_scene], waits for the
 ##      optional completion hold and swaps in the next scene (or a direct-load fallback).
 ##
+## On web, a load that is still running after [constant SLOW_LOAD_SEC] lowers the frame rate
+## until it settles ([method _update_slow_load_cap], #1364): when drawing takes all of the
+## browser's time, the threaded loader hardly runs, and a load of under 1 s takes over 20 s.
+##
 ## Subclasses don't override any logic: they set the settings below in [method Object._init].
 ## Settings must be set there (not in _ready()), because [method _ready] already uses them.
 ##
@@ -51,6 +55,10 @@ extends Control
 const DEFAULT_STARTUP_SCENE := "res://scenes/main_menu.tscn"
 ## The bar must reach this value before the router may change the scene.
 const TRANSITION_PROGRESS_THRESHOLD: float = 99.9
+## Seconds a web load may take before the frame rate is lowered. Normal loads finish sooner.
+const SLOW_LOAD_SEC: float = 1.5
+## Frame rate limit while a slow web load is running.
+const SLOW_LOAD_MAX_FPS: int = 10
 
 ## How fast the bar moves toward [member display_target], in percent per second.
 @export_range(0.0, 500.0, 0.1, "or_greater") var presentation_speed: float:
@@ -104,6 +112,9 @@ var load_failed: bool = false  # True once the request or the load failed.
 var transitioning: bool = false  # Locks the router so the scene changes only once.
 
 var _presentation_speed: float = 50.0
+var _is_web_build: bool = false  # Cached in _ready(); only web builds lower the frame rate.
+var _slow_load_cap_active: bool = false  # True while the frame rate is lowered.
+var _original_max_fps: int = 0  # Engine.max_fps from before the cap, put back afterwards.
 
 @onready var progress_bar: ProgressBar = _get_progress_bar()
 @onready var label: Label = _get_label()  # null when unused and absent (no label_prefix).
@@ -111,13 +122,20 @@ var _presentation_speed: float = 50.0
 
 func _ready() -> void:
 	load_start_time = Time.get_ticks_msec() / 1000.0
+	_is_web_build = _is_web()
 	_start_load()
 
 
 func _process(delta: float) -> void:
 	_poll_resource_backend()
+	_update_slow_load_cap()
 	_update_presentation_handler(delta)
 	_evaluate_transition_router()
+
+
+## Puts the frame rate back if the screen is removed while a slow load is still running.
+func _exit_tree() -> void:
+	_lift_slow_load_cap()
 
 
 ## Step 1: resolves [member resolved_next_scene] and requests it from the threaded loader.
@@ -185,6 +203,40 @@ func _poll_resource_backend() -> void:
 			_mark_load_failed("Loading failed or invalid.")
 
 
+## Lowers the frame rate to [constant SLOW_LOAD_MAX_FPS] once a web load has been running for
+## [constant SLOW_LOAD_SEC], and puts it back as soon as the load has settled. The idle time
+## between frames is what lets the threaded loader finish (#1364).
+func _update_slow_load_cap() -> void:
+	if is_scene_loaded or load_failed:
+		_lift_slow_load_cap()
+		return
+	if not _is_web_build or _slow_load_cap_active:
+		return
+
+	var elapsed_time: float = (Time.get_ticks_msec() / 1000.0) - load_start_time
+	if elapsed_time < SLOW_LOAD_SEC:
+		return
+	# A lower limit that is already set helps the loader even more, so leave it alone.
+	if Engine.max_fps > 0 and Engine.max_fps <= SLOW_LOAD_MAX_FPS:
+		return
+
+	_original_max_fps = Engine.max_fps
+	_slow_load_cap_active = true
+	Engine.max_fps = SLOW_LOAD_MAX_FPS
+	Globals.log_message(
+		"Slow load: frame rate limited to %d until it finishes." % SLOW_LOAD_MAX_FPS,
+		Globals.LogLevel.DEBUG
+	)
+
+
+## Restores the frame rate limit from before the cap. Does nothing when no cap is active.
+func _lift_slow_load_cap() -> void:
+	if not _slow_load_cap_active:
+		return
+	_slow_load_cap_active = false
+	Engine.max_fps = _original_max_fps
+
+
 ## Step 3: steps the bar linearly toward [member display_target] and updates the label.
 func _update_presentation_handler(delta: float) -> void:
 	loader_progress = move_toward(loader_progress, display_target, presentation_speed * delta)
@@ -228,9 +280,7 @@ func _change_to_next_scene() -> void:
 
 	if completion_hold_sec > 0.0:
 		# Pause at 100% so the player clearly sees completion.
-		# ignore_time_scale = true forces the timer to use OS time, so CI lag spikes can't
-		# resolve it early.
-		await get_tree().create_timer(completion_hold_sec, true, false, true).timeout
+		await _wait_completion_hold()
 
 	if target_path.is_empty():
 		Globals.log_message(empty_target_message, empty_target_log_level)
@@ -248,6 +298,16 @@ func _change_to_next_scene() -> void:
 		_swap_in_scene_manually(scene)
 	else:
 		_change_scene_to_packed(scene)
+
+
+## Waits [member completion_hold_sec] of real time, whatever the time scale.
+## Reads the clock instead of using a [SceneTreeTimer]: a timer is charged the whole delta of
+## the frame it is created in, so after a slow frame the hold would end early (#1364).
+func _wait_completion_hold() -> void:
+	var tree: SceneTree = get_tree()
+	var hold_end_msec: int = Time.get_ticks_msec() + ceili(completion_hold_sec * 1000.0)
+	while Time.get_ticks_msec() < hold_end_msec:
+		await tree.process_frame
 
 
 ## Logs [param message] as ERROR, sets [member load_failed] and pushes the bar to the end;
@@ -290,6 +350,11 @@ func _get_label() -> Label:
 	if label_prefix.is_empty():
 		return get_node_or_null(label_path) as Label
 	return get_node(label_path)
+
+
+## Returns true in a web build. A separate method so tests can run the web branch.
+func _is_web() -> bool:
+	return OSWrapper.new().has_feature("web")
 
 
 ## Requests a threaded load of [param path] and returns the loader's result. A separate method
