@@ -55,3 +55,22 @@ def test_binary_download_fails_when_stalled(output: str) -> None:
     for option, value in (("--speed-time", "30"), ("--speed-limit", "1024")):
         assert option in args, f"{output}: curl has no {option}"
         assert args[args.index(option) + 1] == value
+
+
+@pytest.mark.parametrize("output", ["$EXE_FILE", "$TEMPLATE_FILE"])
+def test_binary_download_waits_five_seconds_between_retries(output: str) -> None:
+    """Keep a predictable pause before retrying a failed download."""
+    args = _download_args(output)
+    assert "--retry-delay" in args, f"{output}: curl has no --retry-delay"
+    assert args[args.index("--retry-delay") + 1] == "5"
+
+
+@pytest.mark.parametrize("output", ["$EXE_FILE", "$TEMPLATE_FILE"])
+def test_binary_download_does_not_request_resume(output: str) -> None:
+    """Keep retries independent of any partial archive on disk."""
+    resume_options = [
+        arg
+        for arg in _download_args(output)
+        if arg.startswith(("-C", "--continue-at=")) or arg == "--continue-at"
+    ]
+    assert not resume_options, f"{output}: curl requests resume via {resume_options}"
