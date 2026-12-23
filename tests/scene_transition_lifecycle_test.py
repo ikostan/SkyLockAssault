@@ -32,8 +32,8 @@ from tests.test_utils import (
 MAX_TRANSITION_SLA_MS = 3500.0  # Raised from 2500.0 for CI/WASM overhead
 
 # Limits for starting a game. Without a GPU, drawing slows down the threaded
-# build's loader, and the loading screen only steps in after 1.5 s (#1364), so that
-# build gets a higher limit.
+# build's loader, and the frame rate cap that helps it starts only after
+# SLOW_LOAD_SEC (1.5 s, #1364). The higher limit allows for that slowdown.
 START_SLA_MS = 2500.0
 START_SLA_THREADED_MS = 5000.0
 
