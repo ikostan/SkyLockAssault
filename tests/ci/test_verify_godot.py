@@ -6,8 +6,9 @@
 Regression guards for the Godot downloads in verify_godot.sh (#1394).
 
 The script downloads the Godot executable and the 1.2 GB export templates in the
-CI checks and in the itch.io deploy. A dropped connection must be retried, not
-fail the whole job. These tests read the script; they download nothing.
+CI checks and in the itch.io deploy. A dropped or stalled connection must be
+retried, not fail or hang the whole job. These tests read the script; they
+download nothing.
 """
 
 import pathlib
@@ -44,3 +45,13 @@ def test_binary_download_retries_dropped_connection(output: str) -> None:
     assert args[args.index("--retry") + 1] == "3"
     # curl's --retry alone does not cover a connection reset (exit 56).
     assert "--retry-all-errors" in args, f"{output}: curl has no --retry-all-errors"
+
+
+@pytest.mark.parametrize("output", ["$EXE_FILE", "$TEMPLATE_FILE"])
+def test_binary_download_fails_when_stalled(output: str) -> None:
+    """Verify a download stalled for 30 s fails, so that curl retries it."""
+    args = _download_args(output)
+    # Without these, curl waits on a silent connection until the job times out.
+    for option, value in (("--speed-time", "30"), ("--speed-limit", "1024")):
+        assert option in args, f"{output}: curl has no {option}"
+        assert args[args.index(option) + 1] == value
