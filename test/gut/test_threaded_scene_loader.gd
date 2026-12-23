@@ -763,6 +763,18 @@ func test_slow_web_load_keeps_a_lower_existing_limit() -> void:
 	assert_eq(Engine.max_fps, 5)
 
 
+## A limit already at the cap belongs to the caller, even if it changes before the load ends.
+func test_slow_web_load_does_not_claim_an_equal_existing_limit() -> void:
+	Engine.max_fps = ThreadedSceneLoader.SLOW_LOAD_MAX_FPS
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+
+	Engine.max_fps = 30
+	_loader.is_scene_loaded = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 30, "Settling must not restore a limit the loader never set.")
+
+
 ## _process() runs the check itself, so a slow load is capped with no other call.
 func test_process_applies_slow_load_cap() -> void:
 	Engine.max_fps = 0
@@ -775,6 +787,32 @@ func test_process_applies_slow_load_cap() -> void:
 	_loader.load_failed = true
 	_loader._process(0.016)
 	assert_eq(Engine.max_fps, 0)
+
+
+## A load that settles during polling restores the frame rate before the same frame's swap.
+func test_process_restores_frame_rate_before_swapping_loaded_scene() -> void:
+	Engine.max_fps = 60
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	await _drain_threaded_load(_loader.resolved_next_scene)
+	stub(_loader, "_poll_resource_backend").to_do_nothing()
+	_loader._process(0.016)
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+
+	var packed := _make_dummy_scene()
+	_loader.loader_progress = 100.0
+	stub(_loader, "_poll_resource_backend").to_call(
+		func() -> void:
+			_loader.scene = packed
+			_loader.is_scene_loaded = true
+			_loader.display_target = 100.0
+	)
+	var fps_at_swap: Array[int] = []
+	stub(_loader, "_change_scene_to_packed").to_call(
+		func(_packed: PackedScene) -> void: fps_at_swap.append(Engine.max_fps)
+	)
+
+	_loader._process(0.016)
+	assert_eq(fps_at_swap, [60], "The scene should swap once at the original frame limit.")
 
 
 ## Returns the position of [param line] among the captured lines (stripped), or -1.
