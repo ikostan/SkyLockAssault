@@ -12,6 +12,8 @@ const LOADING_SCREEN_PATH: String = "res://scenes/loading_screen.tscn"
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
 const EPSILON: float = 0.001
 const MAX_POLL_FRAMES: int = 120
+## How long a test waits for a scene change; well above the loading screen's 1.0 s hold.
+const SCENE_CHANGE_TIMEOUT_MSEC: int = 5000
 
 var _original_next_scene: String
 var _original_current_scene: Node
@@ -50,6 +52,18 @@ func _create_loader() -> Control:
 	var scene: PackedScene = load(LOADING_SCREEN_PATH) as PackedScene
 	var loader: Control = auto_free(scene.instantiate()) as Control
 	return loader
+
+
+## Waits until the scene at [param path] is the current scene, or until
+## SCENE_CHANGE_TIMEOUT_MSEC has passed. The completion hold runs on the real clock, so a
+## fixed SceneTreeTimer, which is charged the frame it is created in, could end before it.
+func _wait_for_current_scene(path: String) -> void:
+	var deadline_msec: int = Time.get_ticks_msec() + SCENE_CHANGE_TIMEOUT_MSEC
+	while Time.get_ticks_msec() < deadline_msec:
+		var current: Node = get_tree().current_scene
+		if is_instance_valid(current) and current.scene_file_path == path:
+			return
+		await get_tree().process_frame
 
 
 # --- SECTION 1: INITIALIZATION GUARDS (LS-INIT) ---
@@ -243,9 +257,8 @@ func test_ls_trans_03_scene_swap_and_completion_hold() -> void:
 	# Loader remains in tree during the 1.0s completion hold
 	assert_bool(loader.is_inside_tree()).is_true()
 
-	# Wait for the 1.0s hold delay + frame settlement
-	await get_tree().create_timer(1.1).timeout
-	await await_idle_frame()
+	# Wait for the 1.0s hold to end and the swap to run
+	await _wait_for_current_scene(MAIN_MENU_PATH)
 
 	assert_object(get_tree().current_scene).is_not_null()
 	assert_str(get_tree().current_scene.scene_file_path).is_equal(MAIN_MENU_PATH)
@@ -365,7 +378,7 @@ func test_ls_fallback_02_empty_path_recovery_to_main_menu() -> void:
 	assert_str(Globals.next_scene).is_empty()
 
 
-## LS-FALLBACK-03 | Await 1.0s completion timer to execute empty target_path recovery (lines 116-118).
+## LS-FALLBACK-03 | Await the 1.0s hold to execute empty target_path recovery.
 func test_ls_fallback_03_empty_path_coroutine_execution() -> void:
 	Globals.next_scene = ""
 	var loader: Control = _create_loader()
@@ -374,14 +387,15 @@ func test_ls_fallback_03_empty_path_coroutine_execution() -> void:
 
 	loader._change_to_next_scene()
 
-	# Await past the 1.0s timer to execute post-yield recovery lines
-	await get_tree().create_timer(1.1).timeout
-	await await_idle_frame()
+	# Await past the 1.0s hold to execute post-yield recovery lines
+	await _wait_for_current_scene(MAIN_MENU_PATH)
 
+	assert_object(get_tree().current_scene).is_not_null()
+	assert_str(get_tree().current_scene.scene_file_path).is_equal(MAIN_MENU_PATH)
 	assert_str(Globals.next_scene).is_empty()
 
 
-## LS-FALLBACK-04 | Await 1.0s completion timer to execute direct loading fallback (lines 121-123).
+## LS-FALLBACK-04 | Await the 1.0s hold to execute direct loading fallback.
 func test_ls_fallback_04_direct_load_coroutine_execution() -> void:
 	Globals.next_scene = MAIN_MENU_PATH
 	var loader: Control = _create_loader()
@@ -393,8 +407,9 @@ func test_ls_fallback_04_direct_load_coroutine_execution() -> void:
 
 	loader._change_to_next_scene()
 
-	# Await past the 1.0s timer to execute post-yield fallback lines
-	await get_tree().create_timer(1.1).timeout
-	await await_idle_frame()
+	# Await past the 1.0s hold to execute post-yield fallback lines
+	await _wait_for_current_scene(MAIN_MENU_PATH)
 
+	assert_object(get_tree().current_scene).is_not_null()
+	assert_str(get_tree().current_scene.scene_file_path).is_equal(MAIN_MENU_PATH)
 	assert_str(Globals.next_scene).is_empty()

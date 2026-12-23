@@ -99,6 +99,10 @@ func after_each() -> void:
 			_loader.queue_free()
 	Globals.next_scene = _original_next_scene
 	Globals.settings = _original_settings
+	# GUT frees the loader after this. If a failed test left the cap on, freeing the loader
+	# would put the test's own limit back, so lift it first.
+	if is_instance_valid(_loader):
+		_loader._lift_slow_load_cap()
 	Engine.max_fps = _original_max_fps
 	_loader = null
 	# Undo a real manual swap: restore the previous current scene and free the dummy.
@@ -637,10 +641,15 @@ func test_loading_screen_logs_unchanged_on_failures() -> void:
 
 	_loader.resolved_next_scene = ""
 	_loader._change_to_next_scene()
-	await wait_seconds(1.1)  # The loading screen's 1.0 s hold comes first.
-	assert_eq(
-		_log.lines_matching(r"\[ERROR\] Empty next_scene - returning to main menu\.$").size(), 1
-	)
+	# The loading screen's 1.0 s hold comes first.
+	var empty_target_pattern := r"\[ERROR\] Empty next_scene - returning to main menu\.$"
+	var deadline_msec := Time.get_ticks_msec() + 5000
+	while (
+		_log.lines_matching(empty_target_pattern).is_empty()
+		and Time.get_ticks_msec() < deadline_msec
+	):
+		await get_tree().process_frame
+	assert_eq(_log.lines_matching(empty_target_pattern).size(), 1)
 	assert_eq(_log.lines_with("Empty startup scene").size(), 0)
 
 
