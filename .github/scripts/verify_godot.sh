@@ -37,11 +37,12 @@ fi
 echo "📥 Fetching distribution binaries from GitHub..."
 # Without --retry-all-errors, curl does not retry a reset connection (exit 56)
 # --speed-time/--speed-limit: a download stalled for 30 s fails, so it is retried too
+# --connect-timeout: the same for a connection that hangs before the download starts
 # No "-C -": with --retry, curl 8.5.0 (ubuntu-24.04) still restarts from zero
 curl -fL --show-error --retry 3 --retry-delay 5 --retry-all-errors \
-    --speed-time 30 --speed-limit 1024 -o "$EXE_FILE" "$EXE_URL"
+    --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o "$EXE_FILE" "$EXE_URL"
 curl -fL --show-error --retry 3 --retry-delay 5 --retry-all-errors \
-    --speed-time 30 --speed-limit 1024 -o "$TEMPLATE_FILE" "$TEMPLATE_URL"
+    --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o "$TEMPLATE_FILE" "$TEMPLATE_URL"
 
 echo "📥 Locating official cryptographic verification manifest..."
 TARGET_MANIFEST="GODOT_TARGET_SUMS.txt"
