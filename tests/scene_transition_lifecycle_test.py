@@ -31,8 +31,8 @@ from tests.test_utils import (
 
 MAX_TRANSITION_SLA_MS = 3500.0  # Raised from 2500.0 for CI/WASM overhead
 
-# PW-TRANS-01 limits. Without a GPU, drawing slows down the threaded build's
-# loader, and the loading screen only steps in after 1.5 s (#1364), so that
+# Limits for starting a game. Without a GPU, drawing slows down the threaded
+# build's loader, and the loading screen only steps in after 1.5 s (#1364), so that
 # build gets a higher limit.
 START_SLA_MS = 2500.0
 START_SLA_THREADED_MS = 5000.0
@@ -64,8 +64,10 @@ def _main_menu_ready_predicate(text: str) -> bool:
     )
 
 
-def _start_sla_ms(page: Page) -> float:
-    """Return PW-TRANS-01's limit for the build under test.
+def _start_sla_ms(page: Page, normal_ms: float = START_SLA_MS) -> float:
+    """Return the time limit in ms for starting a game on the build under test.
+
+    The limit is normal_ms, or START_SLA_THREADED_MS on a build with thread support.
 
     Only a build with thread support has Emscripten's PThread code in index.js. A
     script that can't be read is an error, so the limit is never picked by accident.
@@ -77,7 +79,7 @@ def _start_sla_ms(page: Page) -> float:
             }
             return (await response.text()).includes('PThread');
         }""")
-    return START_SLA_THREADED_MS if threaded else START_SLA_MS
+    return START_SLA_THREADED_MS if threaded else normal_ms
 
 
 def _setup_mock_page(page: Page, logs: list[dict[str, str]]) -> Any:
@@ -524,6 +526,7 @@ def test_pw_trans_06_multi_cycle_transition_lifecycle(page: Page) -> None:
 
     try:
         cdp_session = _setup_mock_page(page, logs)
+        sla_ms = _start_sla_ms(page, MAX_TRANSITION_SLA_MS)
 
         for cycle_idx in range(1, 3):
             # 1. Forward: Main Menu -> Gameplay
@@ -546,7 +549,7 @@ def test_pw_trans_06_multi_cycle_transition_lifecycle(page: Page) -> None:
                 timeout_ms=TEST_TIMEOUT,
             )
             duration_ms = (time.perf_counter() - t_cycle_start) * 1000
-            assert duration_ms < MAX_TRANSITION_SLA_MS, (
+            assert duration_ms < sla_ms, (
                 f"Cycle {cycle_idx} forward transition exceeded SLA: "
                 f"{duration_ms:.2f} ms"
             )

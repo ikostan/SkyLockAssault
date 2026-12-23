@@ -775,6 +775,19 @@ func test_slow_web_load_does_not_claim_an_equal_existing_limit() -> void:
 	assert_eq(Engine.max_fps, 30, "Settling must not restore a limit the loader never set.")
 
 
+## A limit that something else sets during a slow load is newer than the saved one, so it stays.
+func test_slow_web_load_keeps_a_limit_set_during_the_cap() -> void:
+	Engine.max_fps = 60
+	_loader = _create_running_loader(true, ThreadedSceneLoader.SLOW_LOAD_SEC + 1.0)
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, ThreadedSceneLoader.SLOW_LOAD_MAX_FPS)
+
+	Engine.max_fps = 30
+	_loader.is_scene_loaded = true
+	_loader._update_slow_load_cap()
+	assert_eq(Engine.max_fps, 30)
+
+
 ## _process() runs the check itself, so a slow load is capped with no other call.
 func test_process_applies_slow_load_cap() -> void:
 	Engine.max_fps = 0

@@ -37,6 +37,7 @@ def export_page(browser_instance: Browser) -> Iterator[Page]:
 def test_start_sla_matches_export(
     export_page: Page, script: str, expected_ms: float
 ) -> None:
+    """PThread in index.js selects the threaded limit; without it, the normal one."""
     export_page.route(
         EXPORT_URL + "index.js",
         lambda route: route.fulfill(content_type="application/javascript", body=script),
@@ -46,6 +47,7 @@ def test_start_sla_matches_export(
 
 
 def test_start_sla_rejects_missing_export_script(export_page: Page) -> None:
+    """A missing index.js raises an error instead of choosing a limit."""
     export_page.route(
         EXPORT_URL + "index.js",
         lambda route: route.fulfill(status=404, body="PThread"),

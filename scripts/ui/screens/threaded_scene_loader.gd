@@ -229,12 +229,14 @@ func _update_slow_load_cap() -> void:
 	)
 
 
-## Restores the frame rate limit from before the cap. Does nothing when no cap is active.
+## Restores the frame rate limit from before the cap. Does nothing when no cap is active, or
+## when something else has changed the limit in the meantime: the newer limit is kept.
 func _lift_slow_load_cap() -> void:
 	if not _slow_load_cap_active:
 		return
 	_slow_load_cap_active = false
-	Engine.max_fps = _original_max_fps
+	if Engine.max_fps == SLOW_LOAD_MAX_FPS:
+		Engine.max_fps = _original_max_fps
 
 
 ## Step 3: steps the bar linearly toward [member display_target] and updates the label.

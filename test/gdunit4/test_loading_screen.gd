@@ -54,16 +54,22 @@ func _create_loader() -> Control:
 	return loader
 
 
-## Waits until the scene at [param path] is the current scene, or until
-## SCENE_CHANGE_TIMEOUT_MSEC has passed. The completion hold runs on the real clock, so a
+## Waits until a new scene from [param path] is the current scene, or until
+## SCENE_CHANGE_TIMEOUT_MSEC has passed. The scene that was current before the test doesn't
+## count, so a test can't pass without its own scene change. The completion hold runs on the real clock, so a
 ## fixed SceneTreeTimer, which is charged the frame it is created in, could end before it.
 func _wait_for_current_scene(path: String) -> void:
 	var deadline_msec: int = Time.get_ticks_msec() + SCENE_CHANGE_TIMEOUT_MSEC
 	while Time.get_ticks_msec() < deadline_msec:
 		var current: Node = get_tree().current_scene
-		if is_instance_valid(current) and current.scene_file_path == path:
+		if (
+			is_instance_valid(current)
+			and current != _original_current_scene
+			and current.scene_file_path == path
+		):
 			return
 		await get_tree().process_frame
+	fail("No new scene from '%s' within %d ms." % [path, SCENE_CHANGE_TIMEOUT_MSEC])
 
 
 # --- SECTION 1: INITIALIZATION GUARDS (LS-INIT) ---
