@@ -36,6 +36,7 @@ jobs:
           ignore-unfixed: true  # Ignore vulns without fixes available
 
       - name: "Upload Trivy scan results to GitHub Security tab"
+        timeout-minutes: 3
         # Pinned to CodeQL upload-sarif v3 for security stability; refresh periodically
         uses: "github/codeql-action/upload-sarif@486fec2a3ea2626afcd8c7e9208b4f515078dd7e"
         if: "always()"  # Upload even if scan fails

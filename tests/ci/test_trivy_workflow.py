@@ -41,12 +41,10 @@ def _find_step(steps: list[dict[str, Any]], name: str) -> dict[str, Any]:
 
 def _find_sarif_report(trivy_steps: list[dict[str, Any]]) -> dict[str, Any]:
     """Find the Trivy SARIF report step."""
-    try:
-        return next(
-            step for step in trivy_steps if step["with"].get("format") == "sarif"
-        )
-    except StopIteration:
-        raise AssertionError("SARIF report step not found") from None
+    for step in trivy_steps:
+        if step["with"].get("format") == "sarif":
+            return step
+    raise AssertionError("SARIF report step not found")
 
 
 def test_trivy_checks_out_the_triggering_commit(workflow: dict[str, Any]) -> None:
@@ -69,6 +67,16 @@ def test_secret_gate_runs_after_checkout_despite_prior_failures(
 
     assert checkout["id"] == "checkout"
     assert gate["if"] == "!cancelled() && steps.checkout.outcome == 'success'"
+
+
+def test_sarif_upload_has_timeout(workflow: dict[str, Any]) -> None:
+    """The SARIF upload cannot consume the whole job timeout."""
+    upload = _find_step(
+        workflow["jobs"]["security-scan"]["steps"],
+        "Upload Trivy scan results to GitHub Security tab",
+    )
+
+    assert upload["timeout-minutes"] == 3
 
 
 def test_trivy_is_pinned(trivy_steps: list[dict[str, Any]]) -> None:
