@@ -168,9 +168,14 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
     unzip_index = next(
         i for i, step in enumerate(steps) if "unzip butler.zip" in step.get("run", "")
     )
-    execute_index = next(
-        i for i, step in enumerate(steps) if "./butler/butler" in step.get("run", "")
-    )
+    try:
+        execute_index = next(
+            i
+            for i, step in enumerate(steps)
+            if "./butler/butler" in step.get("run", "")
+        )
+    except StopIteration:
+        pytest.fail("expected a Butler execution step")
     assert verify_index < unzip_index < execute_index
 
     data = b"test archive"
