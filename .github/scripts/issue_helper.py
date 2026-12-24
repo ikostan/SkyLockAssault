@@ -245,7 +245,9 @@ class Helper:
             or parent["number"] == number
             or type_from_title(parent["title"]) != "EPIC"
         ):
-            return [f"Parent epic #{numbers[0]} is not an epic. Correct the **Parent epic** field."]
+            return [
+                f"Parent epic #{numbers[0]} is not an epic. Correct the **Parent epic** field."
+            ]
         self.link(
             f"issues/{parent['number']}/sub_issues",
             {"sub_issue_id": issue["id"]},
