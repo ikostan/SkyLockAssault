@@ -542,6 +542,34 @@ def test_weekly_removes_only_obsolete_completion_comments():
     assert issue_helper.COMPLETION_NOTE not in github.writes[0][2]["body"]
 
 
+def test_weekly_deletes_stale_blocker_comment():
+    """A closed blocker no longer warrants an ordinary issue's helper comment."""
+    github = FakeGitHub(
+        make_issue(1, body="Blocked by #11."),
+        make_issue(11, state="closed"),
+    )
+    github.comments[1] = [bot_comment('The text says "blocked by" #11.')]
+    run(github)
+    assert github.writes == [("DELETE", "issues/comments/77", None)]
+
+
+def test_weekly_preserves_ordinary_comments_with_current_notes():
+    """Weekly cleanup neither updates valid notes nor deletes milestone notes."""
+    milestone = {"number": 5, "title": "Milestone 9: Full"}
+    github = FakeGitHub(
+        make_issue(1, body="Blocked by #11."),
+        make_issue(2, body="Blocked by #12.", milestone=milestone),
+        make_issue(3, body="Blocked by #11."),
+        make_issue(11),
+        make_issue(12, state="closed"),
+        *[make_issue(n, milestone=milestone) for n in range(20, 27)],
+    )
+    github.comments[1] = [bot_comment("Previous blocker note")]
+    github.comments[2] = [bot_comment("Previous milestone and blocker notes")]
+    run(github)
+    assert not github.writes
+
+
 def test_weekly_run_continues_after_permission_lookup_failure():
     """An authorization error fails the run without blocking other issues."""
     github = FakeGitHub(

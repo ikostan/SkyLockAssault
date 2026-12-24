@@ -332,12 +332,12 @@ class Helper:
             ),
             None,
         )
-        if cleanup_only and (
-            existing is None or COMPLETION_NOTE not in existing["body"]
-        ):
+        if cleanup_only and existing is None:
             return
         if milestone_issue is not None:
             notes = notes + self.milestone_note(milestone_issue)
+        if cleanup_only and notes and COMPLETION_NOTE not in existing["body"]:
+            return
         body = "\n".join([MARKER, "**Issue helper**", ""] + [f"- {n}" for n in notes])
         if notes and existing is None:
             self.github.write("POST", f"issues/{number}/comments", {"body": body})
