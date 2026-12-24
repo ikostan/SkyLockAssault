@@ -69,17 +69,13 @@ class FakeGitHub(issue_helper.GitHub):
         if method != "GET":
             self.writes.append((method, path, data))
             return {} if self.ignore_type else dict(data or {})
+        return self._get(path)
+
+    def _get(self, path):
+        """Answer a read request."""
         path, _, query = path.partition("?")
         if path == "issues":
-            found = [i for i in self.stored.values() if i["state"] == "open"]
-            wanted = [p[10:] for p in query.split("&") if p.startswith("milestone=")]
-            if wanted:
-                found = [
-                    i
-                    for i in found
-                    if i["milestone"] and str(i["milestone"]["number"]) == wanted[0]
-                ]
-            return found
+            return self._open_issues(query)
         parts = path.split("/")
         number = int(parts[1])
         if len(parts) == 2:
@@ -89,6 +85,18 @@ class FakeGitHub(issue_helper.GitHub):
         if parts[2] == "comments":
             return self.comments.get(number, [])
         return [{"number": n} for n in self.linked.get(number, [])]
+
+    def _open_issues(self, query):
+        """Return open issues, optionally filtered by milestone."""
+        found = [i for i in self.stored.values() if i["state"] == "open"]
+        wanted = [p[10:] for p in query.split("&") if p.startswith("milestone=")]
+        if wanted:
+            found = [
+                i
+                for i in found
+                if i["milestone"] and str(i["milestone"]["number"]) == wanted[0]
+            ]
+        return found
 
 
 def run(github, number=None):
