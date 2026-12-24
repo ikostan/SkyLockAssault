@@ -497,6 +497,8 @@ def test_new_link_reconciles_fresh_parent(weekly):
     """The parent is re-fetched after linking, rather than using cached data."""
 
     class LinkingGitHub(FakeGitHub):
+        """Simulate a parent update after linking a sub-issue."""
+
         def request(self, method, path, data=None):
             result = super().request(method, path, data)
             if method == "POST" and path == "issues/100/sub_issues":
