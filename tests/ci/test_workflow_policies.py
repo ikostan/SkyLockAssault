@@ -31,6 +31,7 @@ WORKFLOWS = [
         "test_ci_scripts.yml",
         "benchmark.yml",
         "benchmark_baselines.yml",
+        "trivy.yml",
     )
 ]
 """Workflows under policy. Add files here as they get step timeouts."""

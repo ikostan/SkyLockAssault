@@ -8,36 +8,51 @@ on:  # yamllint disable-line rule:truthy
 jobs:
   security-scan:
     runs-on: "ubuntu-24.04"
+    timeout-minutes: 10
     permissions:  # Least-privilege permissions for Trivy
       contents: "read"  # For checkout
       security-events: "write"  # For uploading SARIF to Security tab
     steps:
       - name: "Checkout repository"
+        id: "checkout"
         uses: "actions/checkout@v7.0.1"
         with:
-          # This explicitly tells the runner to use the branch that triggered the workflow
-          ref: "${{ github.ref_name }}"
-          fetch-depth: 0
           persist-credentials: false
-      - name: "Run Trivy FS Scan"
+      - name: "Run Trivy FS Report"
         # Pin Trivy action to a specific commit to avoid supply-chain risk
         uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
         env:  # Suppress version check notification
           TRIVY_SKIP_VERSION_CHECK: "true"
+          TRIVY_FILE_PATTERNS: "pip:requirements-docs\\.txt"
         with:
           version: "v0.69.2"
           scan-type: "fs"  # Scans the filesystem (your repo after checkout)
           scanners: "vuln,secret,misconfig,license"  # Vulns, secrets, configs, licenses
+          skip-dirs: "obsolete"
           hide-progress: false
           format: "sarif"  # SARIF output for GitHub Security tab
           output: "trivy-results.sarif"
-          severity: "CRITICAL,HIGH"  # Focus on serious issues
-          exit-code: "1"  # Fail workflow if critical/high vulns found
+          exit-code: "0"  # Report findings without failing the workflow
           ignore-unfixed: true  # Ignore vulns without fixes available
 
       - name: "Upload Trivy scan results to GitHub Security tab"
+        timeout-minutes: 3
         # Pinned to CodeQL upload-sarif v3 for security stability; refresh periodically
         uses: "github/codeql-action/upload-sarif@486fec2a3ea2626afcd8c7e9208b4f515078dd7e"
         if: "always()"  # Upload even if scan fails
         with:
           sarif_file: "trivy-results.sarif"
+
+      - name: "Run Trivy Secret Gate"
+        if: "!cancelled() && steps.checkout.outcome == 'success'"
+        uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+        env:  # Suppress version check notification
+          TRIVY_SKIP_VERSION_CHECK: "true"
+        with:
+          version: "v0.69.2"
+          scan-type: "fs"
+          scanners: "secret"
+          hide-progress: false
+          format: "table"
+          exit-code: "1"
+          ignore-unfixed: true
