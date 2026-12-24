@@ -39,16 +39,19 @@ jobs:
 
       - name: "Download and Verify Godot Binary"
         run: |
+          if [ -z "${GODOT_SHA256}" ]; then
+            echo "❌ CRITICAL: GODOT_SHA256 is required."
+            exit 1
+          fi
+
           URL="https://github.com/godotengine/godot/releases/download"
           ZIP_NAME="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           wget -q "${URL}/${GODOT_VERSION}/${ZIP_NAME}"
 
-          if [ -n "${GODOT_SHA256}" ]; then
-            echo "${GODOT_SHA256}  ${ZIP_NAME}" | sha256sum --check --status || {
-              echo "❌ CRITICAL: Godot binary verification failed! Checksum mismatch."
-              exit 1
-            }
-          fi
+          echo "${GODOT_SHA256}  ${ZIP_NAME}" | sha256sum --check --status || {
+            echo "❌ CRITICAL: Godot binary verification failed! Checksum mismatch."
+            exit 1
+          }
 
           unzip -q "${ZIP_NAME}"
           mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
@@ -66,12 +69,38 @@ jobs:
           echo "✅ Version parity verified (${EXPECTED_VERSION})."
 
       - name: "Install GUT"
+        timeout-minutes: 3
+        env:
+          ADDON_URL: "https://github.com/bitwes/Gut.git"
+          ADDON_SHA: "aeb5d4f3f7f0a6c9b5e178876d6c99b791fda605"  # v9.7.1
+          # Seconds per fetch attempt; three attempts must fit timeout-minutes.
+          FETCH_TIMEOUT: "30"
         run: |
           mkdir -p addons
-          wget -q "https://github.com/bitwes/Gut/archive/refs/tags/v9.7.1.zip" -O gut.zip
-          unzip -q gut.zip -d addons
-          mv addons/Gut-9.7.1/addons/gut addons/gut
-          rm -rf addons/Gut-9.7.1 gut.zip
+          ADDON_DIR=$(mktemp -d)
+          trap 'rm -rf "$ADDON_DIR"' EXIT
+          # Retry failed fetches. Each attempt starts from an empty
+          # repository, so a killed fetch cannot leave lock files behind.
+          for attempt in 1 2 3; do
+            rm -rf "$ADDON_DIR/.git"
+            git -C "$ADDON_DIR" init -q
+            if timeout --kill-after=5 "$FETCH_TIMEOUT" \
+              git -C "$ADDON_DIR" fetch --depth 1 "$ADDON_URL" "$ADDON_SHA"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "❌ ERROR: GUT fetch failed after 3 attempts."
+              exit 1
+            fi
+            echo "⚠️ GUT fetch attempt ${attempt} failed; retrying in 5s."
+            sleep 5
+          done
+          git -C "$ADDON_DIR" checkout -q --detach FETCH_HEAD
+          if [ "$(git -C "$ADDON_DIR" rev-parse HEAD)" != "$ADDON_SHA" ]; then
+            echo "❌ ERROR: GUT commit verification failed."
+            exit 1
+          fi
+          mv "$ADDON_DIR/addons/gut" addons/gut
 
       - name: "Clean Cache"
         run: |
