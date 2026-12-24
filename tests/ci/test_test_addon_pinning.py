@@ -49,6 +49,7 @@ def test_addon_fetch_is_pinned_and_verified(workflow):
 
 @pytest.mark.parametrize("checksum", ["empty", "wrong", "valid"])
 def test_godot_checksum_cannot_be_skipped(workflow, tmp_path, checksum):
+    """Verify Godot downloads require a matching checksum."""
     _, steps, _, _ = workflow
     script = steps["Download and Verify Godot Binary"]["run"]
     bin_dir = tmp_path / "bin"
