@@ -73,9 +73,7 @@ def test_only_the_secret_scan_fails_the_job(
 
 def test_trivy_covers_requirements_docs(trivy_steps: list[dict[str, Any]]) -> None:
     """The SARIF report includes the docs tooling requirements file."""
-    report = next(
-        step for step in trivy_steps if step["with"].get("format") == "sarif"
-    )
+    report = next(step for step in trivy_steps if step["with"].get("format") == "sarif")
 
     assert report["env"]["TRIVY_FILE_PATTERNS"] == r"pip:requirements-docs\.txt"
 
@@ -84,9 +82,7 @@ def test_trivy_report_keeps_all_findings_and_skips_obsolete(
     trivy_steps: list[dict[str, Any]],
 ) -> None:
     """SARIF reports all findings without gating, and both scans skip obsolete."""
-    report = next(
-        step for step in trivy_steps if step["with"].get("format") == "sarif"
-    )
+    report = next(step for step in trivy_steps if step["with"].get("format") == "sarif")
     assert report["with"]["exit-code"] == "0"
     assert "severity" not in report["with"]
     assert "limit-severities-for-sarif" not in report["with"]
