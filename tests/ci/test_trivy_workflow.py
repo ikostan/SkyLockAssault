@@ -39,6 +39,16 @@ def _find_step(steps: list[dict[str, Any]], name: str) -> dict[str, Any]:
     raise AssertionError(f"Step '{name}' not found in workflow steps")
 
 
+def _find_sarif_report(trivy_steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """Find the Trivy SARIF report step."""
+    try:
+        return next(
+            step for step in trivy_steps if step["with"].get("format") == "sarif"
+        )
+    except StopIteration:
+        pytest.fail("SARIF report step not found")
+
+
 def test_trivy_checks_out_the_triggering_commit(workflow: dict[str, Any]) -> None:
     """Checkout's default ref is the commit that triggered this workflow."""
     checkout = _find_step(
@@ -47,6 +57,18 @@ def test_trivy_checks_out_the_triggering_commit(workflow: dict[str, Any]) -> Non
 
     assert "ref" not in checkout.get("with", {})
     assert checkout.get("with", {}).get("fetch-depth") != 0
+
+
+def test_secret_gate_runs_after_checkout_despite_prior_failures(
+    workflow: dict[str, Any],
+) -> None:
+    """The secret gate runs after a successful checkout unless cancelled."""
+    steps = workflow["jobs"]["security-scan"]["steps"]
+    checkout = _find_step(steps, "Checkout repository")
+    gate = _find_step(steps, "Run Trivy Secret Gate")
+
+    assert checkout["id"] == "checkout"
+    assert gate["if"] == "!cancelled() && steps.checkout.outcome == 'success'"
 
 
 def test_trivy_is_pinned(trivy_steps: list[dict[str, Any]]) -> None:
@@ -73,12 +95,7 @@ def test_only_the_secret_scan_fails_the_job(
 
 def test_trivy_covers_requirements_docs(trivy_steps: list[dict[str, Any]]) -> None:
     """The SARIF report includes the docs tooling requirements file."""
-    try:
-        report = next(
-            step for step in trivy_steps if step["with"].get("format") == "sarif"
-        )
-    except StopIteration:
-        pytest.fail("SARIF report step not found")
+    report = _find_sarif_report(trivy_steps)
 
     assert report["env"]["TRIVY_FILE_PATTERNS"] == r"pip:requirements-docs\.txt"
 
@@ -87,12 +104,7 @@ def test_trivy_report_skips_obsolete_but_secret_gate_does_not(
     trivy_steps: list[dict[str, Any]],
 ) -> None:
     """SARIF skips obsolete without gating, while the secret gate scans it."""
-    try:
-        report = next(
-            step for step in trivy_steps if step["with"].get("format") == "sarif"
-        )
-    except StopIteration:
-        pytest.fail("SARIF report step not found")
+    report = _find_sarif_report(trivy_steps)
     assert report["with"]["exit-code"] == "0"
     assert "severity" not in report["with"]
     assert "limit-severities-for-sarif" not in report["with"]
