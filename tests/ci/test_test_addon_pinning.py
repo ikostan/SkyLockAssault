@@ -79,6 +79,7 @@ def test_godot_checksum_cannot_be_skipped(workflow, tmp_path, checksum):
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     if checksum == "valid":
         assert result.returncode == 0, result.stdout + result.stderr
