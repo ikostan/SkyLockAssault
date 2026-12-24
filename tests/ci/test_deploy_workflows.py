@@ -158,13 +158,19 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
     cache = next(step for step in steps if step.get("id") == "cache-butler")
     assert cache["with"]["path"] == "butler.zip"
     assert cache["with"]["key"].endswith("-v2")
-    verify_index = next(i for i, step in enumerate(steps) if "sha256sum -c" in step.get("run", ""))
+    verify_index = next(
+        i for i, step in enumerate(steps) if "sha256sum -c" in step.get("run", "")
+    )
     verify = steps[verify_index]
     assert "if" not in verify
     assert "BUTLER_SHA256" in verify["run"]
     assert "butler.zip" in verify["run"]
-    unzip_index = next(i for i, step in enumerate(steps) if "unzip butler.zip" in step.get("run", ""))
-    execute_index = next(i for i, step in enumerate(steps) if "./butler/butler" in step.get("run", ""))
+    unzip_index = next(
+        i for i, step in enumerate(steps) if "unzip butler.zip" in step.get("run", "")
+    )
+    execute_index = next(
+        i for i, step in enumerate(steps) if "./butler/butler" in step.get("run", "")
+    )
     assert verify_index < unzip_index < execute_index
 
     data = b"test archive"
@@ -197,9 +203,13 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
 def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
     """Only accepted version formats can reach project.godot injection."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    check_index = next(i for i, step in enumerate(steps) if step.get("name") == "Validate Version")
+    check_index = next(
+        i for i, step in enumerate(steps) if step.get("name") == "Validate Version"
+    )
     injection_index = next(
-        i for i, step in enumerate(steps) if step.get("name") == "Inject Version into project.godot"
+        i
+        for i, step in enumerate(steps)
+        if step.get("name") == "Inject Version into project.godot"
     )
     check = steps[check_index]
     assert check_index < injection_index
