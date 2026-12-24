@@ -31,6 +31,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 from typing import Any
@@ -42,7 +43,7 @@ PAGE_SIZE = 100
 MILESTONE_LIMIT = 7
 MARKER = "<!-- issue-helper -->"
 BOT_LOGIN = "github-actions[bot]"
-TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+WRITE_PERMISSIONS = {"write", "maintain", "admin"}
 TYPES = {
     "BUG": "Bug",
     "FEATURE": "Feature",
@@ -124,6 +125,15 @@ class GitHub:
         """Return the open issues, without pull requests."""
         found = self.pages(f"issues?state=open{query}")
         return [issue for issue in found if "pull_request" not in issue]
+
+    def author_can_write(self, issue: dict) -> bool:
+        """Check the issue author's effective repository permission."""
+        login = (issue.get("user") or {}).get("login")
+        if not login:
+            return False
+        path = f"collaborators/{urllib.parse.quote(login, safe='')}/permission"
+        permission = self.request("GET", path)
+        return (permission or {}).get("permission") in WRITE_PERMISSIONS
 
 
 def readable_text(body: str | None) -> str:
@@ -327,7 +337,7 @@ class Helper:
         if issue is None:
             self.notes.append(f"#{number} is not an issue")
             return
-        if issue["author_association"] not in TRUSTED:
+        if not self.github.author_can_write(issue):
             self.notes.append(f"#{number}: skipped, the author has no write access")
             return
         if issue["state"] == "closed":
@@ -339,7 +349,7 @@ class Helper:
             if (
                 parent is None
                 or parent["state"] == "closed"
-                or parent["author_association"] not in TRUSTED
+                or not self.github.author_can_write(parent)
             ):
                 return
             issue = parent
@@ -355,9 +365,9 @@ class Helper:
         for issue in issues:
             if issue.get("milestone"):
                 milestones[issue["milestone"]["title"].split(":")[0]] += 1
-            if issue["author_association"] not in TRUSTED:
-                continue
             try:
+                if not self.github.author_can_write(issue):
+                    continue
                 notes = self.fix(issue)
                 if finished_epic(issue):
                     self.sync_comment(

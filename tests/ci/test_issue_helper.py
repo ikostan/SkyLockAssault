@@ -39,6 +39,7 @@ def make_issue(number, title="[TASK] Something", **fields):
         "parent_issue_url": None,
         "sub_issues_summary": {"total": 0, "completed": 0},
         "author_association": "OWNER",
+        "user": {"login": "author"},
     }
     issue.update(fields)
     return issue
@@ -61,10 +62,11 @@ class FakeGitHub(issue_helper.GitHub):
         self.writes = []
         self.fail = {}
         self.ignore_type = False
+        self.permissions = {"author": "admin"}
 
     def request(self, method, path, data=None):
         """Answer one request."""
-        if path in self.fail and method != "GET":
+        if path in self.fail:
             raise http_error(self.fail[path])
         if method != "GET":
             self.writes.append((method, path, data))
@@ -77,6 +79,8 @@ class FakeGitHub(issue_helper.GitHub):
         if path == "issues":
             return self._open_issues(query)
         parts = path.split("/")
+        if parts[0] == "collaborators":
+            return {"permission": self.permissions.get(parts[1], "none")}
         number = int(parts[1])
         if len(parts) == 2:
             if number not in self.stored:
@@ -337,8 +341,66 @@ def test_issues_from_strangers_are_skipped(association):
     )
     for number in (1, None):
         github = FakeGitHub(*issues)
+        github.permissions["author"] = "none"
         run(github, number)
         assert not github.writes
+
+
+@pytest.mark.parametrize("association", ["MEMBER", "COLLABORATOR"])
+@pytest.mark.parametrize("permission", ["read", "triage", "none"])
+@pytest.mark.parametrize("number", [1, None])
+def test_read_only_authors_cannot_direct_links(association, permission, number):
+    """Association does not grant write access to the helper."""
+    github = FakeGitHub(
+        make_issue(1, type=None, body=FORM, author_association=association),
+        make_issue(11),
+        make_issue(100, "[EPIC] Big"),
+    )
+    github.permissions["author"] = permission
+    run(github, number)
+    assert not github.writes
+
+
+@pytest.mark.parametrize("permission", ["write", "maintain", "admin"])
+@pytest.mark.parametrize("number", [1, None])
+def test_authors_with_write_access_are_processed(permission, number):
+    """Effective write access permits processing regardless of association."""
+    github = FakeGitHub(make_issue(1, type=None, author_association="NONE"))
+    github.permissions["author"] = permission
+    run(github, number)
+    assert github.writes == [("PATCH", "issues/1", {"type": "Task"})]
+
+
+@pytest.mark.parametrize("number", [1, None])
+def test_deleted_author_is_skipped(number):
+    """An issue without an author cannot be authorized."""
+    github = FakeGitHub(make_issue(1, type=None, user=None))
+    run(github, number)
+    assert not github.writes
+
+
+def test_closed_issue_does_not_process_parent_without_write_access():
+    """A trusted sub-issue author cannot authorize an untrusted parent."""
+    github = FakeGitHub(
+        make_issue(1, state="closed", parent_issue_url="https://x/issues/100"),
+        make_issue(100, "[EPIC] Big", type=None, user={"login": "reader"}),
+    )
+    github.permissions["reader"] = "read"
+    run(github, 1)
+    assert not github.writes
+
+
+def test_weekly_run_continues_after_permission_lookup_failure():
+    """An authorization error fails the run without blocking other issues."""
+    github = FakeGitHub(
+        make_issue(1, type=None, user={"login": "unavailable"}),
+        make_issue(2, type=None),
+    )
+    github.fail["collaborators/unavailable/permission"] = 403
+    helper = run(github)
+    assert [write[1] for write in github.writes] == ["issues/2"]
+    assert helper.failed
+    assert helper.notes[0].startswith("#1: failed:")
 
 
 def test_ignored_type_is_an_error():
