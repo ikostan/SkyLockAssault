@@ -181,8 +181,19 @@ body:
         - [ ] The PR's milestone note is added under `files/docs/milestones/`
 
   - type: "textarea"
+    id: "dependencies"
+    attributes:
+      label: "Dependencies"
+      description: >-
+        Also add GitHub "blocked by" links, not only this text.
+      value: |
+        - **Parent epic**:
+        - **Blocked by**:
+        - **Blocks**:
+
+  - type: "textarea"
     id: "context"
     attributes:
       label: "Additional Context"
       description: >-
-        Workaround, related issues, parent epic, blocked by / blocks.
+        Workaround and related issues.
