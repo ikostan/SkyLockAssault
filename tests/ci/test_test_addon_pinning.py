@@ -37,6 +37,7 @@ def test_no_tag_archive_downloads(workflow):
 
 
 def test_addon_fetch_is_pinned_and_verified(workflow):
+    """Verify add-on fetches are pinned to and checked against a commit SHA."""
     _, steps, install_name, _ = workflow
     step = steps[install_name]
     script = step["run"]
