@@ -22,6 +22,7 @@ WORKFLOWS = [
 
 @pytest.fixture(params=WORKFLOWS, ids=[item[0] for item in WORKFLOWS])
 def workflow(request):
+    """Load a test workflow and its add-on installation metadata."""
     filename, install_name, addon = request.param
     path = ROOT / ".github" / "workflows" / filename
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
