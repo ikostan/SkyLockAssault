@@ -225,11 +225,14 @@ def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
         )
     except StopIteration:
         pytest.fail("expected a Validate Version step")
-    injection_index = next(
-        i
-        for i, step in enumerate(steps)
-        if step.get("name") == "Inject Version into project.godot"
-    )
+    try:
+        injection_index = next(
+            i
+            for i, step in enumerate(steps)
+            if step.get("name") == "Inject Version into project.godot"
+        )
+    except StopIteration:
+        pytest.fail("expected an Inject Version into project.godot step")
     check = steps[check_index]
     assert check_index < injection_index
     assert "if" not in check
