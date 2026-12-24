@@ -8,6 +8,7 @@ import hashlib
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,22 @@ def _load_workflow(name: str) -> dict[str, Any]:
 def _triggers(workflow: dict[str, Any]) -> dict[str, Any]:
     """Return the trigger mapping; PyYAML parses the ``on`` key as ``True``."""
     return workflow.get("on", workflow.get(True)) or {}
+
+
+def _step_index(
+    steps: list[dict[str, Any]], matches: Callable[[dict[str, Any]], bool], error: str
+) -> int:
+    for index, step in enumerate(steps):
+        if matches(step):
+            return index
+    raise AssertionError(error)
+
+
+def test_step_index() -> None:
+    steps = [{"name": "first"}, {"name": "second"}, {"name": "second"}]
+    assert _step_index(steps, lambda step: step["name"] == "second", "missing") == 1
+    with pytest.raises(AssertionError, match="missing"):
+        _step_index(steps, lambda step: step["name"] == "absent", "missing")
 
 
 def test_staging_deploy_is_dispatch_only() -> None:
@@ -155,38 +172,34 @@ def test_deploy_values_reach_shell_through_env_only() -> None:
 def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
     """Both cache hits and misses verify the zip before extraction or execution."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    try:
-        cache = next(step for step in steps if step.get("id") == "cache-butler")
-    except StopIteration:
-        pytest.fail("expected a Butler cache step")
+    cache = steps[
+        _step_index(
+            steps,
+            lambda step: step.get("id") == "cache-butler",
+            "expected a Butler cache step",
+        )
+    ]
     assert cache["with"]["path"] == "butler.zip"
     assert cache["with"]["key"].endswith("-v2")
-    try:
-        verify_index = next(
-            i for i, step in enumerate(steps) if "sha256sum -c" in step.get("run", "")
-        )
-    except StopIteration:
-        pytest.fail("expected a Butler checksum verification step")
+    verify_index = _step_index(
+        steps,
+        lambda step: "sha256sum -c" in step.get("run", ""),
+        "expected a Butler checksum verification step",
+    )
     verify = steps[verify_index]
     assert "if" not in verify
     assert "BUTLER_SHA256" in verify["run"]
     assert "butler.zip" in verify["run"]
-    try:
-        unzip_index = next(
-            i
-            for i, step in enumerate(steps)
-            if "unzip butler.zip" in step.get("run", "")
-        )
-    except StopIteration:
-        pytest.fail("expected a step that unzips butler.zip")
-    try:
-        execute_index = next(
-            i
-            for i, step in enumerate(steps)
-            if "./butler/butler" in step.get("run", "")
-        )
-    except StopIteration:
-        pytest.fail("expected a Butler execution step")
+    unzip_index = _step_index(
+        steps,
+        lambda step: "unzip butler.zip" in step.get("run", ""),
+        "expected a step that unzips butler.zip",
+    )
+    execute_index = _step_index(
+        steps,
+        lambda step: "./butler/butler" in step.get("run", ""),
+        "expected a Butler execution step",
+    )
     assert verify_index < unzip_index < execute_index
 
     data = b"test archive"
@@ -219,20 +232,16 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
 def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
     """Only accepted version formats can reach project.godot injection."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    try:
-        check_index = next(
-            i for i, step in enumerate(steps) if step.get("name") == "Validate Version"
-        )
-    except StopIteration:
-        pytest.fail("expected a Validate Version step")
-    try:
-        injection_index = next(
-            i
-            for i, step in enumerate(steps)
-            if step.get("name") == "Inject Version into project.godot"
-        )
-    except StopIteration:
-        pytest.fail("expected an Inject Version into project.godot step")
+    check_index = _step_index(
+        steps,
+        lambda step: step.get("name") == "Validate Version",
+        "expected a Validate Version step",
+    )
+    injection_index = _step_index(
+        steps,
+        lambda step: step.get("name") == "Inject Version into project.godot",
+        "expected an Inject Version into project.godot step",
+    )
     check = steps[check_index]
     assert check_index < injection_index
     assert "if" not in check
