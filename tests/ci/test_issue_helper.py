@@ -70,7 +70,12 @@ class FakeGitHub(issue_helper.GitHub):
             raise http_error(self.fail[path])
         if method != "GET":
             self.writes.append((method, path, data))
-            return {} if self.ignore_type else dict(data or {})
+            if self.ignore_type:
+                return {}
+            reply = dict(data or {})
+            if "type" in reply:
+                reply["type"] = {"name": reply["type"]}
+            return reply
         return self._get(path)
 
     def _get(self, path):
