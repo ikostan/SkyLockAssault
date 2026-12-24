@@ -337,7 +337,11 @@ def test_comments_of_other_people_are_never_touched():
 def test_closing_a_sub_issue_checks_its_epic(completed, asks):
     """The epic gets a comment once its last sub-issue is closed."""
     github = FakeGitHub(
-        make_issue(1, state="closed", parent_issue_url="https://x/issues/100"),
+        make_issue(
+            1,
+            state="closed",
+            parent_issue_url="https://api.github.com/repos/owner/repo/issues/100",
+        ),
         make_issue(
             100,
             "[EPIC] Big",
@@ -401,12 +405,141 @@ def test_deleted_author_is_skipped(number):
 def test_closed_issue_does_not_process_parent_without_write_access():
     """A trusted sub-issue author cannot authorize an untrusted parent."""
     github = FakeGitHub(
-        make_issue(1, state="closed", parent_issue_url="https://x/issues/100"),
+        make_issue(
+            1,
+            state="closed",
+            parent_issue_url="https://api.github.com/repos/owner/repo/issues/100",
+        ),
         make_issue(100, "[EPIC] Big", type=None, user={"login": "reader"}),
     )
     github.permissions["reader"] = "read"
     run(github, 1)
     assert not github.writes
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://api.github.com/repos/other/repo/issues/100",
+        "https://api.github.com/repos/owner/other/issues/100",
+        "https://example.com/repos/owner/repo/issues/100",
+        "https://api.github.com/repos/owner/repo/issues/not-a-number",
+        "https://[invalid",
+    ],
+)
+def test_foreign_or_invalid_parent_is_not_reconciled(state, url):
+    """A parent URL must identify an issue in the current repository."""
+    github = FakeGitHub(
+        make_issue(1, state=state, parent_issue_url=url),
+        make_issue(100, "[EPIC] Big"),
+    )
+    github.comments[100] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    run(github, 1)
+    assert not github.writes
+
+
+def test_reopened_child_reconciles_parent_diagnostics():
+    """Remove completion while retaining current blocker and milestone notes."""
+    milestone = {"number": 5, "title": "Milestone 9: Full"}
+    github = FakeGitHub(
+        make_issue(
+            1, parent_issue_url="https://api.github.com/repos/owner/repo/issues/100"
+        ),
+        make_issue(
+            100,
+            "[EPIC] Big",
+            body="Blocked by #11.",
+            milestone=milestone,
+            sub_issues_summary={"total": 2, "completed": 1},
+        ),
+        make_issue(11),
+        *[make_issue(n, milestone=milestone) for n in range(20, 27)],
+    )
+    github.comments[100] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    run(github, 1)
+    assert len(github.writes) == 1
+    method, path, data = github.writes[0]
+    assert (method, path) == ("PATCH", "issues/comments/77")
+    assert issue_helper.COMPLETION_NOTE not in data["body"]
+    assert '"blocked by" #11' in data["body"]
+    assert "Milestone 9 has 8 open issues" in data["body"]
+
+
+@pytest.mark.parametrize(
+    "parent_state, permission", [("closed", "admin"), ("open", "read")]
+)
+def test_reopened_child_does_not_change_closed_or_untrusted_parent(
+    parent_state, permission
+):
+    """Reconciliation requires an open parent with a trusted author."""
+    github = FakeGitHub(
+        make_issue(
+            1, parent_issue_url="https://api.github.com/repos/owner/repo/issues/100"
+        ),
+        make_issue(
+            100, "[EPIC] Big", state=parent_state, user={"login": "parent-author"}
+        ),
+    )
+    github.permissions["parent-author"] = permission
+    github.comments[100] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    run(github, 1)
+    assert not github.writes
+
+
+@pytest.mark.parametrize("weekly", [False, True])
+def test_new_link_reconciles_fresh_parent(weekly):
+    """The parent is re-fetched after linking, rather than using cached data."""
+
+    class LinkingGitHub(FakeGitHub):
+        def request(self, method, path, data=None):
+            result = super().request(method, path, data)
+            if method == "POST" and path == "issues/100/sub_issues":
+                self.stored[100] = {
+                    **self.stored[100],
+                    "sub_issues_summary": {"total": 2, "completed": 1},
+                }
+            return result
+
+    github = LinkingGitHub(
+        make_issue(100, "[EPIC] Big", sub_issues_summary={"total": 1, "completed": 1}),
+        make_issue(1, body="- **Parent epic**: #100"),
+    )
+    github.comments[100] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    run(github, None if weekly else 1)
+    assert ("POST", "issues/100/sub_issues", {"sub_issue_id": 1000}) in github.writes
+    assert ("DELETE", "issues/comments/77", None) in github.writes
+
+
+def test_refused_parent_link_does_not_reconcile_parent():
+    """Only a successful link identifies a new parent to reconcile."""
+    github = FakeGitHub(
+        make_issue(1, body="- **Parent epic**: #100"),
+        make_issue(100, "[EPIC] Big"),
+    )
+    github.fail["issues/100/sub_issues"] = 422
+    github.comments[100] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    run(github, 1)
+    assert not github.writes
+
+
+def test_weekly_removes_only_obsolete_completion_comments():
+    """Weekly cleanup preserves diagnostics and does not create unfinished comments."""
+    github = FakeGitHub(
+        make_issue(1, body="Blocked by #11."),
+        make_issue(2, body="Blocked by #11."),
+        make_issue(3),
+        make_issue(11),
+    )
+    github.comments[1] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    github.comments[3] = [bot_comment(issue_helper.COMPLETION_NOTE)]
+    run(github)
+    assert [write[:2] for write in github.writes] == [
+        ("PATCH", "issues/comments/77"),
+        ("DELETE", "issues/comments/77"),
+    ]
+    assert '"blocked by" #11' in github.writes[0][2]["body"]
+    assert issue_helper.COMPLETION_NOTE not in github.writes[0][2]["body"]
 
 
 def test_weekly_run_continues_after_permission_lookup_failure():

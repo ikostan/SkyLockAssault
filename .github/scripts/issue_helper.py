@@ -18,7 +18,7 @@ One issue (``--issue 123``, after it is opened or changed):
 
 Every open issue (``--all``, weekly): the same fixes, with the notes in the run's
 summary instead of a comment on each issue. Only an epic whose sub-issues are all
-closed gets a comment.
+closed gets a new comment; obsolete completion notes are removed.
 
 It never edits a title or description, never removes a type or link, never moves
 an issue to another milestone and never closes one. Issues from people without
@@ -43,6 +43,7 @@ PAGE_SIZE = 100
 MILESTONE_LIMIT = 7
 MARKER = "<!-- issue-helper -->"
 BOT_LOGIN = "github-actions[bot]"
+COMPLETION_NOTE = "All sub-issues are closed. Can this issue be closed too?"
 WRITE_PERMISSIONS = {"write", "maintain", "admin"}
 TYPES = {
     "BUG": "Bug",
@@ -203,6 +204,7 @@ class Helper:
         self.notes: list[str] = []
         self.failed = False
         self._issues: dict[int, dict | None] = {}
+        self._linked_parents: dict[int, int] = {}
 
     def lookup(self, number: int) -> dict | None:
         """Return an issue by number, asking GitHub only once for each."""
@@ -210,7 +212,7 @@ class Helper:
             self._issues[number] = self.github.issue(number)
         return self._issues[number]
 
-    def link(self, path: str, data: dict, change: str) -> None:
+    def link(self, path: str, data: dict, change: str) -> bool:
         """Add a link; a refusal, such as an existing link, becomes a note."""
         try:
             self.github.write("POST", path, data)
@@ -218,8 +220,10 @@ class Helper:
             if error.code != 422:
                 raise
             self.notes.append(f"{change}: refused by GitHub")
+            return False
         else:
             self.changes.append(change)
+            return not self.github.dry_run
 
     def set_type(self, issue: dict) -> None:
         """Set the type from the title prefix if the issue has none."""
@@ -248,11 +252,13 @@ class Helper:
             return [
                 f"Parent epic #{numbers[0]} is not an epic. Correct the **Parent epic** field."
             ]
-        self.link(
+        linked = self.link(
             f"issues/{parent['number']}/sub_issues",
             {"sub_issue_id": issue["id"]},
             f"#{number}: linked to epic #{parent['number']}",
         )
+        if linked:
+            self._linked_parents[number] = parent["number"]
         return []
 
     def link_blockers(self, issue: dict, text: str) -> list[int]:
@@ -295,7 +301,7 @@ class Helper:
                 "link. Add it under **Relationships** if it still applies."
             )
         if finished_epic(issue):
-            notes.append("All sub-issues are closed. Can this issue be closed too?")
+            notes.append(COMPLETION_NOTE)
         return notes
 
     def milestone_note(self, issue: dict) -> list[str]:
@@ -309,7 +315,13 @@ class Helper:
         name = milestone["title"].split(":")[0]
         return [f"{name} has {count} open issues; the limit is {MILESTONE_LIMIT}."]
 
-    def sync_comment(self, number: int, notes: list[str]) -> None:
+    def sync_comment(
+        self,
+        number: int,
+        notes: list[str],
+        cleanup_only: bool = False,
+        milestone_issue: dict | None = None,
+    ) -> None:
         """Create, update or delete the helper's one comment on an issue."""
         existing = next(
             (
@@ -320,6 +332,12 @@ class Helper:
             ),
             None,
         )
+        if cleanup_only and (
+            existing is None or COMPLETION_NOTE not in existing["body"]
+        ):
+            return
+        if milestone_issue is not None:
+            notes = notes + self.milestone_note(milestone_issue)
         body = "\n".join([MARKER, "**Issue helper**", ""] + [f"- {n}" for n in notes])
         if notes and existing is None:
             self.github.write("POST", f"issues/{number}/comments", {"body": body})
@@ -332,8 +350,41 @@ class Helper:
             self.github.write("DELETE", f"issues/comments/{existing['id']}")
             self.changes.append(f"#{number}: comment deleted, nothing left to do")
 
+    def parent_number(self, issue: dict) -> int | None:
+        """Return the local parent number, rejecting foreign or malformed URLs."""
+        try:
+            url = urllib.parse.urlsplit(issue.get("parent_issue_url") or "")
+        except ValueError:
+            return None
+        expected = f"/repos/{self.github.repository}/issues/"
+        if (
+            url.scheme != "https"
+            or url.netloc.lower() != "api.github.com"
+            or not url.path.lower().startswith(expected.lower())
+            or url.query
+            or url.fragment
+        ):
+            return None
+        number = url.path[len(expected) :]
+        return int(number) if number.isascii() and number.isdigit() else None
+
+    def reconcile_parent(self, number: int, weekly: bool = False) -> None:
+        """Refresh and reconcile an open parent whose author has write access."""
+        parent = self.github.issue(number)
+        if (
+            parent is None
+            or parent["state"] != "open"
+            or not self.github.author_can_write(parent)
+        ):
+            return
+        notes = self.fix(parent) + self.milestone_note(parent)
+        self.sync_comment(
+            number, notes, cleanup_only=weekly and not finished_epic(parent)
+        )
+        self.notes += [f"#{number}: {note}" for note in notes]
+
     def run_one(self, number: int) -> None:
-        """Handle one issue, and its parent epic when the issue is closed."""
+        """Handle one issue and reconcile its trusted local parent."""
         issue = self.github.issue(number)
         if issue is None:
             self.notes.append(f"#{number} is not an issue")
@@ -343,20 +394,13 @@ class Helper:
             return
         if issue["state"] == "closed":
             self.sync_comment(number, [])
-            parent_url = issue.get("parent_issue_url")
-            if not parent_url:
-                return
-            parent = self.github.issue(int(parent_url.rsplit("/", 1)[1]))
-            if (
-                parent is None
-                or parent["state"] == "closed"
-                or not self.github.author_can_write(parent)
-            ):
-                return
-            issue = parent
-        notes = self.fix(issue) + self.milestone_note(issue)
-        self.sync_comment(issue["number"], notes)
-        self.notes += [f"#{issue['number']}: {note}" for note in notes]
+        else:
+            notes = self.fix(issue) + self.milestone_note(issue)
+            self.sync_comment(number, notes)
+            self.notes += [f"#{number}: {note}" for note in notes]
+        parent_number = self._linked_parents.get(number) or self.parent_number(issue)
+        if parent_number is not None and parent_number != number:
+            self.reconcile_parent(parent_number)
 
     def run_all(self) -> None:
         """Handle every open issue, with the notes in the summary only."""
@@ -370,15 +414,23 @@ class Helper:
                 if not self.github.author_can_write(issue):
                     continue
                 notes = self.fix(issue)
-                if finished_epic(issue):
-                    self.sync_comment(
-                        issue["number"], notes + self.milestone_note(issue)
-                    )
+                self.sync_comment(
+                    issue["number"],
+                    notes,
+                    cleanup_only=not finished_epic(issue),
+                    milestone_issue=issue,
+                )
             except (OSError, RuntimeError) as error:
                 # One bad issue must not stop the rest; the run still fails.
                 self.failed = True
                 notes = [f"failed: {error}"]
             self.notes += [f"#{issue['number']}: {note}" for note in notes]
+        for number in set(self._linked_parents.values()):
+            try:
+                self.reconcile_parent(number, weekly=True)
+            except (OSError, RuntimeError) as error:
+                self.failed = True
+                self.notes.append(f"#{number}: failed: {error}")
         self.notes += [
             f"{name}: {count} open issues, the limit is {MILESTONE_LIMIT}"
             for name, count in milestones.items()
