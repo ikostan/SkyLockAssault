@@ -155,7 +155,10 @@ def test_deploy_values_reach_shell_through_env_only() -> None:
 def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
     """Both cache hits and misses verify the zip before extraction or execution."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    cache = next(step for step in steps if step.get("id") == "cache-butler")
+    try:
+        cache = next(step for step in steps if step.get("id") == "cache-butler")
+    except StopIteration:
+        pytest.fail("expected a Butler cache step")
     assert cache["with"]["path"] == "butler.zip"
     assert cache["with"]["key"].endswith("-v2")
     verify_index = next(
