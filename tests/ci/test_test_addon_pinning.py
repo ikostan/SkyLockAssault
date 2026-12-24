@@ -93,6 +93,7 @@ def test_godot_checksum_cannot_be_skipped(workflow, tmp_path, checksum):
 
 @pytest.mark.parametrize("case", ["valid", "missing_commit", "wrong_head"])
 def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
+    """Verify installation rejects missing or mismatched commits."""
     _, steps, install_name, addon = workflow
     upstream = tmp_path / "upstream"
     upstream.mkdir()
