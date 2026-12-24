@@ -125,10 +125,16 @@ def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     (workspace / "project.godot").write_text("[debug]\n", encoding="utf-8")
-    env = os.environ | {"ADDON_URL": str(upstream), "ADDON_SHA": sha}
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _write_stub(bin_dir, "sleep", "exit 0")  # skip the retry pauses
+    env = os.environ | steps[install_name]["env"]
+    env |= {
+        "PATH": f"{bin_dir}:{env['PATH']}",
+        "ADDON_URL": str(upstream),
+        "ADDON_SHA": sha,
+    }
     if case == "wrong_head":
-        bin_dir = tmp_path / "bin"
-        bin_dir.mkdir()
         git = bin_dir / "git"
         real_git = shlex.quote(shutil.which("git"))
         git.write_text(
@@ -137,7 +143,6 @@ def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
             encoding="utf-8",
         )
         git.chmod(0o755)
-        env["PATH"] = f"{bin_dir}:{env['PATH']}"
     result = subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", steps[install_name]["run"]],
         cwd=workspace,
@@ -155,3 +160,76 @@ def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
         assert not (workspace / "addons" / addon).exists()
         if case == "wrong_head":
             assert "commit verification failed" in result.stdout
+
+
+def _write_stub(bin_dir, name, body):
+    """Write an executable shell stub into bin_dir."""
+    stub = bin_dir / name
+    stub.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    stub.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    ("mode", "failures", "attempts", "succeeds"),
+    [
+        ("error", 2, 3, True),
+        ("error", 3, 3, False),
+        ("hang", 1, 2, True),
+        ("hang", 3, 3, False),
+    ],
+    ids=["recovers", "gives_up", "stall_recovers", "stall_gives_up"],
+)
+def test_gdunit4_fetch_retries_are_bounded(
+    tmp_path, mode, failures, attempts, succeeds
+):
+    """Verify failed or stalled gdUnit4 fetches are retried at most three times."""
+    path = ROOT / ".github" / "workflows" / "gdunit4_tests.yml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = {step.get("name"): step for step in data["jobs"]["unit-test"]["steps"]}
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "fetches"
+    failure = "exit 128" if mode == "error" else f"exec {shutil.which('sleep')} 20"
+    # A successful fetch and checkout are faked; no network is involved.
+    _write_stub(
+        bin_dir,
+        "git",
+        f"""case "$3" in
+  init) mkdir -p "$2/.git" ;;
+  fetch)
+    echo x >> {shlex.quote(str(log))}
+    [ "$(wc -l < {shlex.quote(str(log))})" -gt {failures} ] || {failure}
+    mkdir -p "$2/addons/gdUnit4/bin"
+    : > "$2/addons/gdUnit4/bin/GdUnitCmdTool.gd" ;;
+  rev-parse) echo "$ADDON_SHA" ;;
+esac""",
+    )
+    _write_stub(bin_dir, "sleep", "exit 0")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "project.godot").write_text("[debug]\n", encoding="utf-8")
+    env = os.environ | steps["Install GDUnit4 Core"]["env"]
+    env |= {"PATH": f"{bin_dir}:{env['PATH']}", "FETCH_TIMEOUT": "1"}
+    result = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", steps["Install GDUnit4 Core"]["run"]],
+        cwd=workspace,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert len(log.read_text(encoding="utf-8").splitlines()) == attempts
+    assert (result.returncode == 0) is succeeds, result.stdout + result.stderr
+    assert (workspace / "addons" / "gdUnit4").exists() is succeeds
+
+
+def test_gdunit4_fetch_retries_fit_step_timeout():
+    """Verify three stalled attempts finish before the step is cancelled."""
+    path = ROOT / ".github" / "workflows" / "gdunit4_tests.yml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = {step.get("name"): step for step in data["jobs"]["unit-test"]["steps"]}
+    step = steps["Install GDUnit4 Core"]
+    attempt_limit = int(step["env"]["FETCH_TIMEOUT"]) + 5  # plus --kill-after
+    worst_case = 3 * attempt_limit + 2 * 5  # plus the two pauses
+    assert worst_case < step["timeout-minutes"] * 60
