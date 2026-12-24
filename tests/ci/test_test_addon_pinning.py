@@ -41,7 +41,7 @@ def test_addon_fetch_is_pinned_and_verified(workflow):
     assert re.fullmatch(r"[0-9a-f]{40}", step["env"]["ADDON_SHA"])
     assert step["env"]["ADDON_URL"].startswith("https://github.com/")
     assert 'fetch --depth 1 "$ADDON_URL" "$ADDON_SHA"' in script
-    assert 'rev-parse HEAD)' in script
+    assert "rev-parse HEAD)" in script
     assert '!= "$ADDON_SHA"' in script
     assert "${{" not in script
 
@@ -70,13 +70,19 @@ def test_godot_checksum_cannot_be_skipped(workflow, tmp_path, checksum):
     }
     result = subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", script],
-        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     if checksum == "valid":
         assert result.returncode == 0, result.stdout + result.stderr
     else:
         assert result.returncode != 0
-        message = "GODOT_SHA256 is required" if checksum == "empty" else "Checksum mismatch"
+        message = (
+            "GODOT_SHA256 is required" if checksum == "empty" else "Checksum mismatch"
+        )
         assert message in result.stdout
 
 
@@ -91,8 +97,18 @@ def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
     (addon_dir / "GdUnitCmdTool.gd").write_text("test", encoding="utf-8")
     subprocess.run(["git", "-C", str(upstream), "add", "."], check=True)
     subprocess.run(
-        ["git", "-C", str(upstream), "-c", "user.name=Test", "-c",
-         "user.email=test@example.invalid", "commit", "-qm", "test"],
+        [
+            "git",
+            "-C",
+            str(upstream),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "test",
+        ],
         check=True,
     )
     sha = subprocess.check_output(
@@ -118,7 +134,11 @@ def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
         env["PATH"] = f"{bin_dir}:{env['PATH']}"
     result = subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", steps[install_name]["run"]],
-        cwd=workspace, env=env, capture_output=True, text=True, timeout=30,
+        cwd=workspace,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     if case == "valid":
         assert result.returncode == 0, result.stdout + result.stderr
