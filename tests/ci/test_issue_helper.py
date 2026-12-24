@@ -598,6 +598,7 @@ def test_weekly_run_looks_up_each_author_once():
     original = github.request
 
     def counting_request(method, path, data=None):
+        """Record collaborator lookups while forwarding requests."""
         if path.startswith("collaborators/"):
             lookups.append(path)
         return original(method, path, data)
