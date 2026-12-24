@@ -46,7 +46,7 @@ def _find_sarif_report(trivy_steps: list[dict[str, Any]]) -> dict[str, Any]:
             step for step in trivy_steps if step["with"].get("format") == "sarif"
         )
     except StopIteration:
-        pytest.fail("SARIF report step not found")
+        raise AssertionError("SARIF report step not found") from None
 
 
 def test_trivy_checks_out_the_triggering_commit(workflow: dict[str, Any]) -> None:
