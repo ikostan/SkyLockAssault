@@ -83,10 +83,10 @@ def test_trivy_covers_requirements_docs(trivy_steps: list[dict[str, Any]]) -> No
     assert report["env"]["TRIVY_FILE_PATTERNS"] == r"pip:requirements-docs\.txt"
 
 
-def test_trivy_report_keeps_all_findings_and_skips_obsolete(
+def test_trivy_report_skips_obsolete_but_secret_gate_does_not(
     trivy_steps: list[dict[str, Any]],
 ) -> None:
-    """SARIF reports all findings without gating, and both scans skip obsolete."""
+    """SARIF skips obsolete without gating, while the secret gate scans it."""
     try:
         report = next(
             step for step in trivy_steps if step["with"].get("format") == "sarif"
@@ -96,4 +96,5 @@ def test_trivy_report_keeps_all_findings_and_skips_obsolete(
     assert report["with"]["exit-code"] == "0"
     assert "severity" not in report["with"]
     assert "limit-severities-for-sarif" not in report["with"]
-    assert all(step["with"]["skip-dirs"] == "obsolete" for step in trivy_steps)
+    assert report["with"]["skip-dirs"] == "obsolete"
+    assert "skip-dirs" not in _find_step(trivy_steps, "Run Trivy Secret Gate")["with"]
