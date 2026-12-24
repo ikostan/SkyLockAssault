@@ -145,6 +145,7 @@ def test_install_step_rejects_unverified_commits(workflow, tmp_path, case):
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     if case == "valid":
         assert result.returncode == 0, result.stdout + result.stderr
