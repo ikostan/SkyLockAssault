@@ -161,9 +161,12 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
         pytest.fail("expected a Butler cache step")
     assert cache["with"]["path"] == "butler.zip"
     assert cache["with"]["key"].endswith("-v2")
-    verify_index = next(
-        i for i, step in enumerate(steps) if "sha256sum -c" in step.get("run", "")
-    )
+    try:
+        verify_index = next(
+            i for i, step in enumerate(steps) if "sha256sum -c" in step.get("run", "")
+        )
+    except StopIteration:
+        pytest.fail("expected a Butler checksum verification step")
     verify = steps[verify_index]
     assert "if" not in verify
     assert "BUTLER_SHA256" in verify["run"]
