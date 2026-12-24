@@ -359,3 +359,28 @@ jobs:
         needs.browser_tests.result != 'failure'
       }}
     uses: "./.github/workflows/benchmark.yml"
+
+  # One check that reports on every PR, so it can be required on main. A skipped
+  # reusable workflow reports under another name, so its jobs can't be required.
+  ci_tests_gate:
+    name: "CI Tests Gate"
+    needs:
+      - "detect-changes"
+      - "ci_script_tests"
+    if: "${{ always() }}"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 2
+    permissions:
+      contents: "read"
+    steps:
+      - name: "Check the CI test result"
+        env:
+          DETECT: "${{ needs.detect-changes.result }}"
+          NEEDED: "${{ needs.detect-changes.outputs.ci }}"
+          RESULT: "${{ needs.ci_script_tests.result }}"
+        run: |
+          echo "detect=${DETECT} needed=${NEEDED} tests=${RESULT}"
+          [ "${DETECT}" = "success" ] || exit 1
+          if [ "${NEEDED}" = "true" ]; then
+            [ "${RESULT}" = "success" ] || exit 1
+          fi

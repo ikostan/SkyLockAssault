@@ -1,0 +1,156 @@
+---
+name: "Documentation"
+description: "Write, update, or reorganize guides, specs, API docs, or the README"
+title: "[DOCS] "
+labels: ["documentation"]
+type: "Docs"
+body:
+  - type: "markdown"
+    attributes:
+      value: |
+        One issue = at most one PR. Anything bigger becomes an epic with sub-issues.
+        If you don't know something, write "unknown".
+
+  - type: "dropdown"
+    id: "doc-type"
+    attributes:
+      label: "Kind of Document"
+      description: "Pick the closest one."
+      options:
+        - "Guide or how-to"
+        - "Design note or spec"
+        - "API docs (docstrings, class reference)"
+        - "README, CONTRIBUTING, or other project file"
+        - "Milestone note"
+        - "Other"
+    validations:
+      required: true
+
+  - type: "dropdown"
+    id: "change-type"
+    attributes:
+      label: "Kind of Change"
+      description: "Pick the main one."
+      options:
+        - "New document"
+        - "Update or fix"
+        - "Reorganize or split"
+        - "Remove outdated content"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "description"
+    attributes:
+      label: "Description"
+      description: >-
+        What is missing, wrong, or outdated today. Quote the wrong text
+        or name the section.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "reader"
+    attributes:
+      label: "Reader and Goal"
+      description: >-
+        Who reads it, and what they should be able to do afterwards.
+      placeholder: "e.g., a new contributor can run all tests locally"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "dependencies"
+    attributes:
+      label: "Dependencies"
+      description: >-
+        Also add GitHub "blocked by" links, not only this text.
+      value: |
+        - **Parent epic**:
+        - **Blocked by**:
+        - **Blocks**:
+
+  - type: "textarea"
+    id: "files"
+    attributes:
+      label: "Files"
+      description: >-
+        Full paths.
+      value: |
+        - **Create**:
+        - **Change**:
+        - **Move or delete**:
+        - **Links to update** (README docs list, other docs):
+
+  - type: "textarea"
+    id: "sources"
+    attributes:
+      label: "Sources of Truth"
+      description: >-
+        What the text must match: scripts, workflows, settings, PRs, or a
+        decision. Name the file + function, and the commit you checked.
+      placeholder: "e.g., .github/workflows/gut_tests.yml, checked at fe933f9"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "outline"
+    attributes:
+      label: "Outline"
+      description: >-
+        The sections in order, with one line on what each one covers.
+        For a small fix, the corrected text is enough.
+      value: |
+        1.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "decisions"
+    attributes:
+      label: "Decisions and Constraints"
+      description: >-
+        Choices already made and why. Things the text must not promise,
+        or must not reveal, such as secrets.
+
+  - type: "textarea"
+    id: "out-of-scope"
+    attributes:
+      label: "Out of Scope"
+      description: >-
+        Related work this issue won't do. Link the issue that covers it.
+
+  - type: "textarea"
+    id: "checks"
+    attributes:
+      label: "Checks"
+      description: >-
+        Write "not affected" where a check doesn't apply.
+      value: |
+        - **Facts**: every claim matches its source of truth
+        - **Steps and commands**: run once, exactly as written
+        - **Links and images**: all open
+        - **Lint**: markdownlint, or the docstring validator for `.gd` files
+
+  - type: "textarea"
+    id: "acceptance"
+    attributes:
+      label: "Acceptance Criteria"
+      description: >-
+        Results someone can check, such as "the guide lists every GUT
+        command the CI uses", not "docs are better".
+      value: |
+        - [ ]
+        - [ ] Everything under Checks is done
+        - [ ] New or renamed documents are in the README docs list
+        - [ ] No other document still says the old thing
+        - [ ] The PR's milestone note is added under `files/docs/milestones/`
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Additional Context"
+      description: >-
+        Originating review or PR, screenshots, examples to follow.

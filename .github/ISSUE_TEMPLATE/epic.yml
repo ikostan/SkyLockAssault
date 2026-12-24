@@ -1,0 +1,118 @@
+---
+name: "Epic"
+description: "Work too big for one PR, split into sub-issues"
+title: "[EPIC] "
+labels: ["EPIC"]
+type: "EPIC"
+body:
+  - type: "markdown"
+    attributes:
+      value: |
+        An epic is a plan: the details of each step go in its sub-issue.
+        Add every sub-issue with GitHub's "sub-issues" list too.
+
+  - type: "textarea"
+    id: "summary"
+    attributes:
+      label: "Summary"
+      description: >-
+        The goal in 1-3 sentences, and what is better once it's done.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "current-state"
+    attributes:
+      label: "Current State"
+      description: >-
+        What exists today, with numbers where they help.
+        Name the file + function, and the commit you checked.
+      placeholder: "e.g., hud.gd, _ready(), checked at e197a7a"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "rules"
+    attributes:
+      label: "Rules"
+      description: >-
+        What every sub-issue must follow, and what must not change:
+        gameplay, signals, node paths, save data.
+
+  - type: "textarea"
+    id: "decisions"
+    attributes:
+      label: "Decisions"
+      description: >-
+        Choices already made and why, including rejected options.
+        Add the date they were settled.
+
+  - type: "textarea"
+    id: "open-questions"
+    attributes:
+      label: "Open Questions"
+      description: >-
+        What must be decided first, and which sub-issue it blocks.
+
+  - type: "textarea"
+    id: "sub-issues"
+    attributes:
+      label: "Sub-issues"
+      description: >-
+        In the order to do them, each at most one PR. Give what it delivers,
+        its size (small / medium / large), and what it must come after.
+      value: |
+        1.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "dependencies"
+    attributes:
+      label: "Dependencies"
+      description: >-
+        Also add GitHub "blocked by" links, not only this text.
+      value: |
+        - **Blocked by**:
+        - **Blocks**:
+
+  - type: "textarea"
+    id: "out-of-scope"
+    attributes:
+      label: "Out of Scope"
+      description: >-
+        Related work this epic won't do. Link the issue that covers it.
+
+  - type: "textarea"
+    id: "testing"
+    attributes:
+      label: "Testing"
+      description: >-
+        Checks that need the whole epic. Each sub-issue lists its own tests.
+
+  - type: "textarea"
+    id: "done-when"
+    attributes:
+      label: "Done When"
+      description: >-
+        Results someone can check, such as "all menus use one theme file".
+      value: |
+        - [ ]
+        - [ ] Every sub-issue is closed or moved out, with the reason written here
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "estimate"
+    attributes:
+      label: "Estimate"
+      description: >-
+        Number of PRs, rough time, and the milestone. More than 7 sub-issues
+        need more than one milestone.
+
+  - type: "textarea"
+    id: "related"
+    attributes:
+      label: "Related"
+      description: >-
+        Other issues, PRs, design notes, mockups.
