@@ -75,6 +75,7 @@ class GitHub:
         self.repository = repository
         self.token = token
         self.dry_run = dry_run
+        self.write_access: dict[str, bool] = {}
 
     def request(self, method: str, path: str, data: dict | None = None) -> Any:
         """Send one request and return the parsed answer, or None if it is empty."""
@@ -132,9 +133,14 @@ class GitHub:
         login = (issue.get("user") or {}).get("login")
         if not login:
             return False
+        if login in self.write_access:
+            return self.write_access[login]
         path = f"collaborators/{urllib.parse.quote(login, safe='')}/permission"
         permission = self.request("GET", path)
-        return (permission or {}).get("permission") in WRITE_PERMISSIONS
+        # A failed lookup raises above, so only real answers are remembered.
+        can_write = (permission or {}).get("permission") in WRITE_PERMISSIONS
+        self.write_access[login] = can_write
+        return can_write
 
 
 def readable_text(body: str | None) -> str:

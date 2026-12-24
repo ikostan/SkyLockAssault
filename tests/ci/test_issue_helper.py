@@ -591,6 +591,33 @@ def test_weekly_run_continues_after_permission_lookup_failure():
     assert helper.notes[0].startswith("#1: failed:")
 
 
+def test_weekly_run_looks_up_each_author_once():
+    """Issues by the same author share one permission request."""
+    github = FakeGitHub(*(make_issue(n) for n in range(1, 5)))
+    lookups = []
+    original = github.request
+
+    def counting_request(method, path, data=None):
+        if path.startswith("collaborators/"):
+            lookups.append(path)
+        return original(method, path, data)
+
+    github.request = counting_request
+    run(github)
+    assert lookups == ["collaborators/author/permission"]
+
+
+def test_failed_permission_lookup_is_not_remembered():
+    """A later issue by the same author asks again after a failed lookup."""
+    github = FakeGitHub(make_issue(1), make_issue(2))
+    path = "collaborators/author/permission"
+    github.fail[path] = 403
+    with pytest.raises(urllib.error.HTTPError):
+        github.author_can_write(github.stored[1])
+    del github.fail[path]
+    assert github.author_can_write(github.stored[2])
+
+
 def test_ignored_type_is_an_error():
     """GitHub drops the type silently if the token may not set it."""
     github = FakeGitHub(make_issue(1, type=None))
