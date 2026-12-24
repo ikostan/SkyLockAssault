@@ -500,6 +500,7 @@ def test_new_link_reconciles_fresh_parent(weekly):
         """Simulate a parent update after linking a sub-issue."""
 
         def request(self, method, path, data=None):
+            """Update the parent summary after linking a sub-issue."""
             result = super().request(method, path, data)
             if method == "POST" and path == "issues/100/sub_issues":
                 self.stored[100] = {
