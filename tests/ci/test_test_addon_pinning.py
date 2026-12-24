@@ -31,6 +31,7 @@ def workflow(request):
 
 
 def test_no_tag_archive_downloads(workflow):
+    """Ensure test workflows do not download tag archives."""
     path, _, _, _ = workflow
     assert "archive/refs/tags/" not in path.read_text(encoding="utf-8")
 
