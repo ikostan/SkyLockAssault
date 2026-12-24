@@ -1,8 +1,8 @@
 # Pin test add-ons and require the Godot checksum
 
-**Milestone:** 27.6: CI/CD security hardening  
-**Related issue:** [#1361](https://github.com/ikostan/SkyLockAssault/issues/1361)  
-**PR:** [#1496](https://github.com/ikostan/SkyLockAssault/pull/1496)
+- **Milestone:** 27.6: CI/CD security hardening
+- **Related issue:** [#1361](https://github.com/ikostan/SkyLockAssault/issues/1361)
+- **PR:** [#1496](https://github.com/ikostan/SkyLockAssault/pull/1496)
 
 ## Changes
 
