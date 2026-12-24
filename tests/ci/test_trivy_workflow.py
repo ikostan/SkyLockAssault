@@ -87,7 +87,12 @@ def test_trivy_report_keeps_all_findings_and_skips_obsolete(
     trivy_steps: list[dict[str, Any]],
 ) -> None:
     """SARIF reports all findings without gating, and both scans skip obsolete."""
-    report = next(step for step in trivy_steps if step["with"].get("format") == "sarif")
+    try:
+        report = next(
+            step for step in trivy_steps if step["with"].get("format") == "sarif"
+        )
+    except StopIteration:
+        pytest.fail("SARIF report step not found")
     assert report["with"]["exit-code"] == "0"
     assert "severity" not in report["with"]
     assert "limit-severities-for-sarif" not in report["with"]
