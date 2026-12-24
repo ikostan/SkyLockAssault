@@ -64,6 +64,11 @@ jobs:
       - name: "Download and Verify Godot Binary"
         timeout-minutes: 5
         run: |
+          if [ -z "${GODOT_SHA256}" ]; then
+            echo "❌ CRITICAL: GODOT_SHA256 is required."
+            exit 1
+          fi
+
           URL="https://github.com/godotengine/godot/releases/download"
           ZIP_NAME="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           wget -q --tries=3 --timeout=30 "${URL}/${GODOT_VERSION}/${ZIP_NAME}"
@@ -76,13 +81,11 @@ jobs:
           echo "${CALCULATED_SHA256}"
           echo "=================================================="
 
-          # Verify downloaded asset checksum against expected hash if provided
-          if [ -n "${GODOT_SHA256}" ]; then
-            echo "${GODOT_SHA256}  ${ZIP_NAME}" | sha256sum --check --status || {
-              echo "❌ CRITICAL: Godot binary verification failed! Checksum mismatch."
-              exit 1
-            }
-          fi
+          # Verify downloaded asset checksum against expected hash
+          echo "${GODOT_SHA256}  ${ZIP_NAME}" | sha256sum --check --status || {
+            echo "❌ CRITICAL: Godot binary verification failed! Checksum mismatch."
+            exit 1
+          }
 
           unzip "${ZIP_NAME}"
           mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
@@ -106,16 +109,24 @@ jobs:
       # to avoid test aborts
       - name: "Install GDUnit4 Core"
         timeout-minutes: 3
+        env:
+          ADDON_URL: "https://github.com/godot-gdunit-labs/gdUnit4.git"
+          ADDON_SHA: "d18770221c2df4a3c991a42fdce7907df40eea75"  # v6.2.0
         run: |
           rm -rf addons/gdUnit4 addons/gdunit4_coverage override.cfg
           mkdir -p addons
 
-          # 1. Download and extract GDUnit4 Core framework (v6.2.0)
-          URL_GDUNIT="https://github.com/godot-gdunit-labs/gdUnit4/archive/refs/tags/v6.2.0.zip"
-          wget -q --tries=3 --timeout=30 "$URL_GDUNIT" -O gdunit4.zip
-          unzip -q gdunit4.zip -d addons
-          mv addons/gdUnit4-6.2.0/addons/gdUnit4 addons/gdUnit4
-          rm -rf addons/gdUnit4-6.2.0 gdunit4.zip
+          # 1. Fetch and verify GDUnit4 Core framework
+          ADDON_DIR=$(mktemp -d)
+          trap 'rm -rf "$ADDON_DIR"' EXIT
+          git -C "$ADDON_DIR" init -q
+          git -C "$ADDON_DIR" fetch --depth 1 "$ADDON_URL" "$ADDON_SHA"
+          git -C "$ADDON_DIR" checkout -q --detach FETCH_HEAD
+          if [ "$(git -C "$ADDON_DIR" rev-parse HEAD)" != "$ADDON_SHA" ]; then
+            echo "❌ ERROR: GDUnit4 commit verification failed."
+            exit 1
+          fi
+          mv "$ADDON_DIR/addons/gdUnit4" addons/gdUnit4
 
           # 2. Disable strict warnings so warnings-as-errors don't abort test runs
           python3 -c '
