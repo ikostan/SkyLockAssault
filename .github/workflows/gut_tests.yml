@@ -79,7 +79,7 @@ jobs:
           mkdir -p addons
           ADDON_DIR=$(mktemp -d)
           trap 'rm -rf "$ADDON_DIR"' EXIT
-          # Retry network failures only. Each attempt starts from an empty
+          # Retry failed fetches. Each attempt starts from an empty
           # repository, so a killed fetch cannot leave lock files behind.
           for attempt in 1 2 3; do
             rm -rf "$ADDON_DIR/.git"
