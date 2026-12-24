@@ -51,10 +51,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: "Inject Version into project.godot"
+      - name: "Validate Version"
+        env:
+          VERSION: "${{ inputs.version }}"
         run: |
           set -euo pipefail
-          VERSION="${{ inputs.version }}"
+          VERSION_PATTERN='^(v[0-9]+\.[0-9]+\.[0-9]+|staging-[0-9a-f]{7,40})$'
+          if [[ ! "$VERSION" =~ $VERSION_PATTERN ]]; then
+            echo "❌ Invalid deployment version."
+            exit 1
+          fi
+
+      - name: "Inject Version into project.godot"
+        env:
+          VERSION: "${{ inputs.version }}"
+        run: |
+          set -euo pipefail
           ESCAPED_VERSION=$(printf '%s' "$VERSION" | sed 's/[\\\\/&]/\\\\&/g')
           if grep -q '^config/version="' project.godot; then
             sed -i \
@@ -92,11 +104,14 @@ jobs:
           mkdir -p export/web
 
       - name: "Download and Verify Godot Binaries"
+        timeout-minutes: 5
+        env:
+          REQUESTED_GODOT_VERSION: "${{ inputs.godot_version }}"
         run: |
           set -euo pipefail
 
           # Execute your standalone test script directly
-          bash ./.github/scripts/verify_godot.sh "${{ inputs.godot_version }}"
+          bash ./.github/scripts/verify_godot.sh "$REQUESTED_GODOT_VERSION"
 
           # Step inside created directory context to launch engine asset pipe
           cd godot_binaries
@@ -120,6 +135,7 @@ jobs:
       - name: "Export Godot to Web"
         id: "export"
         uses: "firebelley/godot-export@615a6f7afc22d6266bf55c17748fb07447e8bdab"
+        timeout-minutes: 5
         with:
           # yamllint disable-line rule:line-length
           godot_executable_download_url: "http://localhost:8000/Godot_v${{ inputs.godot_version }}_linux.x86_64.zip"
@@ -134,9 +150,10 @@ jobs:
           use_preset_export_path: true
 
       - name: "Unzip Export Archive"
+        env:
+          ARCHIVE_DIR: "${{ steps.export.outputs.archive_directory }}"
         run: |
           set -euo pipefail
-          ARCHIVE_DIR="${{ steps.export.outputs.archive_directory }}"
 
           # Defensive guard: prevent rm -rf from acting on empty/malformed path
           if [ -z "$ARCHIVE_DIR" ] || \
@@ -151,15 +168,18 @@ jobs:
           unzip "$ARCHIVE_DIR/Web.zip" -d "$ARCHIVE_DIR/patched_build"
 
       - name: "Patch index.js for security"
+        env:
+          ARCHIVE_DIR: "${{ steps.export.outputs.archive_directory }}"
         run: |
           set -euo pipefail
           bash ./.github/scripts/patch_index_js.sh \
-            "${{ steps.export.outputs.archive_directory }}/patched_build"
+            "$ARCHIVE_DIR/patched_build"
 
       - name: "Re-zip Flattened Export"
+        env:
+          ARCHIVE_DIR: "${{ steps.export.outputs.archive_directory }}"
         run: |
           set -euo pipefail
-          ARCHIVE_DIR="${{ steps.export.outputs.archive_directory }}"
 
           # Delete the original, unpatched zip
           rm "$ARCHIVE_DIR/Web.zip"
@@ -167,7 +187,9 @@ jobs:
           # Zip the patched build back into the original location securely
           cd "$ARCHIVE_DIR/patched_build" && zip -r "$ARCHIVE_DIR/Web.zip" .
 
-      - name: "Verify export does not contain placeholder"
+      # Salt injection is checked in .github/scripts/inject_salt.sh; exported
+      # scripts are compressed binary tokens and cannot be checked with grep.
+      - name: "Verify export archive"
         env:
           ARCHIVE_FILE: "${{ steps.export.outputs.archive_directory }}/Web.zip"
         run: |
@@ -178,35 +200,33 @@ jobs:
             exit 1
           fi
 
-          if unzip -p "$ARCHIVE_FILE" | \
-            grep -F "CI_INJECT_SALT_HERE" >/dev/null; then
-            echo "❌ Placeholder detected inside final export archive."
-            exit 1
-          fi
-
           echo "✅ Final export archive verified successfully."
 
       - name: "Cache Butler"
         id: "cache-butler"
-        uses: "actions/cache@v6"
+        uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"  # v6.1.0
         with:
-          path: "butler"
-          key: "Linux-butler-${{ env.BUTLER_VERSION }}-v1"
+          path: "butler.zip"
+          key: "Linux-butler-${{ env.BUTLER_VERSION }}-v2"
 
       - name: "Download Butler (On Cache Miss)"
         if: "steps.cache-butler.outputs.cache-hit != 'true'"
+        timeout-minutes: 2
         run: |
           set -euo pipefail
-          mkdir -p butler
           URL="https://broth.itch.zone/butler/linux-amd64"
           curl -fL --show-error -o butler.zip \
-            "${URL}/${{ env.BUTLER_VERSION }}/archive/default"
+            "${URL}/${BUTLER_VERSION}/archive/default"
 
-          # SECURITY CHECK: Verify binary integrity
-          echo "${{ env.BUTLER_SHA256 }}  butler.zip" | sha256sum -c -
+      - name: "Verify Butler checksum"
+        run: |
+          set -euo pipefail
+          echo "${BUTLER_SHA256}  butler.zip" | sha256sum -c -
 
+      - name: "Unzip Butler"
+        run: |
+          set -euo pipefail
           unzip butler.zip -d butler
-          rm butler.zip
 
       - name: "Setup Butler Execution Environment"
         run: |

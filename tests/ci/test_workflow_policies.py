@@ -32,6 +32,7 @@ WORKFLOWS = [
         "benchmark.yml",
         "benchmark_baselines.yml",
         "trivy.yml",
+        "deploy_to_itch.yml",
     )
 ]
 """Workflows under policy. Add files here as they get step timeouts."""
@@ -45,6 +46,13 @@ NETWORK_CMD = re.compile(
       | npm \s+ (?:ci|i|install)
       | playwright \s+ install
       | wget
+      | curl\b (?!
+            (?:[ \t]+-[\w-]+(?:=[^ \t\n;&|]+)?)* [ \t]+
+            ["']? https?:// (?:localhost|127\.0\.0\.1)
+            (?::[0-9]+)? (?:[/?#][^ \t\n;&|"']*)? ["']?
+            (?:[ \t]+-[\w-]+(?:=[^ \t\n;&|]+)?)* [ \t]*
+            (?=[;&|<>\n]|$)
+        )
     )\b
     """,
     re.VERBOSE,
@@ -52,9 +60,8 @@ NETWORK_CMD = re.compile(
 """Commands that download from external hosts and can hang on a slow mirror.
 
 Covers apt/apt-get, pip/pip3 (including ``python -m pip``), npm install/ci,
-``playwright install`` and ``wget``. ``curl`` is deliberately excluded: its
-only use is the localhost readiness loop in ``browser_test.yml``, which
-already bounds itself to 20 attempts.
+``playwright install``, ``wget`` and non-local ``curl``. Localhost readiness
+checks are bounded separately.
 """
 
 
@@ -87,6 +94,15 @@ def _jobs():
         "npm install v8-to-istanbul nyc",
         "playwright install --with-deps chromium",
         'wget -q "$URL" -O gdunit4.zip',
+        'curl -fL -o butler.zip "$URL"',
+        "curl -f https://example.com/archive.zip",
+        'curl -fL "$URL" -o x.zip && curl http://localhost:8080/',
+        "curl -f https://example.com/localhost/a.zip",
+        "curl -f https://example.com/?url=http://localhost/",
+        "curl -f http://localhost.example.com/",
+        "curl -f http://localhost/ https://example.com/",
+        'curl -f http://localhost/ "$URL"',
+        "curl -f http://localhost/ && curl https://example.com/",
     ],
 )
 def test_network_cmd_matches_install_commands(cmd):
@@ -98,6 +114,8 @@ def test_network_cmd_matches_install_commands(cmd):
     "cmd",
     [
         "curl -f http://localhost:8080/index.html",
+        "curl -f http://127.0.0.1:8080/index.html",
+        'curl --silent "http://localhost:8080/index.html"',
         "pip freeze",
         "npm run build",
         "cat /etc/apt/apt-mirrors.txt",
