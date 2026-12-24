@@ -155,7 +155,10 @@ def test_deploy_values_reach_shell_through_env_only() -> None:
 def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
     """Both cache hits and misses verify the zip before extraction or execution."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    cache = next(step for step in steps if step.get("id") == "cache-butler")
+    try:
+        cache = next(step for step in steps if step.get("id") == "cache-butler")
+    except StopIteration:
+        pytest.fail("expected a Butler cache step")
     assert cache["with"]["path"] == "butler.zip"
     assert cache["with"]["key"].endswith("-v2")
     verify_index = next(
@@ -165,9 +168,14 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
     assert "if" not in verify
     assert "BUTLER_SHA256" in verify["run"]
     assert "butler.zip" in verify["run"]
-    unzip_index = next(
-        i for i, step in enumerate(steps) if "unzip butler.zip" in step.get("run", "")
-    )
+    try:
+        unzip_index = next(
+            i
+            for i, step in enumerate(steps)
+            if "unzip butler.zip" in step.get("run", "")
+        )
+    except StopIteration:
+        pytest.fail("expected a step that unzips butler.zip")
     try:
         execute_index = next(
             i
@@ -208,9 +216,12 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
 def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
     """Only accepted version formats can reach project.godot injection."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    check_index = next(
-        i for i, step in enumerate(steps) if step.get("name") == "Validate Version"
-    )
+    try:
+        check_index = next(
+            i for i, step in enumerate(steps) if step.get("name") == "Validate Version"
+        )
+    except StopIteration:
+        pytest.fail("expected a Validate Version step")
     injection_index = next(
         i
         for i, step in enumerate(steps)
