@@ -36,6 +36,7 @@ def _triggers(workflow: dict[str, Any]) -> dict[str, Any]:
 def _step_index(
     steps: list[dict[str, Any]], matches: Callable[[dict[str, Any]], bool], error: str
 ) -> int:
+    """Return the first matching step index, or raise an assertion with error."""
     for index, step in enumerate(steps):
         if matches(step):
             return index
