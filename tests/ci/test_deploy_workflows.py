@@ -211,9 +211,12 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
 def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
     """Only accepted version formats can reach project.godot injection."""
     steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    check_index = next(
-        i for i, step in enumerate(steps) if step.get("name") == "Validate Version"
-    )
+    try:
+        check_index = next(
+            i for i, step in enumerate(steps) if step.get("name") == "Validate Version"
+        )
+    except StopIteration:
+        pytest.fail("expected a Validate Version step")
     injection_index = next(
         i
         for i, step in enumerate(steps)
