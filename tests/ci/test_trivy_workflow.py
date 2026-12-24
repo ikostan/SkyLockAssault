@@ -73,7 +73,12 @@ def test_only_the_secret_scan_fails_the_job(
 
 def test_trivy_covers_requirements_docs(trivy_steps: list[dict[str, Any]]) -> None:
     """The SARIF report includes the docs tooling requirements file."""
-    report = next(step for step in trivy_steps if step["with"].get("format") == "sarif")
+    try:
+        report = next(
+            step for step in trivy_steps if step["with"].get("format") == "sarif"
+        )
+    except StopIteration:
+        pytest.fail("SARIF report step not found")
 
     assert report["env"]["TRIVY_FILE_PATTERNS"] == r"pip:requirements-docs\.txt"
 
