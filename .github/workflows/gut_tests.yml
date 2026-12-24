@@ -69,15 +69,32 @@ jobs:
           echo "✅ Version parity verified (${EXPECTED_VERSION})."
 
       - name: "Install GUT"
+        timeout-minutes: 3
         env:
           ADDON_URL: "https://github.com/bitwes/Gut.git"
           ADDON_SHA: "aeb5d4f3f7f0a6c9b5e178876d6c99b791fda605"  # v9.7.1
+          # Seconds per fetch attempt; three attempts must fit timeout-minutes.
+          FETCH_TIMEOUT: "30"
         run: |
           mkdir -p addons
           ADDON_DIR=$(mktemp -d)
           trap 'rm -rf "$ADDON_DIR"' EXIT
-          git -C "$ADDON_DIR" init -q
-          git -C "$ADDON_DIR" fetch --depth 1 "$ADDON_URL" "$ADDON_SHA"
+          # Retry network failures only. Each attempt starts from an empty
+          # repository, so a killed fetch cannot leave lock files behind.
+          for attempt in 1 2 3; do
+            rm -rf "$ADDON_DIR/.git"
+            git -C "$ADDON_DIR" init -q
+            if timeout --kill-after=5 "$FETCH_TIMEOUT" \
+              git -C "$ADDON_DIR" fetch --depth 1 "$ADDON_URL" "$ADDON_SHA"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "❌ ERROR: GUT fetch failed after 3 attempts."
+              exit 1
+            fi
+            echo "⚠️ GUT fetch attempt ${attempt} failed; retrying in 5s."
+            sleep 5
+          done
           git -C "$ADDON_DIR" checkout -q --detach FETCH_HEAD
           if [ "$(git -C "$ADDON_DIR" rev-parse HEAD)" != "$ADDON_SHA" ]; then
             echo "❌ ERROR: GUT commit verification failed."

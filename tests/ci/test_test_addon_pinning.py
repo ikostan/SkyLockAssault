@@ -179,13 +179,11 @@ def _write_stub(bin_dir, name, body):
     ],
     ids=["recovers", "gives_up", "stall_recovers", "stall_gives_up"],
 )
-def test_gdunit4_fetch_retries_are_bounded(
-    tmp_path, mode, failures, attempts, succeeds
+def test_addon_fetch_retries_are_bounded(
+    workflow, tmp_path, mode, failures, attempts, succeeds
 ):
-    """Verify failed or stalled gdUnit4 fetches are retried at most three times."""
-    path = ROOT / ".github" / "workflows" / "gdunit4_tests.yml"
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    steps = {step.get("name"): step for step in data["jobs"]["unit-test"]["steps"]}
+    """Verify failed or stalled add-on fetches are retried at most three times."""
+    _, steps, install_name, addon = workflow
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "fetches"
@@ -199,8 +197,8 @@ def test_gdunit4_fetch_retries_are_bounded(
   fetch)
     echo x >> {shlex.quote(str(log))}
     [ "$(wc -l < {shlex.quote(str(log))})" -gt {failures} ] || {failure}
-    mkdir -p "$2/addons/gdUnit4/bin"
-    : > "$2/addons/gdUnit4/bin/GdUnitCmdTool.gd" ;;
+    mkdir -p "$2/addons/{addon}/bin"
+    : > "$2/addons/{addon}/bin/GdUnitCmdTool.gd" ;;
   rev-parse) echo "$ADDON_SHA" ;;
 esac""",
     )
@@ -208,10 +206,10 @@ esac""",
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     (workspace / "project.godot").write_text("[debug]\n", encoding="utf-8")
-    env = os.environ | steps["Install GDUnit4 Core"]["env"]
+    env = os.environ | steps[install_name]["env"]
     env |= {"PATH": f"{bin_dir}:{env['PATH']}", "FETCH_TIMEOUT": "1"}
     result = subprocess.run(
-        ["bash", "-e", "-o", "pipefail", "-c", steps["Install GDUnit4 Core"]["run"]],
+        ["bash", "-e", "-o", "pipefail", "-c", steps[install_name]["run"]],
         cwd=workspace,
         env=env,
         capture_output=True,
@@ -221,15 +219,13 @@ esac""",
     )
     assert len(log.read_text(encoding="utf-8").splitlines()) == attempts
     assert (result.returncode == 0) is succeeds, result.stdout + result.stderr
-    assert (workspace / "addons" / "gdUnit4").exists() is succeeds
+    assert (workspace / "addons" / addon).exists() is succeeds
 
 
-def test_gdunit4_fetch_retries_fit_step_timeout():
+def test_addon_fetch_retries_fit_step_timeout(workflow):
     """Verify three stalled attempts finish before the step is cancelled."""
-    path = ROOT / ".github" / "workflows" / "gdunit4_tests.yml"
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    steps = {step.get("name"): step for step in data["jobs"]["unit-test"]["steps"]}
-    step = steps["Install GDUnit4 Core"]
+    _, steps, install_name, _ = workflow
+    step = steps[install_name]
     attempt_limit = int(step["env"]["FETCH_TIMEOUT"]) + 5  # plus --kill-after
     worst_case = 3 * attempt_limit + 2 * 5  # plus the two pauses
     assert worst_case < step["timeout-minutes"] * 60
