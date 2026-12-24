@@ -1,0 +1,125 @@
+---
+name: "Feature Request"
+description: "Suggest an idea for this project"
+title: "[FEATURE] "
+labels: ["enhancement"]
+type: "Feature"
+body:
+  - type: "markdown"
+    attributes:
+      value: |
+        One issue = at most one PR. Anything bigger becomes an epic with sub-issues.
+        If you don't know something, write "unknown".
+
+  - type: "textarea"
+    id: "description"
+    attributes:
+      label: "Description"
+      description: >-
+        What exists today and what's wrong or missing.
+        Name the file + function.
+      placeholder: "e.g., main_scene.gd, _ready()"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "why"
+    attributes:
+      label: "Why is this useful?"
+      description: >-
+        The gameplay, player, or code-health benefit.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "dependencies"
+    attributes:
+      label: "Dependencies"
+      description: >-
+        Also add GitHub "blocked by" links, not only this text.
+      value: |
+        - **Parent epic**:
+        - **Blocked by**:
+        - **Blocks**:
+
+  - type: "textarea"
+    id: "files"
+    attributes:
+      label: "Files"
+      description: >-
+        Full paths. Add the function or node name where it helps.
+      value: |
+        - **Checked at commit**:
+        - **Read first**:
+        - **Change**:
+        - **Create**:
+
+  - type: "textarea"
+    id: "decisions"
+    attributes:
+      label: "Decisions and Constraints"
+      description: >-
+        Choices already made and why, including rejected options.
+        Behavior, signals, or save data that must not change.
+
+  - type: "textarea"
+    id: "implementation"
+    attributes:
+      label: "Proposed Implementation"
+      description: >-
+        Numbered steps. Name the files, functions, signals, and resources
+        involved.
+      value: |
+        1.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "edge-cases"
+    attributes:
+      label: "Edge Cases"
+      description: >-
+        For example web vs desktop, gamepad vs keyboard, missing or old
+        save file, paused game. Say what should happen in each.
+
+  - type: "textarea"
+    id: "out-of-scope"
+    attributes:
+      label: "Out of Scope"
+      description: >-
+        Related work this issue won't do. Link the issue that covers it.
+
+  - type: "textarea"
+    id: "testing"
+    attributes:
+      label: "Testing"
+      description: >-
+        Name the test files and the cases to add or rewrite.
+        Don't remove test cases or reduce coverage.
+      value: |
+        - **GUT**:
+        - **gdUnit4**:
+        - **Playwright** (web build):
+        - **Benchmark and lint**: gdlint passes; no unexplained benchmark regression
+        - **Manual check** (itch.io web build):
+
+  - type: "textarea"
+    id: "acceptance"
+    attributes:
+      label: "Acceptance Criteria"
+      description: >-
+        Results someone can check, such as "volume is kept after a page
+        reload", not "audio works better".
+      value: |
+        - [ ]
+        - [ ] All GUT, gdUnit4, Playwright, and lint jobs pass, with no test cases removed
+        - [ ] The PR's milestone note is added under `files/docs/milestones/`
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Additional Context"
+      description: >-
+        Originating review or PR, mockups, screenshots.

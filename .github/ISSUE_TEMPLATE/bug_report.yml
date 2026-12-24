@@ -1,0 +1,188 @@
+---
+name: "Bug Report"
+description: "Report a bug to help improve the project"
+title: "[BUG] "
+labels: ["bug"]
+type: "Bug"
+body:
+  - type: "markdown"
+    attributes:
+      value: |
+        One issue = one bug. If you don't know something, write "unknown".
+
+  - type: "textarea"
+    id: "summary"
+    attributes:
+      label: "Summary"
+      description: "What breaks, where, and how it affects the player."
+    validations:
+      required: true
+
+  - type: "dropdown"
+    id: "build"
+    attributes:
+      label: "Build"
+      description: "Where you saw the bug."
+      options:
+        - "itch.io web build"
+        - "Desktop export"
+        - "Editor run"
+        - "Not the game (CI, docs, tools)"
+    validations:
+      required: true
+
+  - type: "input"
+    id: "version"
+    attributes:
+      label: "Commit or Release"
+      placeholder: "e.g., e197a7a"
+
+  - type: "input"
+    id: "godot-version"
+    attributes:
+      label: "Godot Version"
+      placeholder: "e.g., 4.7.1 stable"
+
+  - type: "input"
+    id: "os-browser"
+    attributes:
+      label: "OS / Browser"
+      description: "The browser is needed for web build bugs."
+      placeholder: "e.g., Windows 11 64-bit, Chrome 131"
+
+  - type: "input"
+    id: "input-device"
+    attributes:
+      label: "Input Device"
+      description: "Only if the bug involves controls."
+      placeholder: "keyboard, or the gamepad model"
+
+  - type: "textarea"
+    id: "starting-state"
+    attributes:
+      label: "Starting State"
+      description: >-
+        The scene or menu you start from, new or existing save file,
+        and any settings changed from default.
+
+  - type: "textarea"
+    id: "steps"
+    attributes:
+      label: "Steps to Reproduce"
+      value: |
+        1.
+        2.
+    validations:
+      required: true
+
+  - type: "dropdown"
+    id: "reproducibility"
+    attributes:
+      label: "Reproducibility"
+      options:
+        - "Always"
+        - "Sometimes"
+        - "Once"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "expected"
+    attributes:
+      label: "Expected Behavior"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "actual"
+    attributes:
+      label: "Actual Behavior"
+    validations:
+      required: true
+
+  - type: "dropdown"
+    id: "on-web"
+    attributes:
+      label: "On the Web Build"
+      options:
+        - "Not tested"
+        - "Broken"
+        - "Works"
+      default: 0
+
+  - type: "dropdown"
+    id: "on-desktop"
+    attributes:
+      label: "On the Desktop Export"
+      options:
+        - "Not tested"
+        - "Broken"
+        - "Works"
+      default: 0
+
+  - type: "dropdown"
+    id: "on-editor"
+    attributes:
+      label: "In the Editor"
+      options:
+        - "Not tested"
+        - "Broken"
+        - "Works"
+      default: 0
+
+  - type: "input"
+    id: "regression"
+    attributes:
+      label: "Regression"
+      description: "The last version, commit, or PR where it worked."
+      placeholder: "e.g., worked before #1478, or unknown"
+
+  - type: "textarea"
+    id: "logs"
+    attributes:
+      label: "Logs"
+      description: >-
+        Godot Output panel, or the browser console for the web build.
+        Paste the first error and the lines around it, not the whole log.
+      render: "text"
+
+  - type: "textarea"
+    id: "screenshots"
+    attributes:
+      label: "Screenshots"
+      description: "Drag and drop or paste images here."
+
+  - type: "textarea"
+    id: "suspected-cause"
+    attributes:
+      label: "Suspected Cause"
+      description: "File + function. Say whether it's confirmed or a guess."
+      placeholder: "e.g., globals.gd, _ready() (guess)"
+
+  - type: "textarea"
+    id: "constraints"
+    attributes:
+      label: "Constraints on the Fix"
+      description: >-
+        Behavior, signals, or save data that must not change;
+        fixes already tried or rejected, and why.
+
+  - type: "textarea"
+    id: "acceptance"
+    attributes:
+      label: "Acceptance Criteria"
+      description: >-
+        If a regression test can't be automated, say why and describe
+        the manual check.
+      value: |
+        - [ ] The steps above give the expected behavior on every affected build
+        - [ ] A regression test fails without the fix and passes with it
+        - [ ] All GUT, gdUnit4, Playwright, and lint jobs pass, with no test cases removed
+        - [ ] The PR's milestone note is added under `files/docs/milestones/`
+
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Additional Context"
+      description: >-
+        Workaround, related issues, parent epic, blocked by / blocks.

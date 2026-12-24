@@ -1,0 +1,67 @@
+---
+# Issue helper: sets the type and links the parent epic and blockers of an issue,
+# from its title and form. Weekly, it does the same for every open issue.
+# The rules are in .github/scripts/issue_helper.py.
+#
+# Issue events always run this file from main, so a change here can be tried only
+# after it is merged: run it by hand first, with dry_run on.
+name: "Issue Helper"
+
+on:  # yamllint disable-line rule:truthy
+  issues:
+    types: ["opened", "edited", "reopened", "closed", "milestoned", "demilestoned"]
+  schedule:
+    - cron: "17 7 * * 1"  # Mondays at 07:17 UTC
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Issue number; leave empty for all open issues"
+        type: "string"
+        default: ""
+      dry_run:
+        description: "Only show what would change"
+        type: "boolean"
+        default: true
+
+permissions:
+  contents: "read"
+
+jobs:
+  issue-helper:
+    name: "Issue Helper"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 10
+    permissions:
+      contents: "read"
+      issues: "write"
+    # One run at a time, so two quick edits, or two sub-issues closed together,
+    # can't add two comments. queue: max keeps every waiting run.
+    concurrency:
+      group: "issue-helper"
+      cancel-in-progress: false
+      queue: "max"
+    steps:
+      - name: "Checkout code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Set up Python"
+        uses: "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: "Run the Issue Helper"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          ISSUE: "${{ github.event.issue.number || inputs.issue }}"
+          DRY_RUN: "${{ inputs.dry_run || false }}"
+        run: |
+          args=(--all)
+          if [ -n "${ISSUE}" ]; then
+            args=(--issue "${ISSUE}")
+          fi
+          if [ "${DRY_RUN}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 .github/scripts/issue_helper.py "${args[@]}"

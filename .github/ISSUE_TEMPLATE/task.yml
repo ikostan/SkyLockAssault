@@ -1,0 +1,133 @@
+---
+name: "Task"
+description: "Refactoring, CI/CD, tests, or tooling work"
+title: "[TASK] "
+labels: ["TASK"]
+type: "Task"
+body:
+  - type: "markdown"
+    attributes:
+      value: |
+        One issue = at most one PR. Anything bigger becomes an epic with sub-issues.
+        If you don't know something, write "unknown".
+
+  - type: "textarea"
+    id: "description"
+    attributes:
+      label: "Description"
+      description: >-
+        What exists today and what should be different afterwards.
+        Name the file + function.
+      placeholder: "e.g., globals.gd, _ready()"
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "why-now"
+    attributes:
+      label: "Why now?"
+      description: >-
+        What it unblocks, prevents, or makes easier, and what happens
+        if it waits.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "dependencies"
+    attributes:
+      label: "Dependencies"
+      description: >-
+        Also add GitHub "blocked by" links, not only this text.
+      value: |
+        - **Parent epic**:
+        - **Blocked by**:
+        - **Blocks**:
+
+  - type: "textarea"
+    id: "files"
+    attributes:
+      label: "Files"
+      description: >-
+        Full paths. Add the function or node name where it helps.
+      value: |
+        - **Checked at commit**:
+        - **Read first**:
+        - **Change**:
+        - **Create**:
+        - **Move or delete**:
+
+  - type: "textarea"
+    id: "must-not-change"
+    attributes:
+      label: "What Must Not Change"
+      description: >-
+        Gameplay, signals, public functions, node paths, save data,
+        workflow names, or required checks that others rely on.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "decisions"
+    attributes:
+      label: "Decisions"
+      description: >-
+        Choices already made and why, including rejected options.
+
+  - type: "textarea"
+    id: "implementation"
+    attributes:
+      label: "Proposed Implementation"
+      description: >-
+        Numbered steps. Name the files, functions, workflows, and settings
+        involved.
+      value: |
+        1.
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "out-of-scope"
+    attributes:
+      label: "Out of Scope"
+      description: >-
+        Related work this issue won't do. Link the issue that covers it.
+
+  - type: "textarea"
+    id: "testing"
+    attributes:
+      label: "Testing"
+      description: >-
+        Name the test files and the cases to add or rewrite.
+        Don't remove test cases or reduce coverage.
+        Write "not affected" where nothing changes.
+      value: |
+        - **GUT**:
+        - **gdUnit4**:
+        - **Playwright** (web build):
+        - **pytest** (CI scripts):
+        - **Benchmark and lint**: all lint jobs pass; no unexplained benchmark regression
+        - **Manual check**:
+
+  - type: "textarea"
+    id: "acceptance"
+    attributes:
+      label: "Acceptance Criteria"
+      description: >-
+        Results someone can check, such as "no script outside
+        settings_store.gd writes the settings file", not "code is cleaner".
+      value: |
+        - [ ]
+        - [ ] Nothing listed under What Must Not Change has changed
+        - [ ] All GUT, gdUnit4, Playwright, pytest, and lint jobs pass
+        - [ ] No test cases are removed
+        - [ ] The PR's milestone note is added under `files/docs/milestones/`
+    validations:
+      required: true
+
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Additional Context"
+      description: >-
+        Originating review or PR, manual steps outside the repo
+        (GitHub settings, itch.io), rollback.
