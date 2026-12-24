@@ -44,6 +44,7 @@ def _step_index(
 
 
 def test_step_index() -> None:
+    """Find the first matching step or raise the supplied error."""
     steps = [{"name": "first"}, {"name": "second"}, {"name": "second"}]
     assert _step_index(steps, lambda step: step["name"] == "second", "missing") == 1
     with pytest.raises(AssertionError, match="missing"):
