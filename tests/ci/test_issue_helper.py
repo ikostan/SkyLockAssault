@@ -236,14 +236,33 @@ def test_existing_type_and_parent_are_kept():
     assert not github.writes
 
 
-@pytest.mark.parametrize("parent", [None, make_issue(100, "[TASK] Not an epic")])
-def test_parent_must_be_an_epic(parent):
-    """A missing issue or a task is reported, not linked."""
-    issues = [make_issue(1, body="- **Parent epic**: #100")]
+@pytest.mark.parametrize(
+    "number, parent",
+    [(100, None), (100, make_issue(100, "[TASK] Not an epic")), (1, None)],
+)
+@pytest.mark.parametrize("old", [None, "old note"])
+def test_parent_must_be_an_epic(number, parent, old):
+    """A missing, non-epic or self parent is reported in the comment and summary."""
+    issues = [make_issue(1, body=f"- **Parent epic**: #{number}")]
     github = FakeGitHub(*issues + ([parent] if parent else []))
+    github.comments[1] = [bot_comment(old)] if old else []
     helper = run(github, 1)
+    note = f"Parent epic #{number} is not an epic. Correct the **Parent epic** field."
+    assert [write[:2] for write in github.writes] == [
+        ("PATCH", "issues/comments/77") if old else ("POST", "issues/1/comments")
+    ]
+    assert note in github.writes[0][2]["body"]
+    assert helper.notes == [f"#1: {note}"]
+
+
+def test_weekly_run_reports_invalid_parent_without_comment():
+    """An invalid parent on an ordinary issue is reported only in the summary."""
+    github = FakeGitHub(make_issue(1, body="- **Parent epic**: #100"))
+    helper = run(github)
     assert not github.writes
-    assert helper.notes == ["#1: parent #100 is not an epic"]
+    assert helper.notes == [
+        "#1: Parent epic #100 is not an epic. Correct the **Parent epic** field."
+    ]
 
 
 def test_closed_missing_and_own_numbers_are_not_blockers():

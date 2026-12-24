@@ -233,11 +233,11 @@ class Helper:
             raise RuntimeError(f"GitHub did not set the type of #{number}")
         self.changes.append(f"#{number}: type set to {wanted}")
 
-    def link_parent(self, issue: dict, text: str) -> None:
+    def link_parent(self, issue: dict, text: str) -> list[str]:
         """Link the epic from the form's Parent epic line if there is no parent."""
         numbers = field_references(text, "Parent epic")
         if issue.get("parent_issue_url") or not numbers:
-            return
+            return []
         number = issue["number"]
         parent = self.lookup(numbers[0])
         if (
@@ -245,13 +245,13 @@ class Helper:
             or parent["number"] == number
             or type_from_title(parent["title"]) != "EPIC"
         ):
-            self.notes.append(f"#{number}: parent #{numbers[0]} is not an epic")
-            return
+            return [f"Parent epic #{numbers[0]} is not an epic. Correct the **Parent epic** field."]
         self.link(
             f"issues/{parent['number']}/sub_issues",
             {"sub_issue_id": issue["id"]},
             f"#{number}: linked to epic #{parent['number']}",
         )
+        return []
 
     def link_blockers(self, issue: dict, text: str) -> list[int]:
         """Link the form's blockers; return open ones only mentioned in the text."""
@@ -285,8 +285,7 @@ class Helper:
         """Apply the fixes to one issue and return its notes for a person."""
         text = readable_text(issue.get("body"))
         self.set_type(issue)
-        self.link_parent(issue, text)
-        notes = []
+        notes = self.link_parent(issue, text)
         unlinked = self.link_blockers(issue, text)
         if unlinked:
             notes.append(
