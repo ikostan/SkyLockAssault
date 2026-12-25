@@ -9,15 +9,6 @@
 ## quit confirmation, and scene transitions.
 ##
 ## It includes platform-specific handling for web exports.
-##
-## :vartype quit_dialog: ConfirmationDialog
-## :vartype game_scene: PackedScene
-## :vartype ui_panel: Panel
-## :vartype ui_container: VBoxContainer
-## :vartype start_button: Button
-## :vartype options_button: Button
-## :vartype quit_button: Button
-## :vartype background_music: AudioStreamPlayer2D
 
 extends Control
 

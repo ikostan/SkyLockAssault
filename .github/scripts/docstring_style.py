@@ -18,10 +18,12 @@ from typing import List, Optional, Tuple
 DOC_WIDTH = 95  # Same margin as update_gdscript_docs (gdlint limit is 100)
 
 RE_DOC_LINE = re.compile(r"^[ \t]*##(?:\s.*)?$")
-RE_SPHINX_TAG = re.compile(r"^[ \t]*##[ \t]*:(?:param|type|rtype|returns?)\b[^:]*:")
+# Field lists with no converter (:ivar, :raises, ...) are reported and left as written
+_SPHINX_FIELDS = "param|type|rtype|returns?|vartype|ivar|cvar|var|raises?"
+RE_SPHINX_TAG = re.compile(rf"^[ \t]*##[ \t]*:(?:{_SPHINX_FIELDS})\b[^:]*:")
 
 _RE_TAG_PARTS = re.compile(
-    r"^([ \t]*)##[ \t]*:(param|type|rtype|returns?)\b"
+    r"^([ \t]*)##[ \t]*:(param|type|rtype|returns?|vartype)\b"
     r"[ \t]*([A-Za-z_]\w*)?[ \t]*:[ \t]*(.*?)[ \t]*$"
 )
 _RE_FUNC = re.compile(
@@ -143,7 +145,10 @@ def find_style_errors(source: str) -> List[Tuple[int, str]]:
     lines = source.splitlines(keepends=True)
     view = mask_strings(lines)
     errors = [
-        (number, "Banned Sphinx tag (:param/:type/:rtype/:returns). Use Native BBCode.")
+        (
+            number,
+            "Banned Sphinx tag (:param, :type, :rtype, etc.). Use Native BBCode.",
+        )
         for number, line in enumerate(view, start=1)
         if RE_SPHINX_TAG.match(line)
     ]
@@ -267,7 +272,7 @@ class _BlockConverter:
             self.keep(original, "return text on a void function")
 
     def type_tag(self, tag: str, text: str, original: List[str]) -> None:
-        """Drops ':type'/':rtype:' that only repeats the signature.
+        """Drops ':type', ':vartype' or ':rtype:' that only repeats the declaration.
 
         A note such as 'float (-1.0 on failure)' on ':rtype:' becomes return text.
         """
@@ -297,7 +302,7 @@ def _convert_block(
             continue
         converter.indent, tag, name, text = match.groups()
         original = [line]
-        if tag in ("type", "rtype"):
+        if tag in ("type", "rtype", "vartype"):
             converter.type_tag(tag, text, original)
             continue
         # A description may wrap onto the following lines

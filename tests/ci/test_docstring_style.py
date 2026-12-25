@@ -22,7 +22,7 @@ SUBDIRS = ("core", "entities", "managers", "resources", "system", "ui")
 PRODUCTION_SCRIPTS = sorted(
     path for sub in SUBDIRS for path in (PROJECT_ROOT / "scripts" / sub).rglob("*.gd")
 )
-RE_HASH_SPHINX = re.compile(r"^\s*#+\s*:(param|type|rtype|returns?)\b")
+RE_HASH_SPHINX = re.compile(r"^\s*#+\s*:(param|type|rtype|vartype|returns?)\b")
 
 
 def load(name):
@@ -234,6 +234,33 @@ def test_crlf_line_endings_are_kept(style):
     migrated, _ = migrate(style, source)
 
     assert migrated == "## [param x]: Value.\r\nfunc _a(x) -> void:\r\n\tpass\r\n"
+
+
+def test_vartype_lines_are_removed_from_a_header(style):
+    """The editor already shows member types, so bare types are dropped."""
+    source = (
+        "## Main menu.\n##\n## :vartype panel: Panel\n## :vartype ids: Array[int]\n"
+        "class_name Menu\n"
+    )
+
+    assert style.find_style_errors(source)
+    assert migrate(style, source) == ("## Main menu.\nclass_name Menu\n", [])
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        ":vartype panel: Panel, hidden until ready",
+        ":ivar panel: The root panel.",
+        ":raises ValueError: Never in GDScript.",
+    ],
+)
+def test_field_tags_with_text_are_reported_and_left(style, tag):
+    """Nothing is lost: the validator rejects the line until someone rewrites it."""
+    source = f"## Main menu.\n## {tag}\nclass_name Menu\n"
+
+    assert style.migrate_doc_style(source)[0] == source
+    assert [number for number, _ in style.find_style_errors(source)] == [2]
 
 
 # -----------------------------------------------------------------------------

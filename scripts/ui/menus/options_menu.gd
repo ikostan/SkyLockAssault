@@ -7,12 +7,6 @@
 ##
 ## In test builds only (web + "ci", see _is_test_build()), exposes web overlays and
 ## `window.*` callbacks for Playwright; players get neither (#1191). Ignores pause mode.
-##
-## :vartype log_level_display_to_enum: Dictionary
-## :vartype log_lvl_option: OptionButton
-## :vartype back_button: Button
-## :vartype difficulty_slider: HSlider
-## :vartype difficulty_label: Label
 class_name OptionsMenu
 extends CanvasLayer
 
