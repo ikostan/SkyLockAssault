@@ -240,11 +240,14 @@ def test_vartype_lines_are_removed_from_a_header(style):
     """The editor already shows member types, so bare types are dropped."""
     source = (
         "## Main menu.\n##\n## :vartype panel: Panel\n## :vartype ids: Array[int]\n"
-        "class_name Menu\n"
+        "class_name Menu\n\nvar panel: Panel\nvar ids: Array[int]\n"
     )
 
     assert style.find_style_errors(source)
-    assert migrate(style, source) == ("## Main menu.\nclass_name Menu\n", [])
+    assert migrate(style, source) == (
+        "## Main menu.\nclass_name Menu\n\nvar panel: Panel\nvar ids: Array[int]\n",
+        [],
+    )
 
 
 @pytest.mark.parametrize(

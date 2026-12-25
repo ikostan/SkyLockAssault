@@ -13,7 +13,7 @@ generator can both import it.
 
 import re
 import textwrap
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 DOC_WIDTH = 95  # Same margin as update_gdscript_docs (gdlint limit is 100)
 
@@ -32,9 +32,13 @@ _RE_FUNC = re.compile(
 _RE_ANNOTATION_LINE = re.compile(r"^[ \t]*@[A-Za-z_]\w*(?:\(.*\))?[ \t]*(?:#.*)?$")
 # A line that documents a parameter; a [param] mention inside prose does not
 _RE_PARAM_LINE = re.compile(r"^[ \t]*##[ \t]*\[param[ \t]+([A-Za-z_]\w*)\][ \t]*:")
-_RE_PLAIN_TYPE = re.compile(r"^[A-Za-z_][\w.]*(?:\[[\w., \[\]]*\])?$")
-_RE_TYPE_NOTE = re.compile(r"^[A-Za-z_][\w.]*(?:\[[\w., \[\]]*\])?[ \t]+\((.+)\)\.?$")
-_RE_VOID_SIGNATURE = re.compile(r"->\s*void\s*:")
+_TYPE = r"([A-Za-z_][\w.]*(?:\[[\w., \[\]]*\])?)"
+_RE_TYPE_NOTE = re.compile(rf"^{_TYPE}[ \t]+\((.+)\)\.?$")
+_RE_TYPED_PARAM = re.compile(rf"[(,]\s*(\w+)\s*:\s*{_TYPE}")
+_RE_RETURN_TYPE = re.compile(rf"->\s*{_TYPE}\s*:")
+_RE_TYPED_MEMBER = re.compile(
+    rf"^(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?(?:var|const)\s+(\w+)\s*:\s*{_TYPE}"
+)
 _RE_LEADING_RETURNS = re.compile(r"^(?:returns?\b\s*:?\s*)+", re.IGNORECASE)
 _RE_LEADING_WORD = re.compile(r"^(The|A|An|True|False)\b")
 
@@ -168,19 +172,34 @@ def _payload(line: str) -> str:
     return line.strip()[2:].strip()
 
 
-def _words(lines: List[str]) -> str:
-    """Returns the block's text as lowercase words, for duplicate comparison."""
-    text = " ".join(_payload(line) for line in lines).lower()
-    return " ".join(re.findall(r"\w+", text))
+def _entries(block: List[str]) -> List[str]:
+    """Joins the wrapped lines of a block into one string per paragraph or tag.
+
+    Only whitespace is normalized: signs, operators and case change the meaning.
+    """
+    entries: List[str] = []
+    joining = False
+    for line in block:
+        text = " ".join(_payload(line).split())
+        if joining and _continues(line):
+            entries[-1] = f"{entries[-1]} {text}"
+        elif text:
+            entries.append(text)
+        joining = bool(text)
+    return entries
 
 
-def _unmatched_lines(copy: List[str], kept: List[str]) -> List[str]:
-    """Returns the text lines of copy whose words do not appear in kept."""
-    kept_words = f" {_words(kept)} "
+def _says(entry: str, text: str) -> bool:
+    """True when text appears in entry as whole sentences."""
+    sentences = rf"(?:^|(?<=[.!?] )){re.escape(text)}(?:$|(?<=[.!?])(?= ))"
+    return re.search(sentences, entry) is not None
+
+
+def _unmatched_lines(copy: List[str], *kept: List[str]) -> List[str]:
+    """Returns the entries of copy that no entry of the kept blocks says."""
+    known = [entry for block in kept for entry in _entries(block)]
     return [
-        _payload(line)
-        for line in copy
-        if _words([line]) and f" {_words([line])} " not in kept_words
+        text for text in _entries(copy) if not any(_says(item, text) for item in known)
     ]
 
 
@@ -225,9 +244,9 @@ def _tidy(block: List[str]) -> List[str]:
 class _BlockConverter:
     """Rewrites the tags of one doc block, collecting output lines and notes."""
 
-    def __init__(self, block: List[str], returns_void: bool, newline: str):
+    def __init__(self, block: List[str], declared: Dict[str, str], newline: str):
         self.block = block
-        self.returns_void = returns_void
+        self.declared = declared  # Name (or "return") -> type written in the code
         self.newline = newline
         self.indent = ""
         self.out: List[str] = []
@@ -251,12 +270,8 @@ class _BlockConverter:
         documented = filter(None, map(_RE_PARAM_LINE.match, self.block + self.out))
         if name and any(match.group(1) == name for match in documented):
             # A repeat is only dropped when the block already says the same
-            others = [
-                line
-                for line in self.block + self.out
-                if line not in original and not RE_SPHINX_TAG.match(line)
-            ]
-            if _unmatched_lines([f"## {text}"], others):
+            repeat = [f"## [param {name}]: {text}"]
+            if _unmatched_lines(repeat, self.block, self.out):
                 self.keep(original, f"'{name}' is already documented differently")
         elif not name or not text:
             self.keep(original, "no name or description")
@@ -266,25 +281,35 @@ class _BlockConverter:
 
     def returns(self, text: str, original: List[str]) -> None:
         """Converts a return description; a void function gets none."""
-        if not self.returns_void:
+        if self.declared.get("return") != "void":
             self.add(_returns_line(self.indent, text, self.newline))
         elif text.rstrip(".").lower() not in ("", "none", "void", "nothing"):
             self.keep(original, "return text on a void function")
 
-    def type_tag(self, tag: str, text: str, original: List[str]) -> None:
-        """Drops ':type', ':vartype' or ':rtype:' that only repeats the declaration.
+    def type_tag(
+        self, tag: str, name: Optional[str], text: str, original: List[str]
+    ) -> None:
+        """Drops a type tag only when the declaration itself states that type.
 
         A note such as 'float (-1.0 on failure)' on ':rtype:' becomes return text.
         """
-        note = _RE_TYPE_NOTE.match(text) if tag == "rtype" else None
-        if note:
-            self.returns(f"{note.group(1).rstrip('.')}.", original)
-        elif text and not _RE_PLAIN_TYPE.match(text):
-            self.keep(original, f"':{tag}' says more than a type")
+        match = _RE_TYPE_NOTE.match(text) if tag == "rtype" else None
+        kind, note = match.groups() if match else (text, "")
+        if kind and not self._declares("return" if tag == "rtype" else name, kind):
+            self.keep(original, f"the code does not declare the type in ':{tag}'")
+        elif note:
+            self.returns(f"{note.rstrip('.')}.", original)
+
+    def _declares(self, name: Optional[str], kind: str) -> bool:
+        """True when the declaration of name says at least what kind says."""
+        declared = self.declared.get(name or "", "")
+        if name == "return" and kind in ("void", "None"):
+            return declared in ("", "void")
+        return bool(declared) and kind in (declared, declared.split("[")[0])
 
 
 def _convert_block(
-    block: List[str], returns_void: bool, newline: str
+    block: List[str], declared: Dict[str, str], newline: str
 ) -> Tuple[List[str], List[str]]:
     """Converts the Sphinx tags of one doc block to Native BBCode.
 
@@ -293,7 +318,7 @@ def _convert_block(
     if not any(RE_SPHINX_TAG.match(line) for line in block):
         return block, []
 
-    converter = _BlockConverter(block, returns_void, newline)
+    converter = _BlockConverter(block, declared, newline)
     lines = iter(enumerate(block))
     for index, line in lines:
         match = _RE_TAG_PARTS.match(line.rstrip("\r\n"))
@@ -303,7 +328,7 @@ def _convert_block(
         converter.indent, tag, name, text = match.groups()
         original = [line]
         if tag in ("type", "rtype", "vartype"):
-            converter.type_tag(tag, text, original)
+            converter.type_tag(tag, name, text, original)
             continue
         # A description may wrap onto the following lines
         for following in block[index:][1:]:
@@ -328,12 +353,41 @@ def _declaration_after(lines: List[str], start: int) -> Optional[int]:
     return None
 
 
+def _member_types(view: List[str]) -> Dict[str, str]:
+    """Returns the types written on the variables and constants of a script."""
+    return dict(m.groups() for m in map(_RE_TYPED_MEMBER.match, view) if m)
+
+
+def _declared_types(
+    lines: List[str],
+    signatures: Dict[int, int],
+    target: Optional[int],
+    members: Dict[str, str],
+) -> Dict[str, str]:
+    """Returns the types that apply to the block documenting the line at target.
+
+    A function uses its own signature; anything else uses the member declarations.
+    """
+    if target not in signatures:
+        return members
+    signature = " ".join(
+        map(str.strip, lines[target:][: signatures[target] - target + 1])
+    )
+    types = dict(_RE_TYPED_PARAM.findall(signature))
+    returned = _RE_RETURN_TYPE.search(signature)
+    if returned:
+        types["return"] = returned.group(1)
+    return types
+
+
 def _convert_tags(source: str) -> Tuple[str, List[str]]:
     """Converts the Sphinx tags in every doc block of source."""
     lines = source.splitlines(keepends=True)
     newline = "\r\n" if "\r\n" in source else "\n"
     signatures = {start: end for _, start, end in _functions(lines)}
+    bodies = {end + 1: start for start, end in signatures.items()}
     view = mask_strings(lines)
+    members = _member_types(view)
     out: List[str] = []
     notes: List[str] = []
     index = 0
@@ -343,15 +397,10 @@ def _convert_tags(source: str) -> Tuple[str, List[str]]:
             out.append(lines[index])
             index += 1
             continue
-        target = _declaration_after(view, end)
-        returns_void = False
-        if target in signatures:
-            last = signatures[target] + 1
-            signature = lines[target:last]
-            returns_void = bool(
-                _RE_VOID_SIGNATURE.search(" ".join(map(str.strip, signature)))
-            )
-        block, block_notes = _convert_block(lines[index:end], returns_void, newline)
+        # A body block describes the function it sits in
+        target = bodies.get(index, _declaration_after(view, end))
+        declared = _declared_types(lines, signatures, target, members)
+        block, block_notes = _convert_block(lines[index:end], declared, newline)
         out.extend(block)
         notes.extend(f"line {index + 1}: {note}" for note in block_notes)
         index = end
@@ -407,14 +456,9 @@ def _move_one(
     view = mask_strings(lines)
     end = _doc_run_end(view, start)
     insert, top = _anchor(view, func_index)
-    line = lines[func_index]
-    indent = line[: len(line) - len(line.lstrip())]
-    block = [f"{indent}{body.lstrip()}" for body in lines[start:end]]
-
     above = _doc_run_start(view, insert)
     if above < insert:
-        converted, _ = _convert_block(block, False, "\n")
-        extra = _unmatched_lines(converted, lines[above:insert])
+        extra = _unmatched_lines(lines[start:end], lines[above:insert])
         if not extra:
             del lines[start:end]
             return None
@@ -424,6 +468,9 @@ def _move_one(
         )
     if any(RE_DOC_LINE.match(item.rstrip("\r\n")) for item in view[top:insert]):
         return f"'{name}': doc lines above are detached; fix by hand."
+    line = lines[func_index]
+    indent = line[: len(line) - len(line.lstrip())]
+    block = [f"{indent}{body.lstrip()}" for body in lines[start:end]]
     del lines[start:end]
     lines[insert:insert] = block
     return None
@@ -438,7 +485,9 @@ def _move_body_docstrings(source: str) -> Tuple[str, List[str]]:
 
 
 def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
-    """Moves in-body docstrings above declarations, then converts Sphinx tags.
+    """Converts Sphinx tags, then moves in-body docstrings above declarations.
+
+    Converting first means both copies of a docstring are compared in one form.
 
     Text that would otherwise be lost stays where it is, with a note, and still
     fails find_style_errors until someone merges it. Running it again on the
@@ -446,6 +495,6 @@ def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
 
     Returns the migrated source and the notes.
     """
-    moved, move_notes = _move_body_docstrings(source)
-    converted, tag_notes = _convert_tags(moved)
-    return converted, move_notes + tag_notes
+    converted, tag_notes = _convert_tags(source)
+    moved, move_notes = _move_body_docstrings(converted)
+    return moved, tag_notes + move_notes

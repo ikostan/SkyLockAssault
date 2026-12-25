@@ -2178,6 +2178,7 @@ def main():
             if needs_migration or style_errors:
                 style_files += 1
             for line, message in style_errors:
+                line = _original_line(content, baseline, line)
                 print(
                     f"::warning file={resolved},line={line}::Doc style needs a manual fix: {message}"
                 )
