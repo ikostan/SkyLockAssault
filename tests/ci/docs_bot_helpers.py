@@ -136,9 +136,9 @@ def rebind_decl(docs_module):
     return decl
 
 
-def rebind_member(docs, description):
+def rebind_member(docs_module, description):
     """A valid regenerated rebind() docstring with the given description."""
-    return docs.MemberDoc.model_validate(
+    return docs_module.MemberDoc.model_validate(
         good_member(
             name="rebind",
             summary="Binds an event to an action for the event's device.",
