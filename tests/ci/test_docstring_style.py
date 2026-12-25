@@ -403,11 +403,20 @@ def test_body_block_moves_above_a_wrapped_signature_and_annotations(style):
         "\tpass\n"
     )
 
-    migrated, _ = migrate(style, source)
+    migrated, notes = migrate(style, source)
 
     # Same place the docs generator inserts: above the comment on the annotation
-    assert migrated.startswith("## Does a thing.\n# Plain comment.\n@warning_ignore")
-    assert migrated.endswith(") -> void:\n\tpass\n")
+    assert migrated == (
+        "## Does a thing.\n"
+        "# Plain comment.\n"
+        "@warning_ignore('unused_parameter')\n"
+        "func _a(\n"
+        '\ttext: String = "):",\n'
+        "\tvalues: Array = []\n"
+        ") -> void:\n"
+        "\tpass\n"
+    )
+    assert notes == []
 
 
 def test_duplicate_body_block_is_removed(style):
