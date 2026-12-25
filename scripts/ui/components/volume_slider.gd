@@ -169,7 +169,7 @@ func _on_value_changed(new_value: float) -> void:
 ## Guards SFX playback against rapid spam.
 ## Ensures sound only plays during legitimate, rate-limited user interactions.
 ##
-## [param new_value]: The updated slider value.
+## [param _new_value]: The updated slider value.
 func _handle_slider_sfx(_new_value: float) -> void:
 	# Guard 1: Only play if user is actively interacting (Mouse Drag or Keyboard Focus)
 	var is_mouse_active: bool = _is_dragging

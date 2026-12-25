@@ -760,7 +760,8 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
         return [], False
 
     declarations: List[MemberDeclaration] = []
-    source_lines = mask_strings(source.splitlines(keepends=True))
+    raw_source_lines = source.splitlines(keepends=True)
+    source_lines = mask_strings(raw_source_lines)
 
     anno_map: Dict[int, List[str]] = {}
     for anno_node in ast.find_data("annotation"):
@@ -816,7 +817,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                 insert_line=insert_line,
                 params=params,
                 context_snippet=get_function_body_snippet(
-                    node, source_lines, insert_line, decl_line
+                    node, raw_source_lines, insert_line, decl_line
                 ),
                 return_type=extract_return_type(source_lines, decl_line),
                 existing_doc_lines=docs,
@@ -870,7 +871,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     insert_line=insert_line,
                     params=[],
                     context_snippet=get_declaration_snippet(
-                        source_lines, insert_line, decl_line, stmt_end_lines
+                        raw_source_lines, insert_line, decl_line, stmt_end_lines
                     ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
@@ -900,7 +901,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     insert_line=insert_line,
                     params=sig_params,
                     context_snippet=get_declaration_snippet(
-                        source_lines, decl_line, decl_line, stmt_end_lines
+                        raw_source_lines, decl_line, decl_line, stmt_end_lines
                     ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
@@ -929,7 +930,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     insert_line=insert_line,
                     params=[],
                     context_snippet=get_declaration_snippet(
-                        source_lines, decl_line, decl_line, stmt_end_lines
+                        raw_source_lines, decl_line, decl_line, stmt_end_lines
                     ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
@@ -958,7 +959,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
                     insert_line=insert_line,
                     params=[],
                     context_snippet=get_declaration_snippet(
-                        source_lines, decl_line, decl_line, stmt_end_lines
+                        raw_source_lines, decl_line, decl_line, stmt_end_lines
                     ),
                     existing_doc_lines=docs,
                     detached_doc_indices=detached,
@@ -2173,8 +2174,13 @@ def main():
             # Classify what prepare_file_change will see: the migrated source
             baseline, _ = migrate_doc_style(content)
             needs_migration = baseline != content
-            if needs_migration or find_style_errors(baseline):
+            style_errors = find_style_errors(baseline)
+            if needs_migration or style_errors:
                 style_files += 1
+            for line, message in style_errors:
+                print(
+                    f"::warning file={resolved},line={line}::Doc style needs a manual fix: {message}"
+                )
 
             decls, ok = parse_declarations_from_ast(baseline)
             if not ok:
@@ -2192,7 +2198,9 @@ def main():
                     file_actionable_slots += 1
 
             # A file that only needs migration is written without a Gemini call
-            if file_actionable_slots > 0 or needs_migration:
+            if (
+                file_actionable_slots > 0 or needs_migration
+            ) and not (args.write and style_errors):
                 actionable_files.append((resolved, file_actionable_slots))
 
     total_actionable_slots = (

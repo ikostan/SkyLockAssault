@@ -578,4 +578,13 @@ def test_production_script_has_no_banned_style(style, script):
     source = script.read_text(encoding="utf-8")
 
     assert style.find_style_errors(source) == []
-    assert [line for line in source.splitlines() if RE_HASH_SPHINX.match(line)] == []
+    masked_lines = style.mask_strings(source.splitlines(keepends=True))
+    assert [line for line in masked_lines if RE_HASH_SPHINX.match(line)] == []
+
+
+def test_sphinx_tag_inside_string_is_not_production_doc_style(style):
+    """A Sphinx-shaped line in a multiline string is not a doc comment."""
+    source = 'var example = """\n## :param value: literal text\n"""\n'
+    masked_lines = style.mask_strings(source.splitlines(keepends=True))
+
+    assert [line for line in masked_lines if RE_HASH_SPHINX.match(line)] == []

@@ -1972,6 +1972,42 @@ def test_write_processes_a_batch_in_queue_order(
     assert sleeps == [docs.REQUEST_PACING_SECONDS]  # paced between files
 
 
+def test_write_skips_files_with_manual_style_errors(
+    docs, scripts_tree, monkeypatch, sleeps, capsys
+):
+    """A manual style fix warns and takes no slot in the write batch."""
+    manual_file = scripts_tree / "scripts/core/a_one.gd"
+    manual_file.write_text(
+        "extends Node\n## :param: needs manual correction\n"
+        "func a_one(value: int) -> void:\n\tpass\n",
+        encoding="utf-8",
+    )
+
+    prepared, committed = run_write(docs, monkeypatch, max_files=3)
+
+    assert prepared == committed == ["b_two.gd", "c_three.gd"]
+    assert "Doc style needs a manual fix" in capsys.readouterr().out
+
+
+def test_check_fails_for_files_with_manual_style_errors(
+    docs, scripts_tree, monkeypatch, capsys
+):
+    """--check continues to fail when a manual style fix is required."""
+    manual_file = scripts_tree / "scripts/core/a_one.gd"
+    manual_file.write_text(
+        "extends Node\n## :param: needs manual correction\n"
+        "func a_one(value: int) -> void:\n\tpass\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--check"])
+
+    with pytest.raises(SystemExit) as exc:
+        docs.main()
+
+    assert exc.value.code == 1
+    assert "Doc style needs a manual fix" in capsys.readouterr().out
+
+
 def test_write_commits_nothing_when_a_file_fails(
     docs, scripts_tree, monkeypatch, sleeps
 ):
@@ -3312,6 +3348,19 @@ def test_multiline_signal_context_stops_before_next_member(docs):
     assert signal.kind == "signal"
     assert signal.context_snippet == signature
     assert constant.existing_doc_lines == ["## Default speed.\n"]
+
+
+def test_function_snippet_preserves_multiline_string_contents(docs):
+    """Gemini receives literal source inside multiline strings unchanged."""
+    source = (
+        'func visible() -> void:\n\tvar example = """\n'
+        "## :param value: literal text\n\t\"\"\"\n\tpass\n"
+    )
+
+    (decl,), ok = docs.parse_declarations_from_ast(source)
+
+    assert ok
+    assert "## :param value: literal text\n" in decl.context_snippet
 
 
 EXPORT_GROUP_SOURCE = (
