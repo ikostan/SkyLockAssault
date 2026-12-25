@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-25T00:31:30Z",
-  "commit": "cef24e71640586b049527948cf6ee506901a0739",
-  "runner": "GitHub Actions 1000049319",
+  "created": "2026-12-25T03:57:43Z",
+  "commit": "1fa5e28781973dbdf6324e66b1980d0337676169",
+  "runner": "GitHub Actions 1000049522",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -13,25 +13,6 @@
     "reload_object_growth": -3.0
   },
   "history": [
-    {
-      "run_id": "51498184391",
-      "commit": "2478403525672c3653e96ed39af7b68fe2d4080f",
-      "date": "2026-12-24T03:31:43Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2208.2833333333333,
-        "nodes_avg": 495.75,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -2.0,
-        "frame_p95_ms": 27.6,
-        "frames_over_33.4ms": 15.0,
-        "proc_worst_avg_ms": 6.8,
-        "phys_worst_avg_ms": 0.89,
-        "mem_static_growth": 535960.0
-      }
-    },
     {
       "run_id": "51633808328",
       "commit": "25f9931a97d9f2544e125d8016755ad1e87689f8",
@@ -107,6 +88,25 @@
         "phys_worst_avg_ms": 0.8117,
         "mem_static_growth": 675184.0
       }
+    },
+    {
+      "run_id": "51718253440",
+      "commit": "1fa5e28781973dbdf6324e66b1980d0337676169",
+      "date": "2026-12-25T03:57:43Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2157.2,
+        "nodes_avg": 453.0,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -3.0,
+        "frame_p95_ms": 36.4,
+        "frames_over_33.4ms": 713.0,
+        "proc_worst_avg_ms": 5.8867,
+        "phys_worst_avg_ms": 0.7233,
+        "mem_static_growth": 708372.0
+      }
     }
   ],
   "accepted": {
@@ -178,7 +178,8 @@
     "51633808328",
     "51672665309",
     "51682485339",
-    "51691479527"
+    "51691479527",
+    "51718253440"
   ],
   "profile": "web"
 }
