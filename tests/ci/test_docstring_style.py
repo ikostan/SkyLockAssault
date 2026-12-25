@@ -276,6 +276,34 @@ def test_code_block_inside_a_description_is_left_as_written(style, start):
     assert style.find_style_errors(migrated)
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        "parameter x",
+        "arg x",
+        "argument x",
+        "key k",
+        "keyword k",
+        "kwarg k",
+        "kwtype k",
+        "except E",
+        "exception E",
+        "yield",
+        "yields",
+        "ytype",
+        "meta private",
+    ],
+)
+def test_sphinx_field_alias_is_reported_and_left_as_written(style, field):
+    """A field with no converter still fails the check and keeps its text."""
+    source = f"## Runs.\n## :{field}: Text.\nfunc _f(x: int) -> void:\n\tpass\n"
+
+    migrated, _ = migrate(style, source)
+
+    assert migrated == source
+    assert [line for line, _ in style.find_style_errors(source)] == [2]
+
+
 def test_crlf_line_endings_are_kept(style):
     """Migration never mixes line endings."""
     source = "func _a(x) -> void:\r\n\t## :param x: Value.\r\n\tpass\r\n"

@@ -18,8 +18,13 @@ from typing import Dict, List, Optional, Tuple
 DOC_WIDTH = 95  # Same margin as update_gdscript_docs (gdlint limit is 100)
 
 RE_DOC_LINE = re.compile(r"^[ \t]*##(?:\s.*)?$")
-# Field lists with no converter (:ivar, :raises, ...) are reported and left as written
-_SPHINX_FIELDS = "param|type|rtype|returns?|vartype|ivar|cvar|var|raises?"
+# Field lists with no converter (:ivar, :raises, :arg, ...) are reported and left
+# as written
+_SPHINX_FIELDS = (
+    "param|type|rtype|returns?|vartype|ivar|cvar|var|raises?|"
+    "parameter|arg|argument|key|keyword|kwarg|kwtype|except|exception|"
+    "yields?|ytype|meta"
+)
 RE_SPHINX_TAG = re.compile(rf"^[ \t]*##[ \t]*:(?:{_SPHINX_FIELDS})\b[^:]*:")
 
 _RE_TAG_PARTS = re.compile(
