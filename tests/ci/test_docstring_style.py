@@ -312,6 +312,7 @@ def test_public_functions_with_sphinx_tags(docs, style, block, signature):
     source = f"{block}func {signature}:\n\tpass\n"
 
     def status(text):
+        """Return the classified documentation status of the declaration."""
         (decl,), ok = docs.parse_declarations_from_ast(text)
         assert ok
         docs.classify_member(decl)
