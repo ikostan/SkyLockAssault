@@ -129,9 +129,9 @@ REBIND_SOURCE = (
 )
 
 
-def rebind_decl(docs):
+def rebind_decl(docs_module):
     """rebind() as the generator sees it: the old #1285 docstring, two parameters."""
-    decl = make_decl(docs, name="rebind", params=["action", "unbind_from"])
+    decl = make_decl(docs_module, name="rebind", params=["action", "unbind_from"])
     decl.existing_doc_lines = list(REBIND_DOC_LINES)
     return decl
 
