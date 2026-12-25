@@ -95,9 +95,18 @@ def test_wrapped_param_is_not_split_from_the_next_one(style):
         "\tpass\n"
     )
 
-    migrated, _ = migrate(style, source)
+    migrated, notes = migrate(style, source)
 
-    assert migrated.count("##\n") == 1
+    assert migrated == (
+        "## Plays.\n"
+        "##\n"
+        f"## [param bus]: {'word ' * 15}word\n"
+        f"## {'word ' * 8}word\n"
+        "## [param name]: Sound name.\n"
+        "func _play(bus: String, name: String) -> void:\n"
+        "\tpass\n"
+    )
+    assert notes == []
 
 
 def test_param_already_documented_differently_is_kept_and_reported(style):
@@ -198,10 +207,17 @@ def test_void_function_gets_no_return_text(style):
         "\tpass\n"
     )
 
-    migrated, _ = migrate(style, source)
+    migrated, notes = migrate(style, source)
 
-    assert "Returns" not in migrated
-    assert ":r" not in migrated
+    assert migrated == (
+        "## Stops.\n"
+        "@warning_ignore('unused_parameter')\n"
+        "func _stop(\n"
+        "\tforce: bool = false\n"
+        ") -> void:\n"
+        "\tpass\n"
+    )
+    assert notes == []
 
 
 def test_rtype_note_is_kept_as_return_text(style):
@@ -222,9 +238,17 @@ def test_long_lines_are_rewrapped(style):
     """Converted lines stay under the gdlint limit."""
     source = f"\t## :param bus: {'word ' * 40}\n\tfunc _a(bus) -> void:\n\t\tpass\n"
 
-    migrated, _ = migrate(style, source)
+    migrated, notes = migrate(style, source)
 
+    assert migrated == (
+        f"\t## [param bus]: {'word ' * 14}word\n"
+        f"\t## {'word ' * 17}word\n"
+        f"\t## {'word ' * 6}word\n"
+        "\tfunc _a(bus) -> void:\n"
+        "\t\tpass\n"
+    )
     assert all(len(line) <= style.DOC_WIDTH for line in migrated.splitlines())
+    assert notes == []
 
 
 @pytest.mark.parametrize(
