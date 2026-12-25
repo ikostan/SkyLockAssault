@@ -1,0 +1,391 @@
+# Copyright (C) 2026 Egor Kostan
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# .github/scripts/docstring_style.py
+"""Deterministic GDScript doc comment style rules and migration (#1368).
+
+Godot reads a ``##`` block as documentation only when it sits above a member, and
+renders Sphinx tags (``:param x:``) as plain text. This module finds both and
+rewrites them without Gemini. Only ``##`` lines are ever added, moved or removed.
+
+It uses the standard library only, so the contract validator and the docs
+generator can both import it.
+"""
+
+import re
+import textwrap
+from typing import List, Optional, Set, Tuple
+
+DOC_WIDTH = 95  # Same margin as update_gdscript_docs (gdlint limit is 100)
+
+RE_DOC_LINE = re.compile(r"^[ \t]*##(?:\s.*)?$")
+RE_SPHINX_TAG = re.compile(r"^[ \t]*##[ \t]*:(?:param|type|rtype|returns?)\b[^:]*:")
+
+_RE_TAG_PARTS = re.compile(
+    r"^([ \t]*)##[ \t]*:(param|type|rtype|returns?)\b"
+    r"[ \t]*([A-Za-z_]\w*)?[ \t]*:[ \t]*(.*?)[ \t]*$"
+)
+_RE_FUNC = re.compile(
+    r"^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*(?:static[ \t]+)?func[ \t]+(\w+)[ \t]*\("
+)
+_RE_ANNOTATION_LINE = re.compile(r"^[ \t]*@[A-Za-z_]\w*(?:\(.*\))?[ \t]*(?:#.*)?$")
+# A line that documents a parameter; a [param] mention inside prose does not
+_RE_PARAM_LINE = re.compile(r"^[ \t]*##[ \t]*\[param[ \t]+([A-Za-z_]\w*)\][ \t]*:")
+_RE_PLAIN_TYPE = re.compile(r"^[A-Za-z_][\w.]*(?:\[[\w., \[\]]*\])?$")
+_RE_TYPE_NOTE = re.compile(r"^[A-Za-z_][\w.]*(?:\[[\w., \[\]]*\])?[ \t]+\((.+)\)\.?$")
+_RE_VOID_SIGNATURE = re.compile(r"->\s*void\s*:")
+_RE_LEADING_RETURNS = re.compile(r"^(?:returns?\b\s*:?\s*)+", re.IGNORECASE)
+_RE_LEADING_WORD = re.compile(r"^(The|A|An|True|False)\b")
+
+
+def _scan_signature(lines: List[str], start: int) -> Optional[int]:
+    """Returns the index of the line whose ':' ends the signature starting at start.
+
+    Skips strings and comments and tracks bracket depth, so wrapped signatures and
+    default values work. Returns None for a one-line function, which has no body block.
+    """
+    depth = 0
+    opened = False
+    quote = ""
+    for index in range(start, len(lines)):
+        text = lines[index].rstrip("\r\n")
+        pos = 0
+        while pos < len(text):
+            char = text[pos]
+            if quote:
+                if char == "\\":
+                    pos += 2
+                elif text.startswith(quote, pos):
+                    pos += len(quote)
+                    quote = ""
+                else:
+                    pos += 1
+                continue
+            if char == "#":
+                break
+            if char in "\"'":
+                quote = char * 3 if text.startswith(char * 3, pos) else char
+                pos += len(quote)
+                continue
+            if char in "([{":
+                depth += 1
+                opened = True
+            elif char in ")]}":
+                depth -= 1
+            elif char == ":" and opened and depth == 0:
+                rest = text[pos:][1:].strip()
+                return index if not rest or rest.startswith("#") else None
+            pos += 1
+    return None
+
+
+def _functions(lines: List[str]) -> List[Tuple[str, int, int]]:
+    """Returns (name, first line index, signature end index) for every named function.
+
+    Lines inside multi-line strings are ignored.
+    """
+    found = []
+    in_string = False
+    for index, line in enumerate(lines):
+        if not in_string:
+            match = _RE_FUNC.match(line)
+            if match:
+                end = _scan_signature(lines, index)
+                if end is not None:
+                    found.append((match.group(1), index, end))
+        if line.lstrip().startswith("#"):
+            continue
+        if (line.count('"""') + line.count("'''")) % 2:
+            in_string = not in_string
+    return found
+
+
+def _doc_run_end(lines: List[str], start: int) -> int:
+    """Returns the index after the contiguous ``##`` lines beginning at start."""
+    end = start
+    while end < len(lines) and RE_DOC_LINE.match(lines[end].rstrip("\r\n")):
+        end += 1
+    return end
+
+
+def find_style_errors(source: str) -> List[Tuple[int, str]]:
+    """Returns (1-based line number, message) for every banned doc comment style."""
+    lines = source.splitlines(keepends=True)
+    errors = [
+        (number, "Banned Sphinx tag (:param/:type/:rtype/:returns). Use Native BBCode.")
+        for number, line in enumerate(lines, start=1)
+        if RE_SPHINX_TAG.match(line)
+    ]
+    for name, _, sig_end in _functions(lines):
+        if _doc_run_end(lines, sig_end + 1) > sig_end + 1:
+            errors.append(
+                (
+                    sig_end + 2,
+                    f"Docstring inside the body of '{name}'. Move it above the 'func'.",
+                )
+            )
+    return sorted(errors)
+
+
+def _payload(line: str) -> str:
+    """Returns the text of a doc line without its marker."""
+    return line.strip()[2:].strip()
+
+
+def _words(lines: List[str]) -> str:
+    """Returns the block's text as lowercase words, for duplicate comparison."""
+    text = " ".join(_payload(line) for line in lines).lower()
+    return " ".join(re.findall(r"[a-z0-9_]+", text))
+
+
+def _unmatched_lines(copy: List[str], kept: List[str]) -> List[str]:
+    """Returns the text lines of copy whose words do not appear in kept."""
+    kept_words = f" {_words(kept)} "
+    return [
+        _payload(line)
+        for line in copy
+        if _words([line]) and f" {_words([line])} " not in kept_words
+    ]
+
+
+def _wrap(indent: str, lead: str, text: str, newline: str) -> List[str]:
+    """Wraps text into doc lines; lead is added to the first line only."""
+    wrapped = textwrap.wrap(
+        text,
+        width=DOC_WIDTH,
+        initial_indent=f"{indent}## {lead}",
+        subsequent_indent=f"{indent}## ",
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    return [f"{line}{newline}" for line in wrapped]
+
+
+def _returns_line(indent: str, text: str, newline: str) -> List[str]:
+    """Formats a return description as 'Returns text'."""
+    text = _RE_LEADING_RETURNS.sub("", text).strip()
+    text = _RE_LEADING_WORD.sub(lambda match: match.group(1).lower(), text)
+    return _wrap(indent, "Returns ", text, newline) if text else []
+
+
+def _continues(line: str) -> bool:
+    """True when the doc line carries on the description of the tag above it."""
+    text = _payload(line)
+    return bool(text) and not text.startswith((":", "@", "[param ", "Returns "))
+
+
+def _tidy(block: List[str]) -> List[str]:
+    """Removes leading, trailing and repeated blank doc lines."""
+    tidy: List[str] = []
+    for line in block:
+        if not _payload(line) and (not tidy or not _payload(tidy[-1])):
+            continue
+        tidy.append(line)
+    while tidy and not _payload(tidy[-1]):
+        tidy.pop()
+    return tidy
+
+
+class _BlockConverter:
+    """Rewrites the tags of one doc block, collecting output lines and notes."""
+
+    def __init__(self, block: List[str], returns_void: bool, newline: str):
+        self.returns_void = returns_void
+        self.newline = newline
+        self.indent = ""
+        self.out: List[str] = []
+        self.notes: List[str] = []
+        self.seen: Set[str] = {
+            match.group(1) for match in map(_RE_PARAM_LINE.match, block) if match
+        }
+        self.has_tags = bool(self.seen)
+
+    def add(self, new: List[str]) -> None:
+        """Appends converted lines; the first tag after prose gets a blank line."""
+        if new and not self.has_tags and self.out and _payload(self.out[-1]):
+            self.out.append(f"{self.indent}##{self.newline}")
+        self.has_tags = self.has_tags or bool(new)
+        self.out.extend(new)
+
+    def param(self, name: Optional[str], text: str) -> None:
+        """Converts ':param name: text' unless name is already documented."""
+        if not name or not text:
+            self.notes.append(f"':param {name or ''}' has no name or description")
+        elif name in self.seen:
+            self.notes.append(f"dropped ':param {name}', already documented: {text}")
+        else:
+            self.seen.add(name)
+            lead = f"[param {name}]: "
+            self.add(_wrap(self.indent, lead, text, self.newline))
+
+    def returns(self, text: str) -> None:
+        """Converts a return description; a void function gets none."""
+        if not self.returns_void:
+            self.add(_returns_line(self.indent, text, self.newline))
+
+    def rtype(self, text: str) -> None:
+        """Drops ':rtype:', keeping a note such as 'float (-1.0 on failure)'."""
+        note = _RE_TYPE_NOTE.match(text)
+        if note:
+            self.returns(f"{note.group(1).rstrip('.')}.")
+        elif text and not _RE_PLAIN_TYPE.match(text):
+            self.notes.append(f"removed ':rtype' with extra text: {text}")
+
+
+def _convert_block(
+    block: List[str], returns_void: bool, newline: str
+) -> Tuple[List[str], List[str]]:
+    """Converts the Sphinx tags of one doc block to Native BBCode.
+
+    Returns the new block and notes about text that needs a manual look.
+    """
+    if not any(RE_SPHINX_TAG.match(line) for line in block):
+        return block, []
+
+    converter = _BlockConverter(block, returns_void, newline)
+    lines = iter(enumerate(block))
+    for index, line in lines:
+        match = _RE_TAG_PARTS.match(line.rstrip("\r\n"))
+        if not match:
+            converter.out.append(line)
+            continue
+        converter.indent, tag, name, text = match.groups()
+        if tag == "rtype":
+            converter.rtype(text)
+        elif tag != "type":
+            # A description may wrap onto the following lines
+            for following in block[index:][1:]:
+                if not _continues(following):
+                    break
+                text = f"{text} {_payload(following)}".strip()
+                next(lines)
+            if tag == "param":
+                converter.param(name, text)
+            else:
+                converter.returns(text)
+    return _tidy(converter.out), converter.notes
+
+
+def _declaration_after(lines: List[str], start: int) -> Optional[int]:
+    """Returns the first line at or after start that is not an annotation or comment."""
+    for index in range(start, len(lines)):
+        text = lines[index].strip()
+        if text.startswith("#") or _RE_ANNOTATION_LINE.match(lines[index].rstrip()):
+            continue
+        return index if text else None
+    return None
+
+
+def _convert_tags(source: str) -> Tuple[str, List[str]]:
+    """Converts the Sphinx tags in every doc block of source."""
+    lines = source.splitlines(keepends=True)
+    newline = "\r\n" if "\r\n" in source else "\n"
+    signatures = {start: end for _, start, end in _functions(lines)}
+    out: List[str] = []
+    notes: List[str] = []
+    index = 0
+    while index < len(lines):
+        end = _doc_run_end(lines, index)
+        if end == index:
+            out.append(lines[index])
+            index += 1
+            continue
+        target = _declaration_after(lines, end)
+        returns_void = False
+        if target in signatures:
+            last = signatures[target] + 1
+            signature = lines[target:last]
+            returns_void = bool(
+                _RE_VOID_SIGNATURE.search(" ".join(map(str.strip, signature)))
+            )
+        block, block_notes = _convert_block(lines[index:end], returns_void, newline)
+        out.extend(block)
+        notes.extend(f"line {index + 1}: {note}" for note in block_notes)
+        index = end
+    return "".join(out), notes
+
+
+def _anchor(lines: List[str], func_index: int) -> Tuple[int, int]:
+    """Returns (insert index, top of the comment region) for the function.
+
+    Mirrors update_gdscript_docs.resolve_declaration_block (keep in sync): docs go
+    above the annotations and any ordinary comments directly above them.
+    """
+    top = func_index
+    annotations = []
+    while top > 0:
+        above = lines[top - 1].strip()
+        if _RE_ANNOTATION_LINE.match(above):
+            annotations.append(top - 1)
+        elif not above.startswith("#"):
+            break
+        top -= 1
+    if not annotations:
+        return func_index, top
+    insert = min(annotations)
+    while insert > 0:
+        above = lines[insert - 1].strip()
+        if not above.startswith("#") or RE_DOC_LINE.match(above):
+            break
+        insert -= 1
+    return insert, top
+
+
+def _doc_run_start(lines: List[str], end: int) -> int:
+    """Returns the index where the contiguous ``##`` lines ending before end begin."""
+    start = end
+    while start > 0 and RE_DOC_LINE.match(lines[start - 1].rstrip("\r\n")):
+        start -= 1
+    return start
+
+
+def _move_one(
+    lines: List[str], name: str, func_index: int, sig_end: int
+) -> Optional[str]:
+    """Moves or drops the body block of one function, editing lines in place.
+
+    Returns a note when something needs a manual look.
+    """
+    start = sig_end + 1
+    end = _doc_run_end(lines, start)
+    if end == start:
+        return None
+    insert, top = _anchor(lines, func_index)
+    line = lines[func_index]
+    indent = line[: len(line) - len(line.lstrip())]
+    block = [f"{indent}{body.lstrip()}" for body in lines[start:end]]
+
+    above = _doc_run_start(lines, insert)
+    if above < insert:
+        converted, _ = _convert_block(block, False, "\n")
+        extra = _unmatched_lines(converted, lines[above:insert])
+        del lines[start:end]
+        if not extra:
+            return None
+        return (
+            f"'{name}': removed the body docstring, kept the block above. "
+            f"Not in the kept block: {' | '.join(extra)}"
+        )
+    if any(RE_DOC_LINE.match(item.rstrip("\r\n")) for item in lines[top:insert]):
+        return f"'{name}': doc lines above are detached; fix by hand."
+    del lines[start:end]
+    lines[insert:insert] = block
+    return None
+
+
+def _move_body_docstrings(source: str) -> Tuple[str, List[str]]:
+    """Moves each in-body doc block above its function, or drops a duplicate."""
+    lines = source.splitlines(keepends=True)
+    # Bottom-up, so earlier indices stay valid while lines move
+    notes = [_move_one(lines, *func) for func in reversed(_functions(lines))]
+    return "".join(lines), [note for note in reversed(notes) if note]
+
+
+def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
+    """Moves in-body docstrings above declarations, then converts Sphinx tags.
+
+    Returns the migrated source and notes for manual review. Running it again on
+    the result changes nothing.
+    """
+    moved, move_notes = _move_body_docstrings(source)
+    converted, tag_notes = _convert_tags(moved)
+    return converted, move_notes + tag_notes

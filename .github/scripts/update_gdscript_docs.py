@@ -33,6 +33,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+# Sibling module; the path entry lets tests load this file by path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from docstring_style import RE_SPHINX_TAG, migrate_doc_style
+
 # -----------------------------------------------------------------------------
 # Imports & Fail-Closed Environment Check
 # -----------------------------------------------------------------------------
@@ -1010,6 +1015,11 @@ def classify_member(decl: MemberDeclaration) -> None:
         decl.status = DocStatus.NON_COMPLIANT
         return
 
+    # Sphinx tags render as plain text, and the validator bans them too.
+    if any(RE_SPHINX_TAG.match(line) for line in decl.existing_doc_lines):
+        decl.status = DocStatus.NON_COMPLIANT
+        return
+
     raw_payload = normalize_doc_payload(decl.existing_doc_lines)
     payload = validate_and_tokenize_bbcode(raw_payload, f"Docstring for '{decl.name}'")
     if payload.errors:
@@ -1863,6 +1873,12 @@ def prepare_file_change(
             f"{unmigrated}"
         )
         sys.exit(1)
+
+    # Phase 2c: Move in-body docstrings above their declarations and convert Sphinx
+    # tags, private members included, for the same whole-file reason as above.
+    proposed_source, style_notes = migrate_doc_style(proposed_source)
+    for note in style_notes:
+        print(f"[DOC STYLE: REVIEW] {file_path.name}: {note}")
 
     # Phase 3: Post-Injection Contract Re-Verification
     post_declarations, ok = parse_declarations_from_ast(proposed_source)

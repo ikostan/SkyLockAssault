@@ -132,8 +132,8 @@ func _ready() -> void:
 ## Shared helper: Adds missing keyboard/gamepad defaults to InputMap.
 ## Respects explicit user unbind (saved as [] in config) — so conflict-unbind stays unbound.
 ## Empty array = unbound.
-## :param config: Loaded ConfigFile for unbound checks.
-## :rtype: bool
+##
+## [param config]: Loaded ConfigFile for unbound checks.
 func _add_missing_defaults(config: ConfigFile) -> bool:
 	var changed: bool = false
 
@@ -226,7 +226,6 @@ func _add_default_event(
 
 
 ## Returns true if any critical action has zero events.
-## :rtype: bool
 func has_unbound_critical_actions() -> bool:
 	for action: String in CRITICAL_ACTIONS:
 		if InputMap.action_get_events(action).is_empty():
@@ -293,10 +292,10 @@ func is_event_bound(event: InputEvent) -> bool:
 ## Removes `event` from all actions listed in `conflicts`.
 ## Used on load to preserve the loaded mapping and unbind duplicates elsewhere, and by
 ## [method rebind] when the player confirms a conflicting remap.
-## :param event: The event to remove from conflicting actions.
-## :param conflicts: Action names that currently contain the same event. Unknown names are
+##
+## [param event]: The event to remove from conflicting actions.
+## [param conflicts]: Action names that currently contain the same event. Unknown names are
 ## skipped.
-## :rtype: void
 func _remove_event_from_conflicts(event: InputEvent, conflicts: Array[String]) -> void:
 	for other_action: String in conflicts:
 		if not InputMap.has_action(other_action):
@@ -312,11 +311,9 @@ func _remove_event_from_conflicts(event: InputEvent, conflicts: Array[String]) -
 ## Handles various serialized formats and logs warnings for invalid data.
 ## Skips and warns on malformed serialized strings, including invalid int/float values,
 ## with robust error handling.
-## :param action: Target action.
-## :type action: String
-## :param serialized: Serialized event string.
-## :type serialized: String
-## :rtype: void
+##
+## [param action]: Target action.
+## [param serialized]: Serialized event string.
 func _deserialize_and_add(action: String, serialized: String) -> void:
 	# Use the shared logic from deserialize_event
 	var ev: InputEvent = InputEventCodec.deserialize_event(serialized)
@@ -464,7 +461,6 @@ func has_unbound_critical_actions_for_current_device() -> bool:
 ## Forces defaults for CRITICAL_ACTIONS that are unbound/empty.
 ## Ensures "Unbound" labels appear correctly for UI actions.
 ## Sets the run-once flag to prevent re-run (works even if called directly in tests).
-## :rtype: void
 func _migrate_legacy_unbound_states() -> void:
 	var changed: bool = false
 	for action: String in CRITICAL_ACTIONS:

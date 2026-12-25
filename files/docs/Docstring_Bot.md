@@ -120,7 +120,7 @@ with `_`): functions, exported variables, signals, constants and named enums.
 | Status          | When                                                                             | Bot action            |
 |-----------------|----------------------------------------------------------------------------------|-----------------------|
 | `MISSING`       | No `##` comment                                                                  | Writes one            |
-| `NON_COMPLIANT` | Doxygen tags, bad BBCode, `[param]`s not matching the signature, function filler | Rewrites it           |
+| `NON_COMPLIANT` | Doxygen/Sphinx tags, bad BBCode, wrong `[param]`s, function filler               | Rewrites it           |
 | `AMBIGUOUS`     | A `##` comment inside an annotation block                                        | None; `--check` fails |
 | `COMPLIANT`     | Everything else                                                                  | Never touches it      |
 <!-- markdownlint-enable MD013 -->

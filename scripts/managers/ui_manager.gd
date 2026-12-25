@@ -20,7 +20,6 @@ func _ready() -> void:
 ## Intercepts global input events early in the frame before focused GUI controls
 ## can consume them, triggering contextual UI audio feedback.
 ## [param event]: The raw input event captured by the viewport.
-## :rtype: void
 func _input(event: InputEvent) -> void:
 	# Gate 1: Prevent double-triggering on held-down keys/buttons
 	if event.is_echo():
@@ -102,7 +101,6 @@ func _check_menu_context(ui_has_focus: bool) -> bool:
 ## [param event]: The active input event.
 ## [param focus_owner]: The Control node currently holding focus (can be null).
 ## [param ui_has_focus]: Boolean state verifying if focus is owned.
-## :rtype: void
 func _process_ui_navigation_sfx(
 	event: InputEvent, focus_owner: Control, ui_has_focus: bool
 ) -> void:
@@ -131,7 +129,6 @@ func _process_ui_navigation_sfx(
 ## Handles UI cancellation/back inputs, filtering out active text fields or input-remapping.
 ## [param focus_owner]: The currently focused control node.
 ## [param action]: The input action name string.
-## :rtype: void
 func _handle_ui_cancel_action(focus_owner: Control, action: String) -> void:
 	var is_editing_control: bool = (
 		focus_owner is LineEdit
@@ -157,7 +154,6 @@ func _handle_ui_cancel_action(focus_owner: Control, action: String) -> void:
 ## [param action]: The directional action key.
 ## [param focus_owner]: The currently focused Control element.
 ## [param ui_has_focus]: Check determining if focus is active.
-## :rtype: void
 func _handle_ui_navigation_action(action: String, focus_owner: Control, ui_has_focus: bool) -> void:
 	var is_horizontal_slider: bool = (
 		focus_owner is Slider and (action == "ui_left" or action == "ui_right")

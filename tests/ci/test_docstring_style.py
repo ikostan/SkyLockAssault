@@ -1,0 +1,364 @@
+# Copyright (C) 2026 Egor Kostan
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# tests/ci/test_docstring_style.py
+"""Tests for the doc comment style rules and their migration (#1368)."""
+
+# pytest fixtures are passed by name
+# pylint: disable=redefined-outer-name
+
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = PROJECT_ROOT / ".github/scripts"
+SUBDIRS = ("core", "entities", "managers", "resources", "system", "ui")
+PRODUCTION_SCRIPTS = sorted(
+    path for sub in SUBDIRS for path in (PROJECT_ROOT / "scripts" / sub).rglob("*.gd")
+)
+RE_HASH_SPHINX = re.compile(r"^\s*#+\s*:(param|type|rtype|returns?)\b")
+
+
+def load(name):
+    """Load a script from .github/scripts as a module (.github is not a package)."""
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def style():
+    """The module under test."""
+    return load("docstring_style")
+
+
+@pytest.fixture(scope="module")
+def docs():
+    """The docs generator."""
+    return load("update_gdscript_docs")
+
+
+@pytest.fixture(scope="module")
+def validator():
+    """The contract validator."""
+    return load("validate_gdscript_docs")
+
+
+def migrate(style, source):
+    """Migrate source, assert a second run changes nothing, return the result."""
+    migrated, notes = style.migrate_doc_style(source)
+    assert style.migrate_doc_style(migrated)[0] == migrated
+    return migrated, notes
+
+
+# -----------------------------------------------------------------------------
+# Tag conversion
+# -----------------------------------------------------------------------------
+def test_param_becomes_bbcode_after_a_blank_line(style):
+    """`:param name:` becomes `[param name]:`, and `:type`/`:rtype` are removed."""
+    source = (
+        "## Plays a sound.\n"
+        "## :param bus: Target bus.\n"
+        "## :type bus: String\n"
+        "## :rtype: void\n"
+        "func _play(bus: String) -> void:\n"
+        "\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == (
+        "## Plays a sound.\n"
+        "##\n"
+        "## [param bus]: Target bus.\n"
+        "func _play(bus: String) -> void:\n"
+        "\tpass\n"
+    )
+    assert notes == []
+
+
+def test_wrapped_param_is_not_split_from_the_next_one(style):
+    """Only the first tag after prose gets a blank line before it."""
+    source = (
+        "## Plays.\n"
+        f"## :param bus: {'word ' * 25}\n"
+        "## :param name: Sound name.\n"
+        "func _play(bus: String, name: String) -> void:\n"
+        "\tpass\n"
+    )
+
+    migrated, _ = migrate(style, source)
+
+    assert migrated.count("##\n") == 1
+
+
+def test_param_already_documented_is_dropped_and_reported(style):
+    """An existing `[param x]:` line wins, and the dropped text is reported."""
+    source = (
+        "## [param bus]: Kept text.\n"
+        "## :param bus: Dropped text.\n"
+        "func _play(bus: String) -> void:\n"
+        "\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated.startswith("## [param bus]: Kept text.\nfunc")
+    assert len(notes) == 1 and "Dropped text." in notes[0]
+
+
+def test_param_mentioned_in_prose_keeps_its_description(style):
+    """A `[param x]` inside a sentence does not document x."""
+    source = (
+        "## Plays [param bus] once.\n"
+        "## :param bus: Target bus.\n"
+        "func _play(bus: String) -> void:\n"
+        "\tpass\n"
+    )
+
+    migrated, _ = migrate(style, source)
+
+    assert "## [param bus]: Target bus.\n" in migrated
+
+
+@pytest.mark.parametrize("tag", [":returns:", ":return:"])
+def test_returns_keeps_wrapped_text(style, tag):
+    """The continuation line is part of the description."""
+    source = (
+        f"## {tag} The nearest menu, or null if the stack\n"
+        "##   is empty.\n"
+        "## :rtype: Node\n"
+        "func pop() -> Node:\n"
+        "\treturn null\n"
+    )
+
+    migrated, _ = migrate(style, source)
+
+    assert migrated.startswith(
+        "## Returns the nearest menu, or null if the stack is empty.\nfunc"
+    )
+
+
+def test_void_function_gets_no_return_text(style):
+    """A wrapped `-> void` signature is still recognised."""
+    source = (
+        "## Stops.\n"
+        "## :returns: Nothing.\n"
+        "## :rtype: None (never)\n"
+        "@warning_ignore('unused_parameter')\n"
+        "func _stop(\n"
+        "\tforce: bool = false\n"
+        ") -> void:\n"
+        "\tpass\n"
+    )
+
+    migrated, _ = migrate(style, source)
+
+    assert "Returns" not in migrated
+    assert ":r" not in migrated
+
+
+def test_rtype_note_is_kept_as_return_text(style):
+    """A note on `:rtype:` says more than the signature, so it is not lost."""
+    source = (
+        "## Validates.\n"
+        "## :rtype: float (-1.0 on failure)\n"
+        "func _check() -> float:\n"
+        "\treturn -1.0\n"
+    )
+
+    migrated, _ = migrate(style, source)
+
+    assert "## Returns -1.0 on failure.\n" in migrated
+
+
+def test_long_lines_are_rewrapped(style):
+    """Converted lines stay under the gdlint limit."""
+    source = f"\t## :param bus: {'word ' * 40}\n\tfunc _a(bus) -> void:\n\t\tpass\n"
+
+    migrated, _ = migrate(style, source)
+
+    assert all(len(line) <= style.DOC_WIDTH for line in migrated.splitlines())
+
+
+def test_crlf_line_endings_are_kept(style):
+    """Migration never mixes line endings."""
+    source = "func _a(x) -> void:\r\n\t## :param x: Value.\r\n\tpass\r\n"
+
+    migrated, _ = migrate(style, source)
+
+    assert migrated == "## [param x]: Value.\r\nfunc _a(x) -> void:\r\n\tpass\r\n"
+
+
+# -----------------------------------------------------------------------------
+# Body docstrings
+# -----------------------------------------------------------------------------
+def test_body_block_moves_above_a_one_line_signature(style):
+    """The block takes the declaration's indentation."""
+    source = (
+        "class Inner:\n"
+        "\tstatic func _a() -> void:  # note\n"
+        "\t\t## Does a thing.\n"
+        "\t\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == (
+        "class Inner:\n"
+        "\t## Does a thing.\n"
+        "\tstatic func _a() -> void:  # note\n"
+        "\t\tpass\n"
+    )
+    assert notes == []
+
+
+def test_body_block_moves_above_a_wrapped_signature_and_annotations(style):
+    """Brackets, strings and annotations don't confuse the search."""
+    source = (
+        "# Plain comment.\n"
+        "@warning_ignore('unused_parameter')\n"
+        "func _a(\n"
+        '\ttext: String = "):",\n'
+        "\tvalues: Array = []\n"
+        ") -> void:\n"
+        "\t## Does a thing.\n"
+        "\tpass\n"
+    )
+
+    migrated, _ = migrate(style, source)
+
+    # Same place the docs generator inserts: above the comment on the annotation
+    assert migrated.startswith("## Does a thing.\n# Plain comment.\n@warning_ignore")
+    assert migrated.endswith(") -> void:\n\tpass\n")
+
+
+def test_duplicate_body_block_is_removed_and_differences_reported(style):
+    """The block above wins; extra text in the body copy is listed."""
+    source = (
+        "## Starts the game.\n"
+        "func _start() -> void:\n"
+        "\t## Starts the game.\n"
+        "\t## Also saves.\n"
+        "\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == "## Starts the game.\nfunc _start() -> void:\n\tpass\n"
+    assert len(notes) == 1 and "_start" in notes[0] and "Also saves." in notes[0]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "func _a() -> void:\n\t# Plain comment.\n\tpass\n",
+        "func _a() -> void:\n\tpass\n\t## Later comment.\n\tpass\n",
+        "func _a(): pass\n## Documents b.\nfunc _b() -> void:\n\tpass\n",
+        'var js: String = """\nfunc f() {}:\n## text\n"""\n',
+    ],
+)
+def test_other_comments_are_left_alone(style, source):
+    """Only `##` lines directly after a signature count."""
+    assert style.migrate_doc_style(source) == (source, [])
+    assert style.find_style_errors(source) == []
+
+
+# -----------------------------------------------------------------------------
+# Validator and generator
+# -----------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("## :param x: V.\nfunc _a(x) -> void:\n\tpass\n", "Sphinx tag"),
+        ("## :type x: int\nvar _x: int\n", "Sphinx tag"),
+        ("## :rtype: void\nfunc _a() -> void:\n\tpass\n", "Sphinx tag"),
+        ("## :returns: V.\nfunc _a() -> int:\n\treturn 1\n", "Sphinx tag"),
+        ("func _a() -> void:\n\t## Body doc.\n\tpass\n", "inside the body"),
+    ],
+)
+def test_validator_rejects_both_patterns(validator, tmp_path, source, expected):
+    """Private members are checked too."""
+    script = tmp_path / "sample.gd"
+    script.write_text(source, encoding="utf-8")
+
+    errors = validator.validate_file(script)
+
+    assert len(errors) == 1 and expected in errors[0]
+
+
+@pytest.mark.parametrize(
+    "block, signature",
+    [
+        (
+            "## Pops.\n##\n## :returns: The menu.\n## :rtype: Node\n",
+            "pop_hidden_menu() -> Node",
+        ),
+        ("## Checks.\n## :rtype: bool\n", "has_unbound_critical_actions() -> bool"),
+        ("## Pushes.\n## :rtype: void\n", "sync_all_to_dom() -> void"),
+        ("## Updates.\n## :rtype: void\n", "update_all_remap_buttons() -> void"),
+    ],
+)
+def test_public_functions_with_sphinx_tags(docs, style, block, signature):
+    """NON_COMPLIANT before conversion, COMPLIANT after (the four from #1368)."""
+    source = f"{block}func {signature}:\n\tpass\n"
+
+    def status(text):
+        (decl,), ok = docs.parse_declarations_from_ast(text)
+        assert ok
+        docs.classify_member(decl)
+        return decl.status
+
+    assert status(source) == docs.DocStatus.NON_COMPLIANT
+    assert status(migrate(style, source)[0]) == docs.DocStatus.COMPLIANT
+
+
+def test_generator_output_has_no_banned_style(docs, validator, tmp_path):
+    """A file the docs bot touches passes the validator, private members included."""
+    script = tmp_path / "sample.gd"
+    script.write_text(
+        "func go() -> void:\n\tpass\n\n\n"
+        "func _stop() -> void:\n\t## Stops.\n\t## :rtype: void\n\tpass\n",
+        encoding="utf-8",
+    )
+    member = {
+        "name": "go",
+        "summary": "Goes.",
+        "description": None,
+        "parameters": [],
+        "returns": None,
+    }
+    client = MagicMock()
+    client.models.generate_content.return_value = SimpleNamespace(
+        text=json.dumps({"members": [member]})
+    )
+
+    change = docs.prepare_file_change(client, script, check_mode=False)
+
+    script.write_text(change.proposed_source, encoding="utf-8")
+    assert validator.validate_file(script) == []
+    assert "## Stops.\nfunc _stop()" in change.proposed_source
+
+
+# -----------------------------------------------------------------------------
+# Production guard
+# -----------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "script",
+    PRODUCTION_SCRIPTS,
+    ids=[p.relative_to(PROJECT_ROOT).as_posix() for p in PRODUCTION_SCRIPTS],
+)
+def test_production_script_has_no_banned_style(style, script):
+    """No Sphinx tags (`#` or `##`) and no body docstrings come back."""
+    source = script.read_text(encoding="utf-8")
+
+    assert style.find_style_errors(source) == []
+    assert [line for line in source.splitlines() if RE_HASH_SPHINX.match(line)] == []

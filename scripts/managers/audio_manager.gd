@@ -82,15 +82,14 @@ var _clicks_in_flight: int = 0
 var _deferred_buses: Dictionary = {}
 
 
+## Initializes to defaults and loads/applies volumes.
 func _ready() -> void:
-	## Initializes to defaults and loads/applies volumes.
 	_init_to_defaults()  # Set to defaults from AudioConstants
 	load_volumes()  # Load persisted volumes (overrides defaults if saved)
 	apply_all_volumes()  # Apply to AudioServer buses
 
 
 ## Initialize all volumes and mutes to defaults from AudioConstants
-## :rtype: void
 func _init_to_defaults() -> void:
 	for bus: String in AudioConstants.BUS_CONFIG.keys():
 		var config_data: Dictionary = AudioConstants.BUS_CONFIG[bus]
@@ -237,9 +236,8 @@ func is_effectively_muted(bus_name: String) -> bool:
 ## Returns the volume a bus should be restored to when unmuted from (near) zero:
 ## the last committed volume above AUTO_MUTE_VOLUME_THRESHOLD, or
 ## AudioConstants.UNMUTE_FROM_ZERO_FALLBACK_VOLUME if none is known (Issue #1046).
-## :param bus_name: Name of the bus.
-## :type bus_name: String
-## :rtype: float
+##
+## [param bus_name]: Name of the bus.
 func _get_last_audible_volume(bus_name: String) -> float:
 	return float(
 		_last_audible_volume.get(bus_name, AudioConstants.UNMUTE_FROM_ZERO_FALLBACK_VOLUME)
@@ -383,9 +381,8 @@ func change_volume(bus_name: String, volume: float, is_manual_interaction: bool 
 ## walking AudioServer.get_bus_send() up the layout. Today that is SFX_Menu, SFX and Master.
 ## Read live from AudioServer, so a changed bus layout is followed without code changes.
 ## The walk is capped at bus_count steps so a misconfigured send cycle cannot loop forever.
-## :param bus_name: Name of the bus.
-## :type bus_name: String
-## :rtype: bool
+##
+## [param bus_name]: Name of the bus.
 func _is_in_feedback_path(bus_name: String) -> bool:
 	var current: String = AudioConstants.BUS_SFX_MENU
 	for _step in range(AudioServer.bus_count):
@@ -402,7 +399,6 @@ func _is_in_feedback_path(bus_name: String) -> bool:
 ## Plays the SFX_CHECK confirmation click and, inside the tree, keeps its window open for
 ## MUTE_HARDWARE_DELAY so silencing writes on the feedback path wait for it (Issue #1047).
 ## Callers do not await it; change_volume() awaits feedback_path_settled when it must.
-## :rtype: void
 func _play_confirmation_click() -> void:
 	SfxManager.play_sfx(AudioConstants.SFX_CHECK)
 	if not is_inside_tree():
@@ -415,7 +411,6 @@ func _play_confirmation_click() -> void:
 ## Closes one confirmation-click window. When it was the last one, re-syncs every bus whose
 ## write was deferred from the manager's current state and emits feedback_path_settled.
 ## Never drops below zero, so a stray call cannot open a negative balance.
-## :rtype: void
 func _end_click_window() -> void:
 	_clicks_in_flight = maxi(_clicks_in_flight - 1, 0)
 	if _clicks_in_flight == 0:
@@ -425,9 +420,8 @@ func _end_click_window() -> void:
 
 ## Returns true while a confirmation click is streaming through a bus, i.e. a click window is
 ## open and the bus is on the click's feedback path. Silencing writes to it must wait.
-## :param bus_name: Name of the bus.
-## :type bus_name: String
-## :rtype: bool
+##
+## [param bus_name]: Name of the bus.
 func _is_path_write_deferred(bus_name: String) -> bool:
 	return _clicks_in_flight > 0 and _is_in_feedback_path(bus_name)
 
@@ -437,9 +431,8 @@ func _is_path_write_deferred(bus_name: String) -> bool:
 ## FEEDBACK_HOLD_VOLUME_LINEAR and a muted audible bus is left as it is; the mute flag is
 ## never touched, so a bus the player already muted stays muted. The last click window
 ## re-syncs it (Issue #1047).
-## :param bus_name: Name of the bus.
-## :type bus_name: String
-## :rtype: void
+##
+## [param bus_name]: Name of the bus.
 func _sync_bus_or_defer(bus_name: String) -> void:
 	var volume: float = get_volume(bus_name)
 	var at_or_below: bool = volume <= AudioConstants.AUTO_MUTE_VOLUME_THRESHOLD
@@ -454,7 +447,6 @@ func _sync_bus_or_defer(bus_name: String) -> void:
 ## Re-applies the current state of every bus whose write was deferred, then forgets them.
 ## Runs when the last click window closes. Uses the recorded buses, not the current feedback
 ## path, so a bus held before a re-route is still settled.
-## :rtype: void
 func _resync_deferred_buses() -> void:
 	var buses: Array = _deferred_buses.keys()
 	_deferred_buses.clear()
@@ -464,9 +456,8 @@ func _resync_deferred_buses() -> void:
 
 ## Writes FEEDBACK_HOLD_VOLUME_LINEAR to a bus's AudioServer volume so the confirmation click
 ## stays audible. Leaves the AudioServer mute flag alone: the hold's re-sync owns that.
-## :param bus_name: Name of the bus.
-## :type bus_name: String
-## :rtype: void
+##
+## [param bus_name]: Name of the bus.
 func _apply_feedback_hold_level(bus_name: String) -> void:
 	var bus_idx: int = AudioServer.get_bus_index(bus_name)
 	if bus_idx != -1:
@@ -481,9 +472,8 @@ func _apply_feedback_hold_level(bus_name: String) -> void:
 ## is left unchanged. Uses the raw set_volume() setter, so volume_changed still fires and
 ## the menu slider and the web DOM follow. Because the bus is already unmuted, the UI's
 ## near-zero auto-unmute branch does not re-run. AudioServer is not touched here.
-## :param bus_name: Name of the bus being unmuted.
-## :type bus_name: String
-## :rtype: float
+##
+## [param bus_name]: Name of the bus being unmuted.
 func _restore_volume_for_unmute(bus_name: String) -> float:
 	var current_vol: float = get_volume(bus_name)
 	if current_vol > AudioConstants.AUTO_MUTE_VOLUME_THRESHOLD:
@@ -502,7 +492,6 @@ func _restore_volume_for_unmute(bus_name: String) -> float:
 ## audible volume, clamped to 0.0-1.0 so an out-of-range value set directly through
 ## set_volume() is never restored. Buses at or below the threshold keep their previous
 ## entry (Issue #1046).
-## :rtype: void
 func _snapshot_audible_volumes() -> void:
 	for bus: String in AudioConstants.BUS_CONFIG.keys():
 		var vol: float = get_volume(bus)

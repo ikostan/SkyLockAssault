@@ -27,12 +27,10 @@ var _js_window: Variant
 @onready var options_button: Button = $VBoxContainer/OptionsButton
 
 
+## Initializes pause menu.
+##
+## Guards signal connects, hides menu, logs ready.
 func _ready() -> void:
-	## Initializes pause menu.
-	##
-	## Guards signal connects, hides menu, logs ready.
-	##
-	## :rtype: void
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not resume_button.pressed.is_connected(_on_resume_button_pressed):
 		resume_button.pressed.connect(_on_resume_button_pressed)
@@ -98,19 +96,16 @@ func _drop_pause_menu_callback_refs() -> void:
 ## True only in a web test build: both the "web" and "ci" features (`Web_test`,
 ## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
 ## no `window.*` test callbacks (#1192).
-## :rtype: bool
 func _is_test_build() -> bool:
 	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
+## Processes unhandled input for pause toggle.
+##
+## Ignores if hidden and options open.
+##
+## [param event]: Input event.
 func _unhandled_input(event: InputEvent) -> void:
-	## Processes unhandled input for pause toggle.
-	##
-	## Ignores if hidden and options open.
-	##
-	## :param event: Input event.
-	## :type event: InputEvent
-	## :rtype: void
 	if not visible and Globals.options_open:
 		return
 	if event.is_action_pressed("pause"):
@@ -121,11 +116,6 @@ func _unhandled_input(event: InputEvent) -> void:
 ##
 ## Grabs focus on resume button when shown for keyboard and D-pad navigation.
 func toggle_pause() -> void:
-	## Toggles pause menu visibility and pause state.
-	##
-	## Grabs focus on resume button when shown for keyboard/D-pad navigation.
-	##
-	## :rtype: void
 	visible = not visible
 	get_tree().paused = visible
 	if visible:
@@ -134,35 +124,29 @@ func toggle_pause() -> void:
 		)
 
 
+## Handles toggle pause callback from JS bridge.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_js_toggle_pause(_args: Array = []) -> void:
-	## Handles toggle pause callback from JS bridge.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	toggle_pause()
 
 
+## Handles resume button press.
+##
+## Logs and toggles pause.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_resume_button_pressed(_args: Array = []) -> void:
-	## Handles resume button press.
-	##
-	## Logs and toggles pause.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	Globals.log_message("Resume button pressed.", Globals.LogLevel.DEBUG)
 	toggle_pause()
 
 
+## Handles back to main button press.
+##
+## Unpauses, hides, loads main menu.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_back_to_main_button_pressed(_args: Array = []) -> void:
-	## Handles back to main button press.
-	##
-	## Unpauses, hides, loads main menu.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	Globals.log_message("Back To Main Menu button pressed.", Globals.LogLevel.DEBUG)
 	# The first press changes the scene, which takes this menu out of the tree at once. A second
 	# press before it is freed (a double press or a JS burst) has no tree to unpause and must
@@ -177,13 +161,11 @@ func _on_back_to_main_button_pressed(_args: Array = []) -> void:
 	Globals.load_scene_with_loading("res://scenes/main_menu.tscn")
 
 
+## Handles options button press.
+##
+## Logs and loads options, hides self.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_options_button_pressed(_args: Array = []) -> void:
-	## Handles options button press.
-	##
-	## Logs and loads options, hides self.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	Globals.log_message("Options button pressed.", Globals.LogLevel.DEBUG)
 	Globals.load_options(self)

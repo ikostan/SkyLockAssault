@@ -157,11 +157,11 @@ func _ensure_sfx_pool() -> void:
 ## Plays [param stream] on an idle pooled player and routes it to [param bus_name].
 ## Shared by play_sfx() and play_stream(). When every player is busy, the first valid one is
 ## reused. An unknown bus falls back to SFX_Menu.
-## :param stream: Loaded stream to play.
-## :param bus_name: Target audio bus.
-## :param pitch_scale: Pitch override.
-## :param volume_db: Volume offset in decibels.
-## :rtype: void
+##
+## [param stream]: Loaded stream to play.
+## [param bus_name]: Target audio bus.
+## [param pitch_scale]: Pitch override.
+## [param volume_db]: Volume offset in decibels.
 func _play_on_pool(
 	stream: AudioStream, bus_name: String, pitch_scale: float, volume_db: float
 ) -> void:
@@ -204,9 +204,9 @@ func _play_on_pool(
 
 ## Inserts a stream into the LRU cache, evicting the least recently used entry when full.
 ## Shared by play_sfx() and cache_sfx_for_test() so both follow the same eviction rule.
-## :param sfx_name: Logical SFX identifier used as the cache key.
-## :param stream: Loaded AudioStream to cache.
-## :rtype: void
+##
+## [param sfx_name]: Logical SFX identifier used as the cache key.
+## [param stream]: Loaded AudioStream to cache.
 func _store_in_cache(sfx_name: String, stream: AudioStream) -> void:
 	# Eviction strategy: If cache is full, remove the oldest (first) entry
 	if _sfx_cache.size() >= MAX_SFX_CACHE_SIZE and not _sfx_cache.has(sfx_name):

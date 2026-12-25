@@ -36,7 +36,6 @@ var _is_dragging: bool = false
 
 ## Initializes the slider, resolves the bus index, syncs the initial value without
 ## triggering signals, and sets up the debounce timer.
-## :rtype: void
 func _ready() -> void:
 	# Get bus id by name
 	bus_index = AudioServer.get_bus_index(bus_name)
@@ -117,9 +116,8 @@ func sync_from_manager(new_value: float) -> void:
 
 ## Tracks mouse and touch drag state for accurate interaction gating, even if the cursor
 ## leaves the slider's bounding box while dragging.
-## :param event: The input event passed by the UI system.
-## :type event: InputEvent
-## :rtype: void
+##
+## [param event]: The input event passed by the UI system.
 func _on_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_is_dragging = event.pressed
@@ -133,9 +131,8 @@ func _on_gui_input(event: InputEvent) -> void:
 
 ## Catches edge cases where input release events are dropped (e.g., ALT-Tabbing
 ## or unexpected focus stealing), preventing the drag state from getting stuck.
-## :param what: The notification ID from the engine.
-## :type what: int
-## :rtype: void
+##
+## [param what]: The notification ID from the engine.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_FOCUS_EXIT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_is_dragging = false
@@ -147,9 +144,8 @@ func _notification(what: int) -> void:
 ## _handle_slider_sfx(). AudioManager applies the near-zero auto-mute rule and writes the mixer.
 ## change_volume() is not awaited: the feedback hold (Master, SFX or SFX_Menu) finishes inside
 ## the autoload.
-## :param new_value: The new volume level from the slider (0.0 to 1.0).
-## :type new_value: float
-## :rtype: void
+##
+## [param new_value]: The new volume level from the slider (0.0 to 1.0).
 func _on_value_changed(new_value: float) -> void:
 	# Add this clamp logic to enforce bounds
 	new_value = clamp(new_value, min_value, max_value)
@@ -172,9 +168,8 @@ func _on_value_changed(new_value: float) -> void:
 
 ## Guards SFX playback against rapid spam.
 ## Ensures sound only plays during legitimate, rate-limited user interactions.
-## :param new_value: The updated slider value.
-## :type new_value: float
-## :rtype: void
+##
+## [param new_value]: The updated slider value.
 func _handle_slider_sfx(_new_value: float) -> void:
 	# Guard 1: Only play if user is actively interacting (Mouse Drag or Keyboard Focus)
 	var is_mouse_active: bool = _is_dragging
@@ -200,7 +195,6 @@ func _handle_slider_sfx(_new_value: float) -> void:
 ## for the last audible volume, so a pause mid-drag on its way to 0 must not record a
 ## near-silent step (Issue #1046). The timer re-arms and the save lands within one
 ## debounce interval after release.
-## :rtype: void
 func _on_debounce_timeout() -> void:
 	if _is_dragging:
 		save_debounce_timer.start()

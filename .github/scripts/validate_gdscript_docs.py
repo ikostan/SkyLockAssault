@@ -12,7 +12,8 @@ Audits production GDScript files against documentation contract v1.0:
 2. Complete parameter contract: every signature parameter is documented
    exactly once with '[param name]', and every '[param]' references a declared parameter.
 3. Complete rejection of banned constructs: Markdown code fences (```), and boundary-isolated
-   Doxygen tags (@param, @return, @brief).
+   Doxygen tags (@param, @return, @brief), Sphinx tags (:param, :type, :rtype, :returns)
+   and '##' blocks inside function bodies (see docstring_style.py).
 4. Project-approved BBCode grammar validated by a single-pass, stack-based parser:
    - Formatting tags: [b], [i]
    - Opaque code tags: [code] is non-nesting and terminates at the first literal [/code];
@@ -42,6 +43,11 @@ try:
 except ImportError:
     print("[ERROR] 'gdtoolkit' is required. Run: pip install gdtoolkit")
     sys.exit(1)
+
+# Sibling module; the path entry lets tests load this file by path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from docstring_style import find_style_errors
 
 ALLOWED_SUBDIRS = ("core", "entities", "managers", "resources", "system", "ui")
 
@@ -553,6 +559,12 @@ def validate_file(file_path: Path) -> List[str]:
                 errors.append(
                     f"{file_path}:{idx} Banned Doxygen tag (@param/@return/@brief). Use Native Godot BBCode."
                 )
+
+    # Sphinx tags and docstrings inside function bodies, private members included
+    errors.extend(
+        f"{file_path}:{number} {message}"
+        for number, message in find_style_errors(content)
+    )
 
     # 2. Collect class-level annotations
     annotations: List[Tuple[int, str]] = []

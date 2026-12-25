@@ -80,10 +80,10 @@ func _ready() -> void:
 	Globals.log_message("Gameplay Settings menu loaded.", Globals.LogLevel.DEBUG)
 
 
+## SYNC UI ONLY:
+## This observer reacts to changes from the resource.
+## We must ensure the UI nodes are still valid before updating them.
 func _on_external_setting_changed(setting_name: String, new_value: Variant) -> void:
-	## SYNC UI ONLY:
-	## This observer reacts to changes from the resource.
-	## We must ensure the UI nodes are still valid before updating them.
 	if setting_name == "difficulty":
 		# FIX: Guard against 'previously freed' errors during teardown/unit tests
 		if not is_instance_valid(difficulty_slider) or not is_instance_valid(difficulty_label):
@@ -151,25 +151,21 @@ func _on_gameplay_reset_js(_args: Array) -> void:
 	_on_gameplay_reset_button_pressed()
 
 
+## Handles Back button press (Godot button and JS overlay).
+##
+## Delegates to SettingsMenuBase._go_back(): restores the previous menu from the
+## stack, swaps the web overlays and frees this menu.
 func _on_gameplay_back_button_pressed() -> void:
-	## Handles Back button press (Godot button and JS overlay).
-	##
-	## Delegates to SettingsMenuBase._go_back(): restores the previous menu from the
-	## stack, swaps the web overlays and frees this menu.
-	##
-	## :rtype: void
 	_go_back()
 
 
 # New: JS-specific callback (exactly one Array arg, no default)
+## JS callback for back press.
+##
+## Routes to signal handler.
+##
+## [param args]: Unused array from JS.
 func _on_gameplay_back_button_pressed_js(args: Array) -> void:
-	## JS callback for back press.
-	##
-	## Routes to signal handler.
-	##
-	## :param args: Unused array from JS.
-	## :type args: Array
-	## :rtype: void
 	Globals.log_message(
 		"JS _gameplay_back_button_pressed_cb callback called with args: " + str(args),
 		Globals.LogLevel.DEBUG
@@ -178,19 +174,16 @@ func _on_gameplay_back_button_pressed_js(args: Array) -> void:
 
 
 # Change: Separate handler for signal (float value)
+## Handles changes to the difficulty slider from the signal.
+##
+## Updates global difficulty, label text, logs the change, and saves settings.
+## Gates slider.wav playback behind UI focus verification or explicit external
+## interaction overrides.
+##
+## [param value]: The new slider value.
+## [param is_interactive]: True if the event was triggered by a verified external human
+## interaction vector.
 func _on_difficulty_value_changed(value: float, is_interactive: bool = false) -> void:
-	## Handles changes to the difficulty slider from the signal.
-	##
-	## Updates global difficulty, label text, logs the change, and saves settings.
-	## Gates slider.wav playback behind UI focus verification or explicit external
-	## interaction overrides.
-	##
-	## :param value: The new slider value.
-	## :type value: float
-	## :param is_interactive: True if the event was triggered by a verified external human
-	## interaction vector.
-	## :type is_interactive: bool
-	## :rtype: void
 	var settings_res := Globals.settings if is_instance_valid(Globals) else null
 
 	# FIX: Use the local reference exclusively
@@ -220,16 +213,13 @@ func _on_difficulty_value_changed(value: float, is_interactive: bool = false) ->
 
 
 # New: JS-specific callback (exactly one Array arg, no default)
+## JS callback for changing difficulty.
+##
+## Routes to the signal handler after performing strict type and
+## bounds validation to prevent engine crashes on malformed JS input.
+##
+## [param args]: Array containing the value (from JS).
 func _on_change_difficulty_js(args: Array) -> void:
-	## JS callback for changing difficulty.
-	##
-	## Routes to the signal handler after performing strict type and
-	## bounds validation to prevent engine crashes on malformed JS input.
-	##
-	## :param args: Array containing the value (from JS).
-	## :type args: Array
-	## :rtype: void
-
 	var potential_value: Variant = _extract_js_difficulty(args)
 
 	if potential_value == null:
@@ -312,8 +302,6 @@ func _extract_js_difficulty(args: Array) -> Variant:
 
 ## Helper to cleanly trigger interactive feedback via the global SfxManager
 ## Prevents engine-level environment execution faults during headless unit testing pipelines.
-##
-## :rtype: void
 func _play_slider_sfx() -> void:
 	if is_instance_valid(SfxManager) and SfxManager.has_method("play_sfx"):
 		SfxManager.play_sfx("slider")
