@@ -458,6 +458,86 @@ def test_generator_output_has_no_banned_style(docs, validator, tmp_path):
     assert "## Stops.\nfunc _stop()" in change.proposed_source
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "## Goes now.\n## :param speed: Authored text.\n"
+        "func go(speed: int) -> void:\n\tpass\n",
+        "func go(speed: int) -> void:\n\t## Goes now.\n\t##\n"
+        "\t## :param speed: Authored text.\n\tpass\n",
+    ],
+    ids=["sphinx-above", "body-only"],
+)
+def test_authored_public_docs_are_converted_without_gemini(docs, tmp_path, source):
+    """The author's text is classified after migration, so nothing is regenerated."""
+    script = tmp_path / "sample.gd"
+    script.write_text(source, encoding="utf-8")
+    client = MagicMock()
+
+    change = docs.prepare_file_change(client, script, check_mode=False)
+
+    client.models.generate_content.assert_not_called()
+    assert "## [param speed]: Authored text.\nfunc go" in change.proposed_source
+    assert "## Goes now.\n" in change.proposed_source
+
+
+def test_file_needing_a_manual_merge_is_skipped_before_gemini(docs, tmp_path, capsys):
+    """Gemini must not regenerate over text the migration would not drop."""
+    script = tmp_path / "sample.gd"
+    script.write_text(
+        "## Goes.\n## :returns: Text worth keeping.\n"
+        "func go() -> void:\n\tpass\n\n\nfunc stop() -> void:\n\tpass\n",
+        encoding="utf-8",
+    )
+    client = MagicMock()
+
+    assert docs.prepare_file_change(client, script, check_mode=False) is None
+    client.models.generate_content.assert_not_called()
+    assert "Text worth keeping." in capsys.readouterr().out
+
+
+@pytest.fixture
+def style_only_tree(docs, tmp_path, monkeypatch):
+    """A repository whose one script needs migration and nothing from Gemini."""
+    script = tmp_path / "scripts" / "core" / "sample.gd"
+    script.parent.mkdir(parents=True)
+    script.write_text(
+        "## Goes.\n## :rtype: void\nfunc go() -> void:\n\tpass\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    client = MagicMock()
+    monkeypatch.setattr(docs.genai, "Client", lambda api_key: client)
+    return script, client
+
+
+def test_write_migrates_a_file_with_no_slots(docs, style_only_tree, monkeypatch):
+    """--write still queues it."""
+    script, client = style_only_tree
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
+
+    docs.main()
+
+    client.models.generate_content.assert_not_called()
+    assert script.read_text(encoding="utf-8") == (
+        "## Goes.\nfunc go() -> void:\n\tpass\n"
+    )
+
+
+def test_check_fails_on_a_file_with_only_style_violations(
+    docs, style_only_tree, monkeypatch, capsys
+):
+    """--check must not pass what the validator rejects."""
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--check"])
+
+    with pytest.raises(SystemExit) as error:
+        docs.main()
+
+    assert error.value.code == 1
+    assert "1 file(s) with doc style violations" in capsys.readouterr().out
+    assert ":rtype:" in style_only_tree[0].read_text(encoding="utf-8")
+
+
 # -----------------------------------------------------------------------------
 # Production guard
 # -----------------------------------------------------------------------------

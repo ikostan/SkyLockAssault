@@ -114,13 +114,19 @@ a refactor may not be true after it.
 `managers`, `resources`, `system` and `ui` (`ALLOWED_SUBDIRS`), folder by folder,
 files in alphabetical order. It looks at public members only (names not starting
 with `_`): functions, exported variables, signals, constants and named enums.
-`classify_member()` gives each one a status:
+`classify_member()` gives each one a status.
+
+Before classifying, the script moves body docstrings above their declarations
+and converts Sphinx tags, without Gemini (`docstring_style.py`). A file that
+only needs this is written without a Gemini call. A file with text it cannot
+convert safely is skipped with a warning, and `--check` fails on any of these
+styles.
 
 <!-- markdownlint-disable MD013 -->
 | Status          | When                                                                             | Bot action            |
 |-----------------|----------------------------------------------------------------------------------|-----------------------|
 | `MISSING`       | No `##` comment                                                                  | Writes one            |
-| `NON_COMPLIANT` | Doxygen/Sphinx tags, bad BBCode, wrong `[param]`s, function filler               | Rewrites it           |
+| `NON_COMPLIANT` | Doxygen tags, bad BBCode, wrong `[param]`s, function filler                      | Rewrites it           |
 | `AMBIGUOUS`     | A `##` comment inside an annotation block                                        | None; `--check` fails |
 | `COMPLIANT`     | Everything else                                                                  | Never touches it      |
 <!-- markdownlint-enable MD013 -->

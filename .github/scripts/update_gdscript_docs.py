@@ -36,7 +36,12 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # Sibling module; the path entry lets tests load this file by path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from docstring_style import RE_SPHINX_TAG, mask_strings, migrate_doc_style
+from docstring_style import (
+    RE_SPHINX_TAG,
+    find_style_errors,
+    mask_strings,
+    migrate_doc_style,
+)
 
 # -----------------------------------------------------------------------------
 # Imports & Fail-Closed Environment Check
@@ -1757,20 +1762,38 @@ class ProposedFileChange:
     slots_count: int
 
 
+def _original_line(original: str, migrated: str, line_no: int) -> int:
+    """Maps a line number in the migrated source back to the original file."""
+    moved = migrated.splitlines()
+    text = moved[line_no - 1].strip()
+    # The same occurrence of the same text; migration keeps unconverted lines
+    seen = sum(line.strip() == text for line in moved[:line_no])
+    matches = [
+        number
+        for number, line in enumerate(original.splitlines(), start=1)
+        if line.strip() == text
+    ]
+    return matches[seen - 1] if seen <= len(matches) else line_no
+
+
 def prepare_file_change(
     client: Optional[genai.Client], file_path: Path, check_mode: bool
 ) -> Optional[ProposedFileChange]:
     """Prepares documentation changes for a UTF-8 GDScript file without writing it.
 
-    Returns None when no members need documentation, or when a legacy Doxygen tag
-    outside the regenerated members cannot be migrated (checked before any Gemini
-    call, with a ::warning per line). Ambiguous members are skipped.
+    Body docstrings and Sphinx tags are migrated first, so members are classified,
+    and Gemini is prompted, with the author's text already in place.
+
+    Returns None when there is nothing to change, or when the style migration or a
+    legacy Doxygen tag leaves something for a person (checked before any Gemini
+    call, with a ::warning each). Ambiguous members are skipped.
     In check_mode, returns the unchanged source and actionable member count without
     generation or legacy migration; client is not required.
 
     Otherwise, uses client to generate missing or noncompliant documentation and
-    migrates legacy tags throughout the file, including private members. Returns
-    the original and proposed source with the count of regenerated members, after
+    migrates legacy tags throughout the file, including private members. A file
+    that only needs migration makes no Gemini call. Returns the original and
+    proposed source with the count of regenerated members, after
     verifying that regenerated and previously compliant members are compliant and
     that non-documentation bytes are preserved.
 
@@ -1784,8 +1807,23 @@ def prepare_file_change(
         print(f"[FAIL-CLOSED] Unable to read {file_path}: {e}")
         sys.exit(1)
 
+    # Phase 0: Deterministic style migration, before anything is classified.
+    # Text it cannot convert must not be regenerated over, and would fail the
+    # contract validator, so such a file is left for a person.
+    baseline_source, style_notes = migrate_doc_style(original_source)
+    style_errors = find_style_errors(baseline_source)
+    if style_errors:
+        for text in style_notes or [message for _, message in style_errors]:
+            print(f"::warning file={file_path}::Doc style needs a manual fix: {text}")
+        print(
+            f"[SKIPPED: DOC STYLE] {file_path.name}: fix the items above by hand; "
+            "the rest of the batch continues.",
+            flush=True,
+        )
+        return None
+
     # Phase 1: Baseline AST Audit
-    declarations, ok = parse_declarations_from_ast(original_source)
+    declarations, ok = parse_declarations_from_ast(baseline_source)
     if not ok:
         print(f"[FAIL-CLOSED] Baseline AST parse failed for {file_path}.")
         sys.exit(1)
@@ -1804,7 +1842,7 @@ def prepare_file_change(
         for d in declarations
         if d.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
     ]
-    if not actionable:
+    if not actionable and baseline_source == original_source:
         return None
 
     if check_mode:
@@ -1815,17 +1853,18 @@ def prepare_file_change(
     # Phase 1b: Legacy Doxygen pre-check, before any Gemini call. Doc lines of
     # actionable members are regenerated anyway; any other line the migration
     # cannot rewrite would fail the contract validator, so the file is skipped.
-    # Checking the original source keeps the warning's line numbers correct.
     regenerated_lines = set()
     for decl in actionable:
         first_doc_line = decl.insert_line - len(decl.existing_doc_lines)
         regenerated_lines.update(range(first_doc_line, decl.insert_line))
-    _, unmigrated = migrate_legacy_doxygen(original_source)
+    _, unmigrated = migrate_legacy_doxygen(baseline_source)
     blocking = [(n, text) for n, text in unmigrated if n not in regenerated_lines]
     if blocking:
         for line_no, text in blocking:
             print(
-                f"::warning file={file_path},line={line_no}::Legacy Doxygen tag cannot be "
+                f"::warning file={file_path},"
+                f"line={_original_line(original_source, baseline_source, line_no)}::"
+                "Legacy Doxygen tag cannot be "
                 f"migrated automatically: {text}"
             )
         print(
@@ -1836,15 +1875,16 @@ def prepare_file_change(
         return None
 
     # Phase 2: Generation & Construction
-    if not client:
-        print("[FAIL-CLOSED] API client required in write mode.")
-        sys.exit(1)
+    generated_docs: Dict[str, MemberDoc] = {}
+    if actionable:
+        if not client:
+            print("[FAIL-CLOSED] API client required in write mode.")
+            sys.exit(1)
+        generated_docs = query_gemini_for_docs(
+            client, file_path, actionable, baseline_source
+        )
 
-    generated_docs = query_gemini_for_docs(
-        client, file_path, actionable, original_source
-    )
-
-    raw_lines = original_source.splitlines(keepends=True)
+    raw_lines = baseline_source.splitlines(keepends=True)
     new_lines = list(raw_lines)
     for decl in sorted(actionable, key=lambda d: d.insert_line, reverse=True):
         if decl.detached_doc_indices:
@@ -1877,12 +1917,6 @@ def prepare_file_change(
             f"{unmigrated}"
         )
         sys.exit(1)
-
-    # Phase 2c: Move in-body docstrings above their declarations and convert Sphinx
-    # tags, private members included, for the same whole-file reason as above.
-    proposed_source, style_notes = migrate_doc_style(proposed_source)
-    for note in style_notes:
-        print(f"[DOC STYLE: REVIEW] {file_path.name}: {note}")
 
     # Phase 3: Post-Injection Contract Re-Verification
     post_declarations, ok = parse_declarations_from_ast(proposed_source)
@@ -2103,6 +2137,7 @@ def main():
         DocStatus.AMBIGUOUS: 0,
     }
     actionable_files: List[Tuple[Path, int]] = []
+    style_files = 0
 
     for subdir_name in ALLOWED_SUBDIRS:
         raw_target = scripts_root / subdir_name
@@ -2135,7 +2170,13 @@ def main():
                 print(f"[FAIL-CLOSED] Unable to read {resolved}: {e}")
                 sys.exit(1)
 
-            decls, ok = parse_declarations_from_ast(content)
+            # Classify what prepare_file_change will see: the migrated source
+            baseline, _ = migrate_doc_style(content)
+            needs_migration = baseline != content
+            if needs_migration or find_style_errors(baseline):
+                style_files += 1
+
+            decls, ok = parse_declarations_from_ast(baseline)
             if not ok:
                 print(f"[FAIL-CLOSED] AST parse failed for {resolved.name}.")
                 sys.exit(1)
@@ -2150,7 +2191,8 @@ def main():
                 if decl.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT):
                     file_actionable_slots += 1
 
-            if file_actionable_slots > 0:
+            # A file that only needs migration is written without a Gemini call
+            if file_actionable_slots > 0 or needs_migration:
                 actionable_files.append((resolved, file_actionable_slots))
 
     total_actionable_slots = (
@@ -2169,13 +2211,19 @@ def main():
         print(f"  - AMBIGUOUS:              {status_counts[DocStatus.AMBIGUOUS]}")
         print(f"  Actionable files:         {len(actionable_files)}")
         print(f"  Actionable slots:         {total_actionable_slots}")
+        print(f"  Doc style files:          {style_files}")
         sys.exit(0)
 
     if args.check:
-        if total_actionable_slots > 0 or status_counts[DocStatus.AMBIGUOUS] > 0:
+        if (
+            total_actionable_slots > 0
+            or status_counts[DocStatus.AMBIGUOUS] > 0
+            or style_files
+        ):
             print(
                 f"[CHECK FAILED] Documentation violations exist: {total_actionable_slots} actionable slot(s), "
-                f"{status_counts[DocStatus.AMBIGUOUS]} ambiguous declaration(s) across {len(actionable_files)} file(s)."
+                f"{status_counts[DocStatus.AMBIGUOUS]} ambiguous declaration(s) across {len(actionable_files)} file(s), "
+                f"{style_files} file(s) with doc style violations."
             )
             sys.exit(1)
         print(
