@@ -2198,9 +2198,9 @@ def main():
                     file_actionable_slots += 1
 
             # A file that only needs migration is written without a Gemini call
-            if (
-                file_actionable_slots > 0 or needs_migration
-            ) and not (args.write and style_errors):
+            if (file_actionable_slots > 0 or needs_migration) and not (
+                args.write and style_errors
+            ):
                 actionable_files.append((resolved, file_actionable_slots))
 
     total_actionable_slots = (

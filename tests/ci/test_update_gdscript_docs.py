@@ -3354,7 +3354,7 @@ def test_function_snippet_preserves_multiline_string_contents(docs):
     """Gemini receives literal source inside multiline strings unchanged."""
     source = (
         'func visible() -> void:\n\tvar example = """\n'
-        "## :param value: literal text\n\t\"\"\"\n\tpass\n"
+        '## :param value: literal text\n\t"""\n\tpass\n'
     )
 
     (decl,), ok = docs.parse_declarations_from_ast(source)
