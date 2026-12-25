@@ -47,7 +47,7 @@ except ImportError:
 # Sibling module; the path entry lets tests load this file by path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from docstring_style import find_style_errors
+from docstring_style import find_style_errors, mask_strings
 
 ALLOWED_SUBDIRS = ("core", "entities", "managers", "resources", "system", "ui")
 
@@ -546,7 +546,8 @@ def validate_file(file_path: Path) -> List[str]:
     except Exception as e:
         return [f"{file_path}: GDScript AST syntax error: {e}"]
 
-    lines = content.splitlines(keepends=True)
+    # String content is masked, so it is never read as a comment
+    lines = mask_strings(content.splitlines(keepends=True))
 
     # 1. Banned formatting checks
     for idx, line in enumerate(lines, start=1):

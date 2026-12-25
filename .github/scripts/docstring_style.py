@@ -78,24 +78,55 @@ def _scan_signature(lines: List[str], start: int) -> Optional[int]:
     return None
 
 
+def _open_quote(line: str, quote: str) -> str:
+    """Returns the string quote still open after line, or "" when none is."""
+    pos = 0
+    while pos < len(line):
+        char = line[pos]
+        if quote:
+            if char == "\\":
+                pos += 2
+                continue
+            if line.startswith(quote, pos):
+                pos += len(quote)
+                quote = ""
+                continue
+        elif char == "#":
+            break
+        elif char in "\"'":
+            quote = char * 3 if line.startswith(char * 3, pos) else char
+            pos += len(quote)
+            continue
+        pos += 1
+    return quote
+
+
+def mask_strings(lines: List[str]) -> List[str]:
+    """Returns lines, NUL-prefixing those that begin inside a string literal.
+
+    Such a line is string content even when it looks like a ``##`` comment, so match
+    against this view and edit the original lines.
+    """
+    masked = []
+    quote = ""
+    for line in lines:
+        masked.append(f"\x00{line}" if quote else line)
+        quote = _open_quote(line, quote)
+    return masked
+
+
 def _functions(lines: List[str]) -> List[Tuple[str, int, int]]:
     """Returns (name, first line index, signature end index) for every named function.
 
     Lines inside multi-line strings are ignored.
     """
     found = []
-    in_string = False
-    for index, line in enumerate(lines):
-        if not in_string:
-            match = _RE_FUNC.match(line)
-            if match:
-                end = _scan_signature(lines, index)
-                if end is not None:
-                    found.append((match.group(1), index, end))
-        if line.lstrip().startswith("#"):
-            continue
-        if (line.count('"""') + line.count("'''")) % 2:
-            in_string = not in_string
+    for index, line in enumerate(mask_strings(lines)):
+        match = _RE_FUNC.match(line)
+        if match:
+            end = _scan_signature(lines, index)
+            if end is not None:
+                found.append((match.group(1), index, end))
     return found
 
 
@@ -110,13 +141,14 @@ def _doc_run_end(lines: List[str], start: int) -> int:
 def find_style_errors(source: str) -> List[Tuple[int, str]]:
     """Returns (1-based line number, message) for every banned doc comment style."""
     lines = source.splitlines(keepends=True)
+    view = mask_strings(lines)
     errors = [
         (number, "Banned Sphinx tag (:param/:type/:rtype/:returns). Use Native BBCode.")
-        for number, line in enumerate(lines, start=1)
+        for number, line in enumerate(view, start=1)
         if RE_SPHINX_TAG.match(line)
     ]
     for name, _, sig_end in _functions(lines):
-        if _doc_run_end(lines, sig_end + 1) > sig_end + 1:
+        if _doc_run_end(view, sig_end + 1) > sig_end + 1:
             errors.append(
                 (
                     sig_end + 2,
@@ -296,16 +328,17 @@ def _convert_tags(source: str) -> Tuple[str, List[str]]:
     lines = source.splitlines(keepends=True)
     newline = "\r\n" if "\r\n" in source else "\n"
     signatures = {start: end for _, start, end in _functions(lines)}
+    view = mask_strings(lines)
     out: List[str] = []
     notes: List[str] = []
     index = 0
     while index < len(lines):
-        end = _doc_run_end(lines, index)
+        end = _doc_run_end(view, index)
         if end == index:
             out.append(lines[index])
             index += 1
             continue
-        target = _declaration_after(lines, end)
+        target = _declaration_after(view, end)
         returns_void = False
         if target in signatures:
             last = signatures[target] + 1
@@ -364,15 +397,16 @@ def _move_one(
     Returns a note when something needs a manual look.
     """
     start = sig_end + 1
-    end = _doc_run_end(lines, start)
-    if end == start:
+    if _doc_run_end(lines, start) == start:  # Cheap check before masking
         return None
-    insert, top = _anchor(lines, func_index)
+    view = mask_strings(lines)
+    end = _doc_run_end(view, start)
+    insert, top = _anchor(view, func_index)
     line = lines[func_index]
     indent = line[: len(line) - len(line.lstrip())]
     block = [f"{indent}{body.lstrip()}" for body in lines[start:end]]
 
-    above = _doc_run_start(lines, insert)
+    above = _doc_run_start(view, insert)
     if above < insert:
         converted, _ = _convert_block(block, False, "\n")
         extra = _unmatched_lines(converted, lines[above:insert])
@@ -383,7 +417,7 @@ def _move_one(
             f"'{name}': left the body docstring in place; merge it by hand. "
             f"Not in the block above: {' | '.join(extra)}"
         )
-    if any(RE_DOC_LINE.match(item.rstrip("\r\n")) for item in lines[top:insert]):
+    if any(RE_DOC_LINE.match(item.rstrip("\r\n")) for item in view[top:insert]):
         return f"'{name}': doc lines above are detached; fix by hand."
     del lines[start:end]
     lines[insert:insert] = block

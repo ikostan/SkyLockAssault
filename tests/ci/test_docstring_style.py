@@ -327,6 +327,61 @@ def test_other_comments_are_left_alone(style, source):
 
 
 # -----------------------------------------------------------------------------
+# String literals
+# -----------------------------------------------------------------------------
+STRING_SOURCES = [
+    'var js: String = """\n## :rtype: void\n"""\n',
+    "var js: String = '''\n## :param x: y\n'''\n",
+    'var text: String = "first\n## :rtype: void\n"\n',
+    'var js: String = """\nfunc f():\n\t## Looks like a body docstring.\n"""\n',
+    'func _a() -> String:\n\treturn """\n\t## :type x: int\n\t"""\n',
+    'var js: String = """\n\\""" still open\n## :rtype: void\n"""\n',
+    'var js: String = """\n## @param x: y\n"""\n',
+]
+
+
+@pytest.mark.parametrize("source", STRING_SOURCES)
+def test_string_content_is_never_read_as_a_comment(style, docs, source):
+    """A `##` line inside a literal is data: not reported, moved or rewritten."""
+    assert style.migrate_doc_style(source) == (source, [])
+    assert style.find_style_errors(source) == []
+    assert docs.migrate_legacy_doxygen(source) == (source, [])
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ['# Opens """ in a comment\n', 'var a: String = "#"\n', 'var b := """x"""\n'],
+)
+def test_quotes_that_open_no_string_hide_nothing(style, prefix):
+    """A real Sphinx comment after them is still reported."""
+    source = f"{prefix}## :rtype: void\nfunc _a() -> void:\n\tpass\n"
+
+    assert [number for number, _ in style.find_style_errors(source)] == [2]
+
+
+def test_bot_guards_reject_a_changed_string_line(docs):
+    """Dropping a `##` line from a literal is a source change, not a doc change."""
+    original = 'var js: String = """\n## :rtype: void\n"""\n'
+    proposed = 'var js: String = """\n"""\n'
+
+    assert not docs.verify_modification_allowlist(original, proposed)
+    assert docs.compute_non_doc_bytes_sha256(
+        original
+    ) != docs.compute_non_doc_bytes_sha256(proposed)
+
+
+def test_validator_ignores_tags_inside_a_string(validator, tmp_path):
+    """The banned-tag checks skip literals."""
+    script = tmp_path / "literal.gd"
+    script.write_text(
+        'var _js: String = """\n## @param x: y\n## :rtype: void\n"""\n',
+        encoding="utf-8",
+    )
+
+    assert validator.validate_file(script) == []
+
+
+# -----------------------------------------------------------------------------
 # Validator and generator
 # -----------------------------------------------------------------------------
 @pytest.mark.parametrize(

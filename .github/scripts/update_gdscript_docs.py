@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # Sibling module; the path entry lets tests load this file by path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from docstring_style import RE_SPHINX_TAG, migrate_doc_style
+from docstring_style import RE_SPHINX_TAG, mask_strings, migrate_doc_style
 
 # -----------------------------------------------------------------------------
 # Imports & Fail-Closed Environment Check
@@ -755,7 +755,7 @@ def parse_declarations_from_ast(source: str) -> Tuple[List[MemberDeclaration], b
         return [], False
 
     declarations: List[MemberDeclaration] = []
-    source_lines = source.splitlines(keepends=True)
+    source_lines = mask_strings(source.splitlines(keepends=True))
 
     anno_map: Dict[int, List[str]] = {}
     for anno_node in ast.find_data("annotation"):
@@ -1118,7 +1118,9 @@ def compute_non_doc_bytes_sha256(source: str) -> str:
     """Computes exact SHA-256 over non-documentation UTF-8 byte stream."""
     raw_lines = source.splitlines(keepends=True)
     non_doc_bytes = b"".join(
-        line.encode("utf-8") for line in raw_lines if not RE_DOC_LINE.match(line)
+        line.encode("utf-8")
+        for line, seen in zip(raw_lines, mask_strings(raw_lines))
+        if not RE_DOC_LINE.match(seen)
     )
     return hashlib.sha256(non_doc_bytes).hexdigest()
 
@@ -1126,7 +1128,8 @@ def compute_non_doc_bytes_sha256(source: str) -> str:
 def verify_modification_allowlist(original: str, proposed: str) -> bool:
     """Rejects any modifications or deletions to lines that do not match RE_DOC_LINE."""
     diff = difflib.ndiff(
-        original.splitlines(keepends=True), proposed.splitlines(keepends=True)
+        mask_strings(original.splitlines(keepends=True)),
+        mask_strings(proposed.splitlines(keepends=True)),
     )
     for line in diff:
         code = line[0]
@@ -1220,12 +1223,13 @@ def migrate_legacy_doxygen(source: str) -> Tuple[str, List[Tuple[int, str]]]:
     Only `##` lines are touched, so the non-doc byte integrity guards still hold.
     """
     lines = source.splitlines(keepends=True)
+    view = mask_strings(lines)
     newline = "\r\n" if "\r\n" in source else "\n"
     out: List[str] = []
     unmigrated: List[Tuple[int, str]] = []
     idx = 0
     while idx < len(lines):
-        if not RE_DOC_LINE.match(lines[idx].rstrip("\r\n")):
+        if not RE_DOC_LINE.match(view[idx].rstrip("\r\n")):
             out.append(lines[idx])
             idx += 1
             continue
@@ -1233,7 +1237,7 @@ def migrate_legacy_doxygen(source: str) -> Tuple[str, List[Tuple[int, str]]]:
         # One doc block: consecutive `##` lines and the declaration they document
         block_end = idx
         while block_end < len(lines) and RE_DOC_LINE.match(
-            lines[block_end].rstrip("\r\n")
+            view[block_end].rstrip("\r\n")
         ):
             block_end += 1
         documents_void = _documents_void_function(lines, block_end)
