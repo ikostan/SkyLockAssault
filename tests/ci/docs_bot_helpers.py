@@ -105,7 +105,8 @@ def walk(node):
 # Old docstring of Settings.rebind() from PR #1285: valid references plus two
 # contract breaks ([InputMap] and a second [param unbind_from]).
 REBIND_DOC_LINES = [
-    "## Binds an event to an action, replacing the action's binding for the same device.\n",
+    "## Binds an event to an action, "
+    "replacing the action's binding for the same device.\n",
     "##\n",
     "## Removes the input from each action in [param unbind_from] first. Does not save;\n",
     "## caller saves with [method save_input_mappings]. Emits [signal bindings_changed].\n",
