@@ -39,10 +39,14 @@ def sleeps(monkeypatch):
 
 
 def make_decl(
-    docs, name="ensure_initial_focus", kind="function", params=None, return_type="void"
+    docs_module,
+    name="ensure_initial_focus",
+    kind="function",
+    params=None,
+    return_type="void",
 ):
     """Build a MemberDeclaration without parsing GDScript."""
-    return docs.MemberDeclaration(
+    return docs_module.MemberDeclaration(
         name=name,
         kind=kind,
         decl_line=1,
