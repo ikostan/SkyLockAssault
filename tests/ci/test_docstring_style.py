@@ -227,6 +227,55 @@ def test_long_lines_are_rewrapped(style):
     assert all(len(line) <= style.DOC_WIDTH for line in migrated.splitlines())
 
 
+@pytest.mark.parametrize(
+    "tag, converted",
+    [
+        (":param x:", "## [param x]: Example:\n"),
+        (":returns:", "## Returns Example:\n"),
+    ],
+)
+def test_code_block_under_a_tag_is_not_squashed(style, tag, converted):
+    """A code block keeps its lines, indentation and blank lines."""
+    block = (
+        "## [codeblock]\n"
+        "## if a:\n"
+        "##     b()\n"
+        "##\n"
+        "##\n"
+        "##     c()\n"
+        "## [/codeblock]\n"
+    )
+    code = "func _f(x: int) -> int:\n\treturn x\n"
+    source = f"## Runs.\n## {tag} Example:\n{block}{code}"
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == f"## Runs.\n##\n{converted}{block}{code}"
+    assert notes == []
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "## :param x: [codeblock]\n",
+        "## :param x: Example, used\n## like this: [codeblock]\n",
+    ],
+)
+def test_code_block_inside_a_description_is_left_as_written(style, start):
+    """A block that opens mid-line cannot be rewrapped, so it is reported."""
+    source = (
+        f"{start}## if a:\n##     b()\n## [/codeblock]\n"
+        "func _f(x: int) -> void:\n\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == source
+    assert len(notes) == 1
+    assert "code block" in notes[0]
+    assert style.find_style_errors(migrated)
+
+
 def test_crlf_line_endings_are_kept(style):
     """Migration never mixes line endings."""
     source = "func _a(x) -> void:\r\n\t## :param x: Value.\r\n\tpass\r\n"

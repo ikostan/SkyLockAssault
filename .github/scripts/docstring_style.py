@@ -230,12 +230,19 @@ def _continues(line: str) -> bool:
 
 
 def _tidy(block: List[str]) -> List[str]:
-    """Removes leading, trailing and repeated blank doc lines."""
+    """Removes leading, trailing and repeated blank doc lines.
+
+    Blank lines inside a code block are part of the code, so they stay.
+    """
     tidy: List[str] = []
+    in_code = False
     for line in block:
-        if not _payload(line) and (not tidy or not _payload(tidy[-1])):
+        if not (in_code or _payload(line)) and (not tidy or not _payload(tidy[-1])):
             continue
         tidy.append(line)
+        opened, closed = line.rfind("[codeblock"), line.rfind("[/codeblock")
+        if max(opened, closed) >= 0:
+            in_code = opened > closed
     while tidy and not _payload(tidy[-1]):
         tidy.pop()
     return tidy
@@ -330,13 +337,19 @@ def _convert_block(
         if tag in ("type", "rtype", "vartype"):
             converter.type_tag(tag, name, text, original)
             continue
-        # A description may wrap onto the following lines
+        # A description may wrap onto the following lines, but a code block that
+        # starts on its own line is not part of it
         for following in block[index:][1:]:
-            if not _continues(following):
+            if not _continues(following) or _payload(following).startswith(
+                "[codeblock"
+            ):
                 break
             text = f"{text} {_payload(following)}".strip()
             original.append(next(lines)[1])
-        if tag == "param":
+        if "[codeblock" in text:
+            # Rewrapping would squash the code into one line
+            converter.keep(original, "a code block starts inside the description")
+        elif tag == "param":
             converter.param(name, text, original)
         else:
             converter.returns(text, original)
