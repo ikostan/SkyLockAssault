@@ -304,6 +304,7 @@ func _setup_quit_dialog() -> void:
 ## Called when Start Game is pressed.
 ## Checks for unbound critical actions and shows warning if needed.
 ## Warning now appears only for the currently selected device (keyboard/gamepad).
+## Loads and transitions to the main game scene.
 ##
 ## [param _args]: Optional arguments from web overlays (unused).
 func _on_start_pressed(_args: Array = []) -> void:

@@ -13,7 +13,7 @@ generator can both import it.
 
 import re
 import textwrap
-from typing import List, Optional, Set, Tuple
+from typing import List, Optional, Tuple
 
 DOC_WIDTH = 95  # Same margin as update_gdscript_docs (gdlint limit is 100)
 
@@ -134,7 +134,7 @@ def _payload(line: str) -> str:
 def _words(lines: List[str]) -> str:
     """Returns the block's text as lowercase words, for duplicate comparison."""
     text = " ".join(_payload(line) for line in lines).lower()
-    return " ".join(re.findall(r"[a-z0-9_]+", text))
+    return " ".join(re.findall(r"\w+", text))
 
 
 def _unmatched_lines(copy: List[str], kept: List[str]) -> List[str]:
@@ -189,15 +189,13 @@ class _BlockConverter:
     """Rewrites the tags of one doc block, collecting output lines and notes."""
 
     def __init__(self, block: List[str], returns_void: bool, newline: str):
+        self.block = block
         self.returns_void = returns_void
         self.newline = newline
         self.indent = ""
         self.out: List[str] = []
         self.notes: List[str] = []
-        self.seen: Set[str] = {
-            match.group(1) for match in map(_RE_PARAM_LINE.match, block) if match
-        }
-        self.has_tags = bool(self.seen)
+        self.has_tags = any(map(_RE_PARAM_LINE.match, block))
 
     def add(self, new: List[str]) -> None:
         """Appends converted lines; the first tag after prose gets a blank line."""
@@ -206,29 +204,46 @@ class _BlockConverter:
         self.has_tags = self.has_tags or bool(new)
         self.out.extend(new)
 
-    def param(self, name: Optional[str], text: str) -> None:
+    def keep(self, original: List[str], reason: str) -> None:
+        """Leaves a tag as written, so that its text is not lost."""
+        self.out.extend(original)
+        self.notes.append(f"left as written ({reason}): {_payload(original[0])}")
+
+    def param(self, name: Optional[str], text: str, original: List[str]) -> None:
         """Converts ':param name: text' unless name is already documented."""
-        if not name or not text:
-            self.notes.append(f"':param {name or ''}' has no name or description")
-        elif name in self.seen:
-            self.notes.append(f"dropped ':param {name}', already documented: {text}")
+        documented = filter(None, map(_RE_PARAM_LINE.match, self.block + self.out))
+        if name and any(match.group(1) == name for match in documented):
+            # A repeat is only dropped when the block already says the same
+            others = [
+                line
+                for line in self.block + self.out
+                if line not in original and not RE_SPHINX_TAG.match(line)
+            ]
+            if _unmatched_lines([f"## {text}"], others):
+                self.keep(original, f"'{name}' is already documented differently")
+        elif not name or not text:
+            self.keep(original, "no name or description")
         else:
-            self.seen.add(name)
             lead = f"[param {name}]: "
             self.add(_wrap(self.indent, lead, text, self.newline))
 
-    def returns(self, text: str) -> None:
+    def returns(self, text: str, original: List[str]) -> None:
         """Converts a return description; a void function gets none."""
         if not self.returns_void:
             self.add(_returns_line(self.indent, text, self.newline))
+        elif text.rstrip(".").lower() not in ("", "none", "void", "nothing"):
+            self.keep(original, "return text on a void function")
 
-    def rtype(self, text: str) -> None:
-        """Drops ':rtype:', keeping a note such as 'float (-1.0 on failure)'."""
-        note = _RE_TYPE_NOTE.match(text)
+    def type_tag(self, tag: str, text: str, original: List[str]) -> None:
+        """Drops ':type'/':rtype:' that only repeats the signature.
+
+        A note such as 'float (-1.0 on failure)' on ':rtype:' becomes return text.
+        """
+        note = _RE_TYPE_NOTE.match(text) if tag == "rtype" else None
         if note:
-            self.returns(f"{note.group(1).rstrip('.')}.")
+            self.returns(f"{note.group(1).rstrip('.')}.", original)
         elif text and not _RE_PLAIN_TYPE.match(text):
-            self.notes.append(f"removed ':rtype' with extra text: {text}")
+            self.keep(original, f"':{tag}' says more than a type")
 
 
 def _convert_block(
@@ -249,19 +264,20 @@ def _convert_block(
             converter.out.append(line)
             continue
         converter.indent, tag, name, text = match.groups()
-        if tag == "rtype":
-            converter.rtype(text)
-        elif tag != "type":
-            # A description may wrap onto the following lines
-            for following in block[index:][1:]:
-                if not _continues(following):
-                    break
-                text = f"{text} {_payload(following)}".strip()
-                next(lines)
-            if tag == "param":
-                converter.param(name, text)
-            else:
-                converter.returns(text)
+        original = [line]
+        if tag in ("type", "rtype"):
+            converter.type_tag(tag, text, original)
+            continue
+        # A description may wrap onto the following lines
+        for following in block[index:][1:]:
+            if not _continues(following):
+                break
+            text = f"{text} {_payload(following)}".strip()
+            original.append(next(lines)[1])
+        if tag == "param":
+            converter.param(name, text, original)
+        else:
+            converter.returns(text, original)
     return _tidy(converter.out), converter.notes
 
 
@@ -341,7 +357,9 @@ def _doc_run_start(lines: List[str], end: int) -> int:
 def _move_one(
     lines: List[str], name: str, func_index: int, sig_end: int
 ) -> Optional[str]:
-    """Moves or drops the body block of one function, editing lines in place.
+    """Moves the body block of one function, editing lines in place.
+
+    A body block is only dropped when the block above already has all its text.
 
     Returns a note when something needs a manual look.
     """
@@ -358,12 +376,12 @@ def _move_one(
     if above < insert:
         converted, _ = _convert_block(block, False, "\n")
         extra = _unmatched_lines(converted, lines[above:insert])
-        del lines[start:end]
         if not extra:
+            del lines[start:end]
             return None
         return (
-            f"'{name}': removed the body docstring, kept the block above. "
-            f"Not in the kept block: {' | '.join(extra)}"
+            f"'{name}': left the body docstring in place; merge it by hand. "
+            f"Not in the block above: {' | '.join(extra)}"
         )
     if any(RE_DOC_LINE.match(item.rstrip("\r\n")) for item in lines[top:insert]):
         return f"'{name}': doc lines above are detached; fix by hand."
@@ -373,7 +391,7 @@ def _move_one(
 
 
 def _move_body_docstrings(source: str) -> Tuple[str, List[str]]:
-    """Moves each in-body doc block above its function, or drops a duplicate."""
+    """Moves each in-body doc block above its function, or drops an exact repeat."""
     lines = source.splitlines(keepends=True)
     # Bottom-up, so earlier indices stay valid while lines move
     notes = [_move_one(lines, *func) for func in reversed(_functions(lines))]
@@ -383,8 +401,11 @@ def _move_body_docstrings(source: str) -> Tuple[str, List[str]]:
 def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
     """Moves in-body docstrings above declarations, then converts Sphinx tags.
 
-    Returns the migrated source and notes for manual review. Running it again on
-    the result changes nothing.
+    Text that would otherwise be lost stays where it is, with a note, and still
+    fails find_style_errors until someone merges it. Running it again on the
+    result changes nothing.
+
+    Returns the migrated source and the notes.
     """
     moved, move_notes = _move_body_docstrings(source)
     converted, tag_notes = _convert_tags(moved)

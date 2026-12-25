@@ -100,19 +100,57 @@ def test_wrapped_param_is_not_split_from_the_next_one(style):
     assert migrated.count("##\n") == 1
 
 
-def test_param_already_documented_is_dropped_and_reported(style):
-    """An existing `[param x]:` line wins, and the dropped text is reported."""
+def test_param_already_documented_differently_is_kept_and_reported(style):
+    """A second description is not thrown away; the validator still rejects it."""
     source = (
         "## [param bus]: Kept text.\n"
-        "## :param bus: Dropped text.\n"
+        "## :param bus: Other text\n"
+        "## on two lines.\n"
         "func _play(bus: String) -> void:\n"
         "\tpass\n"
     )
 
     migrated, notes = migrate(style, source)
 
-    assert migrated.startswith("## [param bus]: Kept text.\nfunc")
-    assert len(notes) == 1 and "Dropped text." in notes[0]
+    assert migrated == source
+    assert len(notes) == 1 and "Other text" in notes[0]
+    assert style.find_style_errors(migrated)
+
+
+def test_param_repeating_the_block_is_dropped(style):
+    """The same description twice loses nothing."""
+    source = (
+        "## [param bus]: Target bus.\n"
+        "## :param bus: Target bus.\n"
+        "func _play(bus: String) -> void:\n"
+        "\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated.startswith("## [param bus]: Target bus.\nfunc")
+    assert not notes
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        ":type bus: String, never empty",
+        ":rtype: int or null when the bus is unknown",
+        ":returns: Nothing, but emits volume_changed.",
+        ":param: The bus to play on.",
+        ":rtype: void (emits volume_changed)",
+    ],
+)
+def test_tag_text_that_would_be_lost_is_left_as_written(style, tag):
+    """Fail closed: the line stays, is reported and still fails validation."""
+    source = f"## Plays.\n## {tag}\nfunc _play(bus) -> void:\n\tpass\n"
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == source
+    assert len(notes) == 1 and tag in notes[0]
+    assert style.find_style_errors(migrated)
 
 
 def test_param_mentioned_in_prose_keeps_its_description(style):
@@ -152,7 +190,7 @@ def test_void_function_gets_no_return_text(style):
     source = (
         "## Stops.\n"
         "## :returns: Nothing.\n"
-        "## :rtype: None (never)\n"
+        "## :rtype: None\n"
         "@warning_ignore('unused_parameter')\n"
         "func _stop(\n"
         "\tforce: bool = false\n"
@@ -241,8 +279,23 @@ def test_body_block_moves_above_a_wrapped_signature_and_annotations(style):
     assert migrated.endswith(") -> void:\n\tpass\n")
 
 
-def test_duplicate_body_block_is_removed_and_differences_reported(style):
-    """The block above wins; extra text in the body copy is listed."""
+def test_duplicate_body_block_is_removed(style):
+    """A body copy with nothing new is dropped without a note."""
+    source = (
+        "## Starts the game.\n"
+        "func _start() -> void:\n"
+        "\t## Starts the game.\n"
+        "\tpass\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == "## Starts the game.\nfunc _start() -> void:\n\tpass\n"
+    assert not notes
+
+
+def test_body_block_with_an_extra_sentence_is_left_in_place(style):
+    """Extra body text is never deleted; someone has to merge it."""
     source = (
         "## Starts the game.\n"
         "func _start() -> void:\n"
@@ -253,8 +306,9 @@ def test_duplicate_body_block_is_removed_and_differences_reported(style):
 
     migrated, notes = migrate(style, source)
 
-    assert migrated == "## Starts the game.\nfunc _start() -> void:\n\tpass\n"
+    assert migrated == source
     assert len(notes) == 1 and "_start" in notes[0] and "Also saves." in notes[0]
+    assert style.find_style_errors(migrated)
 
 
 @pytest.mark.parametrize(
