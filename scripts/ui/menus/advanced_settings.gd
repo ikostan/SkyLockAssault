@@ -125,11 +125,9 @@ func _ready() -> void:
 
 
 ## Registers a JS callback by creating and assigning it to window property.
-## :param callback_method: Name of the GDScript method to call.
-## :type callback_method: String
-## :param window_property: Name of the JS window property to assign.
-## :type window_property: String
-## :rtype: Variant
+##
+## [param callback_method]: Name of the GDScript method to call.
+## [param window_property]: Name of the JS window property to assign.
 func _register_js_callback(callback_method: String, window_property: String) -> Variant:
 	var callback: Variant = js_bridge_wrapper.create_callback(Callable(self, callback_method))
 	js_window[window_property] = callback
@@ -161,9 +159,8 @@ func _get_focus_controls() -> Array[Control]:
 
 ## Both exit paths: return focus to the Advanced Settings button in Options.
 ## get_node_or_null(), so a previous menu without that button logs a warning, not an error.
-## :param prev_menu: The menu that was just restored.
-## :type prev_menu: Node
-## :rtype: void
+##
+## [param prev_menu]: The menu that was just restored.
 func _on_previous_menu_restored(prev_menu: Node) -> void:
 	var advanced_btn: Button = prev_menu.get_node_or_null(OPTIONS_ADVANCED_BUTTON_PATH) as Button
 	if is_instance_valid(advanced_btn):
@@ -175,7 +172,6 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 ## Teardown hook (runs once, when the menu leaves the tree, before the base disconnects the
 ## tracked signals): detaches the JS entry points from `window` if this menu still owns them,
 ## and drops the callback refs. On Back the slots were already cleared by the Back handler.
-## :rtype: void
 func _cleanup() -> void:
 	_unset_advanced_window_callbacks()
 	_change_log_level_cb = null
@@ -232,20 +228,17 @@ func _on_advanced_reset_js(_args: Array) -> void:
 ## and frees this menu. A second press before the free is ignored.
 ## The `window` callbacks are cleared first, not at the deferred free: on web a log level,
 ## FPS or Reset call can arrive in between and must not reach the closing menu (#1282).
-## :rtype: void
 func _on_advanced_back_button_pressed() -> void:
 	_unset_advanced_window_callbacks()
 	_go_back()
 
 
+## JS callback for back press.
+##
+## Routes to signal handler.
+##
+## [param args]: Unused array from JS.
 func _on_advanced_back_button_pressed_js(args: Array) -> void:
-	## JS callback for back press.
-	##
-	## Routes to signal handler.
-	##
-	## :param args: Unused array from JS.
-	## :type args: Array
-	## :rtype: void
 	Globals.log_message(
 		"JS _advanced_back_button_pressed_cb callback called with args: " + str(args),
 		Globals.LogLevel.DEBUG
@@ -254,14 +247,12 @@ func _on_advanced_back_button_pressed_js(args: Array) -> void:
 
 
 # Change: Separate handler for signal (int index)
+## Handles log level selection from the OptionButton signal.
+##
+## Updates global log level, logs the change, and saves settings.
+##
+## [param index]: The selected item index.
 func _on_log_level_item_selected(index: int) -> void:
-	## Handles log level selection from the OptionButton signal.
-	##
-	## Updates global log level, logs the change, and saves settings.
-	##
-	## :param index: The selected item index.
-	## :type index: int
-	## :rtype: void
 	var selected_name: String = log_lvl_option.get_item_text(index)
 	var selected_enum: Globals.LogLevel = log_level_display_to_enum.get(
 		selected_name, Globals.LogLevel.INFO
@@ -275,14 +266,12 @@ func _on_log_level_item_selected(index: int) -> void:
 
 
 # New: JS-specific callback (exactly one Array arg, no default)
+## JS callback for changing log level.
+##
+## Routes to the signal handler.
+##
+## [param args]: Array containing the index (from JS).
 func _on_change_log_level_js(args: Array) -> void:
-	## JS callback for changing log level.
-	##
-	## Routes to the signal handler.
-	##
-	## :param args: Array containing the index (from JS).
-	## :type args: Array
-	## :rtype: void
 	if args.is_empty():
 		Globals.log_message(
 			"JS change_log_level callback received empty args—skipping.", Globals.LogLevel.WARNING

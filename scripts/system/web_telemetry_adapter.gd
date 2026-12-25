@@ -79,6 +79,5 @@ func _on_fuel_changed(new_value: float) -> void:
 
 ## True only in a web test build: both the "web" and "ci" features (`Web_test`,
 ## `Web_thread_off`). `window.currentFuel` exists only for Playwright (#1192).
-## :rtype: bool
 func _is_test_build() -> bool:
 	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")

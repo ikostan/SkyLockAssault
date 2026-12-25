@@ -22,31 +22,6 @@
 ##
 ## Subclasses don't override any logic: they set the settings below in [method Object._init].
 ## Settings must be set there (not in _ready()), because [method _ready] already uses them.
-##
-## :vartype min_load_time: float
-## :vartype completion_hold_sec: float
-## :vartype use_manual_swap: bool
-## :vartype log_swap_timing: bool
-## :vartype fallback_scene: String
-## :vartype empty_path_uses_fallback: bool
-## :vartype check_path_exists: bool
-## :vartype use_sub_threads: bool
-## :vartype label_prefix: String
-## :vartype progress_bar_path: NodePath
-## :vartype label_path: NodePath
-## :vartype request_failed_message: String
-## :vartype empty_target_message: String
-## :vartype empty_target_log_level: int
-## :vartype resolved_next_scene: String
-## :vartype loader_progress: float
-## :vartype display_target: float
-## :vartype load_start_time: float
-## :vartype is_scene_loaded: bool
-## :vartype scene: PackedScene
-## :vartype load_failed: bool
-## :vartype transitioning: bool
-## :vartype progress_bar: ProgressBar
-## :vartype label: Label
 
 class_name ThreadedSceneLoader
 extends Control

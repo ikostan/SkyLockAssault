@@ -11,6 +11,13 @@ from types import ModuleType
 import pytest
 from playwright.sync_api import Browser, Page
 
+# Imported so that pytest finds the fixtures
+from tests.ci.docs_bot_helpers import (  # noqa: F401  # pylint: disable=unused-import
+    docs,
+    scripts_tree,
+    sleeps,
+    validator,
+)
 from tests.ci.loading_machine_helpers import load_generator, machine_part
 from tests.ci.shell_helpers import ENGINE_STUB, SHELL_PATH, SHELL_URL
 from tests.test_utils import ARTIFACTS_DIR, PROJECT_ROOT

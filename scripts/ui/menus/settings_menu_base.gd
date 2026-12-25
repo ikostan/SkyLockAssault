@@ -56,8 +56,8 @@ var _cleanup_done: bool = false
 var _tracked_connections: Array[Dictionary] = []
 
 
+## Common setup. Subclasses must call super() first in their own _ready().
 func _ready() -> void:
-	## Common setup. Subclasses must call super() first in their own _ready().
 	process_mode = Node.PROCESS_MODE_ALWAYS  # Settings menus are usable while paused.
 	if not tree_exited.is_connected(_on_tree_exited):
 		tree_exited.connect(_on_tree_exited)
@@ -106,7 +106,6 @@ func safe_disconnect(signal_obj: Signal, callable: Callable) -> bool:
 
 
 ## Disconnects every connection registered through safe_connect(), newest first.
-## :rtype: void
 func _disconnect_tracked_signals() -> void:
 	for i: int in range(_tracked_connections.size() - 1, -1, -1):
 		var entry: Dictionary = _tracked_connections[i]
@@ -138,7 +137,6 @@ func update_web_overlays(visible_ids: Array, hidden_ids: Array) -> void:
 
 
 ## True when running on web with a usable JS bridge.
-## :rtype: bool
 func _is_web() -> bool:
 	return os_wrapper != null and os_wrapper.has_feature("web") and js_bridge_wrapper != null
 
@@ -147,7 +145,6 @@ func _is_web() -> bool:
 ## `Web_thread_off` presets). The player build (`Web`) and `Web_benchmark` have no "ci", so
 ## they get no test buttons, no overlay eval() and no `window.*` test callbacks (#1191).
 ## Subclasses use this, not _is_web(), for everything that exists only for Playwright.
-## :rtype: bool
 func _is_test_build() -> bool:
 	return _is_web() and os_wrapper.has_feature("ci")
 
@@ -157,7 +154,6 @@ func _is_test_build() -> bool:
 ## Each line checks that its element exists first, so an id missing from the page (for
 ## example a stale HTML shell) skips only that line instead of throwing and leaving every
 ## later element in the batch unchanged.
-## :rtype: String
 static func _build_overlay_js(visible_ids: Array, hidden_ids: Array) -> String:
 	var statement: String = (
 		"if (document.getElementById('%s')) "
@@ -177,7 +173,6 @@ static func _build_overlay_js(visible_ids: Array, hidden_ids: Array) -> String:
 ##
 ## Backslash goes first so the escapes added afterwards are not doubled. Plain DOM ids come
 ## back unchanged, so the generated statements keep the format the DOM/Playwright tests use.
-## :rtype: String
 static func _escape_js_single_quoted(value: String) -> String:
 	var escaped: String = value.replace("\\", "\\\\").replace("'", "\\'")
 	escaped = escaped.replace("\n", "\\n").replace("\r", "\\r")
@@ -194,7 +189,6 @@ static func _escape_js_single_quoted(value: String) -> String:
 ## Marks the exit intentional, restores exactly one previous menu, swaps the overlays and
 ## frees the menu. Repeated calls before the node is freed are ignored, so a double click
 ## (or Godot + DOM Back in the same frame) cannot pop a second menu.
-## :rtype: void
 func _go_back() -> void:
 	if _intentional_exit:
 		_log(_get_menu_name() + ": Back already requested - ignoring.", Globals.LogLevel.DEBUG)
@@ -213,8 +207,8 @@ func _go_back() -> void:
 	_get_node_to_free().queue_free()
 
 
+## Unexpected removal, or the tree_exited that follows _go_back()'s queue_free().
 func _on_tree_exited() -> void:
-	## Unexpected removal, or the tree_exited that follows _go_back()'s queue_free().
 	_teardown()
 
 
@@ -222,7 +216,6 @@ func _on_tree_exited() -> void:
 ##
 ## Order: subclass _cleanup() -> tracked signal disconnects -> (unexpected exit only) menu
 ## stack restore, focus and overlay swap. After Back, _go_back() already did all three.
-## :rtype: void
 func _teardown() -> void:
 	if _torn_down:
 		return
@@ -253,7 +246,6 @@ func _teardown() -> void:
 
 
 ## Runs the subclass _cleanup() hook at most once.
-## :rtype: void
 func _run_cleanup() -> void:
 	if _cleanup_done:
 		return
@@ -267,9 +259,8 @@ func _run_cleanup() -> void:
 ## instead of leaving the player with no visible screen. The popping is done by
 ## Globals.pop_hidden_menu(), shared with every other menu that restores the previous one.
 ##
-## :returns: The restored menu, or null if no live menu was left on the stack or Globals
-##   is unavailable.
-## :rtype: Node
+## Returns the restored menu, or null if no live menu was left on the stack or Globals is
+## unavailable.
 func _restore_previous_menu() -> Node:
 	if not is_instance_valid(Globals):
 		return null
@@ -287,7 +278,6 @@ func _restore_previous_menu() -> Node:
 
 
 ## Gives initial keyboard/gamepad focus to _get_initial_focus_control().
-## :rtype: void
 func _grab_initial_focus() -> void:
 	var candidate: Control = _get_initial_focus_control()
 	if candidate == null or not is_instance_valid(Globals):
@@ -301,31 +291,26 @@ func _grab_initial_focus() -> void:
 
 
 ## Human-readable menu name used in logs and focus context.
-## :rtype: String
 func _get_menu_name() -> String:
 	return str(name)
 
 
 ## DOM overlay ids owned by this menu (shown on open, hidden on exit).
-## :rtype: Array[String]
 func _get_overlay_ids() -> Array[String]:
 	return []
 
 
 ## DOM overlay ids of the menu restored from the stack.
-## :rtype: Array[String]
 func _get_previous_menu_overlay_ids() -> Array[String]:
 	return OPTIONS_MENU_OVERLAY_IDS
 
 
 ## Control that receives initial focus; null skips the focus grab.
-## :rtype: Control
 func _get_initial_focus_control() -> Control:
 	return null
 
 
 ## Controls that count as "focus already inside this menu".
-## :rtype: Array[Control]
 func _get_focus_controls() -> Array[Control]:
 	return []
 
@@ -333,16 +318,14 @@ func _get_focus_controls() -> Array[Control]:
 ## Called right after the previous menu is shown, on Back and on an unexpected exit (on an
 ## unexpected exit only while that menu is still in the tree). Use it to restore focus in that
 ## menu.
-## :param _prev_menu: The menu that was just restored.
-## :type _prev_menu: Node
-## :rtype: void
+##
+## [param _prev_menu]: The menu that was just restored.
 func _on_previous_menu_restored(_prev_menu: Node) -> void:
 	pass
 
 
 ## Subclass teardown: release JS callbacks and any state the base does not track.
 ## Runs once, before the base disconnects tracked signals.
-## :rtype: void
 func _cleanup() -> void:
 	pass
 
@@ -352,7 +335,6 @@ func _cleanup() -> void:
 ## A menu whose script sits on a child of its scene root returns the root instead, so Back
 ## doesn't leave the empty root in the tree. Key Mapping does this: its root is a CanvasLayer
 ## so it draws above the HUD (#1181).
-## :rtype: Node
 func _get_node_to_free() -> Node:
 	return self
 
@@ -363,7 +345,6 @@ func _get_node_to_free() -> Node:
 
 
 ## Logs through Globals when it is still alive (it may be gone during shutdown).
-## :rtype: void
 func _log(message: String, level: Globals.LogLevel) -> void:
 	if is_instance_valid(Globals):
 		Globals.log_message(message, level)

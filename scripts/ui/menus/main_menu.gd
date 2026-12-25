@@ -9,15 +9,6 @@
 ## quit confirmation, and scene transitions.
 ##
 ## It includes platform-specific handling for web exports.
-##
-## :vartype quit_dialog: ConfirmationDialog
-## :vartype game_scene: PackedScene
-## :vartype ui_panel: Panel
-## :vartype ui_container: VBoxContainer
-## :vartype start_button: Button
-## :vartype options_button: Button
-## :vartype quit_button: Button
-## :vartype background_music: AudioStreamPlayer2D
 
 extends Control
 
@@ -66,13 +57,11 @@ var _start_transition_requested: bool = false
 @onready var settings_reset_notice: Label = $VideoStreamPlayer/SettingsResetNotice
 
 
+## Initializes the main menu when the node enters the scene tree.
+##
+## Connects button signals and sets up the quit dialog.
+## Exposes functions to JS for the web test overlays, in web test builds only (web + "ci").
 func _ready() -> void:
-	## Initializes the main menu when the node enters the scene tree.
-	##
-	## Connects button signals and sets up the quit dialog.
-	## Exposes functions to JS for the web test overlays, in web test builds only (web + "ci").
-	##
-	## :rtype: void
 	Globals.log_message("Initializing main menu...", Globals.LogLevel.DEBUG)
 
 	# 1. Connect core button signals on Frame 1 (Metadata is already set in _enter_tree)
@@ -139,8 +128,8 @@ func _show_settings_reset_notice_if_pending() -> void:
 	settings_reset_notice.visible = false
 
 
+## Assign protection metadata before child nodes trigger node_added signals.
 func _enter_tree() -> void:
-	## Assign protection metadata before child nodes trigger node_added signals.
 	var path := "VideoStreamPlayer/Panel/VBoxContainer/"
 	get_node(path + "StartButton").set_meta("no_global_sound", true)
 	get_node(path + "OptionsButton").set_meta("no_global_sound", true)
@@ -175,13 +164,12 @@ func _drop_main_menu_callback_refs() -> void:
 ## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
 ## no `window.*` test callbacks (#1192). The first-input music start and the itch.io quit
 ## redirect stay on plain "web": players need them.
-## :rtype: bool
 func _is_test_build() -> bool:
 	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
 
+## Manages the initial main menu background layout animation.
 func _run_fade_in_sequence() -> void:
-	## Manages the initial main menu background layout animation.
 	menu.visible = true
 	menu.modulate.a = 0.0  # Start invisible
 
@@ -266,8 +254,8 @@ func _setup_unbound_dialog() -> void:
 	)
 
 
+## Handles input events for the main menu.
 func _input(_event: InputEvent) -> void:
-	## Handles input events for the main menu.
 	# Keep your existing Web platform audio gesture unlock logic intact
 	if os_wrapper.has_feature("web") and not background_music.playing:
 		background_music.play()
@@ -276,11 +264,10 @@ func _input(_event: InputEvent) -> void:
 		)
 
 
+## Sets up the quit confirmation dialog.
+## Finds the dialog node and connects signals if not already connected.
+## Hides the dialog initially.
 func _setup_quit_dialog() -> void:
-	## Sets up the quit confirmation dialog.
-	## Finds the dialog node and connects signals if not already connected.
-	## Hides the dialog initially.
-	## :rtype: void
 	quit_dialog = get_node_or_null(quit_dialog_path)
 	if is_instance_valid(quit_dialog):
 		# Confirmed = user wants to quit
@@ -308,14 +295,10 @@ func _setup_quit_dialog() -> void:
 ## Called when Start Game is pressed.
 ## Checks for unbound critical actions and shows warning if needed.
 ## Warning now appears only for the currently selected device (keyboard/gamepad).
+## Loads and transitions to the main game scene.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_start_pressed(_args: Array = []) -> void:
-	## Handles the Start button press.
-	##
-	## Loads and transitions to the main game scene.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	Globals.log_message("Start Game menu button pressed.", Globals.LogLevel.DEBUG)
 	if _start_transition_requested:
 		Globals.log_message(
@@ -336,14 +319,12 @@ func _on_start_pressed(_args: Array = []) -> void:
 		Globals.load_scene_with_loading("res://scenes/main_scene.tscn")
 
 
+## Handles the Options button press.
+##
+## Loads options and logs the action.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_options_button_pressed(_args: Array = []) -> void:
-	## Handles the Options button press.
-	##
-	## Loads options and logs the action.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	Globals.log_message("Options button pressed.", Globals.LogLevel.DEBUG)
 
 	# Play confirmation sound locally due to no_global_sound metadata block
@@ -352,14 +333,12 @@ func _on_options_button_pressed(_args: Array = []) -> void:
 	Globals.load_options(ui_panel)  # Your existing load
 
 
+## Handles the Quit button press.
+##
+## Shows the quit confirmation dialog if available.
+##
+## [param _args]: Optional arguments from web overlays (unused).
 func _on_quit_pressed(_args: Array = []) -> void:
-	## Handles the Quit button press.
-	##
-	## Shows the quit confirmation dialog if available.
-	##
-	## :param _args: Optional arguments from web overlays (unused).
-	## :type _args: Array
-	## :rtype: void
 	Globals.log_message("Quit button pressed.", Globals.LogLevel.DEBUG)
 
 	# Play confirmation sound locally due to no_global_sound metadata block
@@ -375,11 +354,9 @@ func _on_quit_pressed(_args: Array = []) -> void:
 		Globals.log_message("No quit_dialog found.", Globals.LogLevel.ERROR)
 
 
+## Handles quit dialog confirmation.
+## Performs platform-specific quit actions.
 func _on_quit_dialog_confirmed() -> void:
-	## Handles quit dialog confirmation.
-	## Performs platform-specific quit actions.
-	## :rtype: void
-
 	# 1. Fire the confirmation sound asset
 	SfxManager.play_sfx("ui_accept", AudioConstants.BUS_SFX_MENU)
 
@@ -413,9 +390,8 @@ func _on_quit_dialog_confirmed() -> void:
 		Globals.log_message("Native quit executed!", Globals.LogLevel.DEBUG)
 
 
+## Handles quit dialog cancellation visual resets and focus recovery.
 func _on_quit_dialog_canceled() -> void:
-	## Handles quit dialog cancellation visual resets and focus recovery.
-	## :rtype: void
 	SfxManager.play_sfx("ui_cancel", AudioConstants.BUS_SFX_MENU)
 	quit_dialog.hide()
 	Globals.log_message("Quit canceled.", Globals.LogLevel.DEBUG)

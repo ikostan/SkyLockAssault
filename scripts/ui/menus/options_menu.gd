@@ -7,12 +7,6 @@
 ##
 ## In test builds only (web + "ci", see _is_test_build()), exposes web overlays and
 ## `window.*` callbacks for Playwright; players get neither (#1191). Ignores pause mode.
-##
-## :vartype log_level_display_to_enum: Dictionary
-## :vartype log_lvl_option: OptionButton
-## :vartype back_button: Button
-## :vartype difficulty_slider: HSlider
-## :vartype difficulty_label: Label
 class_name OptionsMenu
 extends CanvasLayer
 
@@ -46,17 +40,14 @@ var _torn_down: bool = false  # Guard against multiple teardown calls
 @onready var options_vbox: VBoxContainer = $Panel/OptionsVBoxContainer
 
 
+## Initializes the options menu when the node enters the scene tree.
+##
+## Populates the log level options, sets initial values, connects signals,
+## and configures process mode.
+##
+## In test builds only (web + "ci", see _is_test_build()): shows the web overlays (laid
+## out but invisible) and exposes their functions to JS for Playwright.
 func _ready() -> void:
-	## Initializes the options menu when the node enters the scene tree.
-	##
-	## Populates the log level options, sets initial values, connects signals,
-	## and configures process mode.
-	##
-	## In test builds only (web + "ci", see _is_test_build()): shows the web overlays (laid
-	## out but invisible) and exposes their functions to JS for Playwright.
-	##
-	## :rtype: void
-
 	# Game version
 	version_label.text = "Version: " + Globals.get_game_version()
 	Globals.log_message("Updated label to: " + version_label.text, Globals.LogLevel.DEBUG)
@@ -178,11 +169,10 @@ func grab_focus_on_audio_settings_button() -> void:
 	)
 
 
+## Finds the first visible/enabled Button in the container and hands it
+## to the centralized focus helper. The helper will decide whether to
+## actually grab focus or skip (and log accordingly).
 func _grab_first_button_focus() -> void:
-	## Finds the first visible/enabled Button in the container and hands it
-	## to the centralized focus helper. The helper will decide whether to
-	## actually grab focus or skip (and log accordingly).
-
 	var candidate: Button = null
 	for child in options_vbox.get_children():
 		if child is Button and child.visible and not child.disabled:
@@ -207,13 +197,11 @@ func _grab_first_button_focus() -> void:
 		)
 
 
+## Cleans up on options close.
+##
+## Shows previous menu from stack, resets globals,
+## and restores focus to the Options button if it's a menu with the group.
 func _teardown() -> void:
-	## Cleans up on options close.
-	##
-	## Shows previous menu from stack, resets globals,
-	## and restores focus to the Options button if it's a menu with the group.
-	##
-	## :rtype: void
 	if _torn_down:
 		return
 	_torn_down = true
@@ -261,7 +249,6 @@ func _unset_options_menu_window_callbacks() -> void:
 ## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
 ## no test buttons and no `window.*` callbacks (#1191). Options doesn't extend
 ## SettingsMenuBase, so it checks the same two features itself.
-## :rtype: bool
 func _is_test_build() -> bool:
 	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
@@ -274,16 +261,13 @@ func _drop_options_menu_callback_refs() -> void:
 	_gameplay_settings_pressed_cb = null
 
 
+## Helper to grab focus on OptionsButton.
+##
+## Validates and logs for easy debugging.
+##
+## [param menu_node]: Menu node with the button.
+## [param log_context]: Debug context (e.g., "from MAIN menu").
 func _grab_options_focus(menu_node: Node, log_context: String) -> void:
-	## Helper to grab focus on OptionsButton.
-	##
-	## Validates and logs for easy debugging.
-	##
-	## :param menu_node: Menu node with the button.
-	## :type menu_node: Node
-	## :param log_context: Debug context (e.g., "from MAIN menu").
-	## :type log_context: String
-	## :rtype: void
 	var options_btn: Button = menu_node.get_node_or_null("VBoxContainer/OptionsButton")
 	if is_instance_valid(options_btn):
 		options_btn.call_deferred("grab_focus")  # Deferred to ensure after visibility change
@@ -297,12 +281,10 @@ func _grab_options_focus(menu_node: Node, log_context: String) -> void:
 		)
 
 
+## Handles node exit from scene tree.
+##
+## Restores hidden menu, clears flags/refs, logs exit.
 func _exit_tree() -> void:
-	## Handles node exit from scene tree.
-	##
-	## Restores hidden menu, clears flags/refs, logs exit.
-	##
-	## :rtype: void
 	_teardown()  # Centralized cleanup
 	# "(left the tree)" marks the real exit; _teardown() also logs "Options menu exited."
 	Globals.log_message("Options menu exited (left the tree).", Globals.LogLevel.DEBUG)
@@ -310,64 +292,54 @@ func _exit_tree() -> void:
 
 # New: JS callback for audio button
 # warning-ignore:unused_argument
+## JS callback for audio button press.
+##
+## Routes to signal handler.
+##
+## [param _args]: Unused array from JS.
 func _on_audio_pressed_js(_args: Array) -> void:
-	## JS callback for audio button press.
-	##
-	## Routes to signal handler.
-	##
-	## :param _args: Unused array from JS.
-	## :type _args: Array
-	## :rtype: void
 	_on_audio_settings_button_pressed()
 
 
 # New: JS callback for advanced button
 # warning-ignore:unused_argument
+## JS callback for advanced button press.
+##
+## Routes to signal handler.
+##
+## [param _args]: Unused array from JS.
 func _on_advanced_pressed_js(_args: Array) -> void:
-	## JS callback for advanced button press.
-	##
-	## Routes to signal handler.
-	##
-	## :param _args: Unused array from JS.
-	## :type _args: Array
-	## :rtype: void
 	_on_advanced_settings_button_pressed()
 
 
 # New: JS callback for gameplay settings button
 # warning-ignore:unused_argument
+## JS callback for gameplay settings button press.
+##
+## Routes to signal handler.
+##
+## [param _args]: Unused array from JS.
 func _on_gameplay_settings_pressed_js(_args: Array) -> void:
-	## JS callback for gameplay settings button press.
-	##
-	## Routes to signal handler.
-	##
-	## :param _args: Unused array from JS.
-	## :type _args: Array
-	## :rtype: void
 	_on_gameplay_settings_button_pressed()
 
 
 # New: JS callback for controls button
 # warning-ignore:unused_argument
+## JS callback for controls button press.
+##
+## Routes to signal handler.
+##
+## [param _args]: Unused array from JS.
 func _on_controls_pressed_js(_args: Array) -> void:
-	## JS callback for controls button press.
-	##
-	## Routes to signal handler.
-	##
-	## :param _args: Unused array from JS.
-	## :type _args: Array
-	## :rtype: void
 	_on_key_mapping_button_pressed()
 
 
 # Change: Signal handler (no arg)
+## Handles the Back button press from the signal.
+##
+## Shows hidden menu if valid, logs the action, removes the options menu,
+## and hides the web overlays in test builds.
 func _on_options_back_button_pressed() -> void:
-	## Handles the Back button press from the signal.
-	##
-	## Shows hidden menu if valid, logs the action, removes the options menu,
-	## and hides the web overlays in test builds.
-	##
-	## :rtype: void
 	Globals.log_message("Options Back button pressed.", Globals.LogLevel.DEBUG)
 	_teardown()  # Centralized cleanup
 
@@ -380,26 +352,22 @@ func _on_options_back_button_pressed() -> void:
 
 
 # New: JS-specific callback (exactly one Array arg, no default)
+## JS callback for back button press.
+##
+## Routes to the signal handler (ignores args).
+##
+## [param args]: Array (unused, from JS).
 func _on_options_back_button_pressed_js(args: Array) -> void:
-	## JS callback for back button press.
-	##
-	## Routes to the signal handler (ignores args).
-	##
-	## :param args: Array (unused, from JS).
-	## :type args: Array
-	## :rtype: void
 	Globals.log_message(
 		"JS back_pressed callback called with args: " + str(args), Globals.LogLevel.DEBUG
 	)
 	_on_options_back_button_pressed()
 
 
+## Hides the Options web overlays, in test builds only (web + "ci").
+##
+## Executes JS to set display none for specific elements; a no-op in player builds.
 func _hide_web_overlays() -> void:
-	## Hides the Options web overlays, in test builds only (web + "ci").
-	##
-	## Executes JS to set display none for specific elements; a no-op in player builds.
-	##
-	## :rtype: void
 	if _is_test_build() and js_bridge_wrapper:
 		(
 			js_bridge_wrapper
@@ -416,21 +384,18 @@ func _hide_web_overlays() -> void:
 		)
 
 
+## Opens a sub-menu by instantiating and adding the scene.
+##
+## Logs the action, adds instance to root, hides current menu,
+## and hides the web overlays in test builds.
+##
+## Ignored while Options is hidden behind a sub-menu it already opened. The JS callbacks
+## (window.controlsPressed etc.) stay registered after the DOM buttons are hidden, so a
+## second call would open a second sub-menu and push Options twice (PR #1345).
+##
+## [param scene]: The PackedScene to instantiate.
+## [param log_msg]: The message to log.
 func _open_sub_menu(scene: PackedScene, log_msg: String) -> void:
-	## Opens a sub-menu by instantiating and adding the scene.
-	##
-	## Logs the action, adds instance to root, hides current menu,
-	## and hides the web overlays in test builds.
-	##
-	## Ignored while Options is hidden behind a sub-menu it already opened. The JS callbacks
-	## (window.controlsPressed etc.) stay registered after the DOM buttons are hidden, so a
-	## second call would open a second sub-menu and push Options twice (PR #1345).
-	##
-	## :param scene: The PackedScene to instantiate.
-	## :type scene: PackedScene
-	## :param log_msg: The message to log.
-	## :type log_msg: String
-	## :rtype: void
 	if not visible:
 		Globals.log_message(
 			"Options: a sub-menu is already open; ignored: " + log_msg, Globals.LogLevel.DEBUG
@@ -446,14 +411,12 @@ func _open_sub_menu(scene: PackedScene, log_msg: String) -> void:
 
 ## Handles Audio button press.
 ## Hides options menu, loads audio settings.
-## :rtype: void
 func _on_audio_settings_button_pressed() -> void:
 	_open_sub_menu(audio_scene, "Audio button pressed.")
 
 
 ## Handles Controls button press.
 ## Hides options menu, loads Key Mappings settings.
-## :rtype: void
 func _on_key_mapping_button_pressed() -> void:
 	_open_sub_menu(controls_scene, "Controls button pressed.")
 

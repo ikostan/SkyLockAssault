@@ -178,11 +178,8 @@ func _ready() -> void:
 ## In web test builds (see _is_test_build()), current_log_level is also mirrored to
 ## window.currentLogLevel for Playwright E2E tests.
 ##
-## :param setting_name: The string identifier of the modified setting property.
-## :type setting_name: String
-## :param new_value: The updated property value.
-## :type new_value: Variant
-## :rtype: void
+## [param setting_name]: The string identifier of the modified setting property.
+## [param new_value]: The updated property value.
 func _on_setting_changed(setting_name: String, new_value: Variant) -> void:
 	# Guard: Skip persistence, logging, and JS bridge calls during bulk settings loading
 	# to prevent disk I/O lag, log spam, and redundant bridge updates during initialization.
@@ -207,7 +204,6 @@ func _on_setting_changed(setting_name: String, new_value: Variant) -> void:
 ## `Web_thread_off`). The player build (`Web`) and `Web_benchmark` have no "ci", so they get
 ## no `window.godotInitialized` / `window.currentLogLevel` from GDScript and no eval() on a
 ## log-level change (#1192). The encryption key's device ID check stays on plain "web".
-## :rtype: bool
 func _is_test_build() -> bool:
 	return os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")
 
@@ -259,9 +255,8 @@ func ensure_initial_focus(
 ##
 ## Only pops; showing the returned menu, focus and overlays stay with the caller.
 ##
-## :returns: The nearest live menu, or null if the stack is empty or holds only freed
-##   entries (they are all popped).
-## :rtype: Node
+## Returns the nearest live menu, or null if the stack is empty or holds only freed entries
+## (they are all popped).
 func pop_hidden_menu() -> Node:
 	while not hidden_menus.is_empty():
 		# Pop into a Variant first: assigning a freed instance straight to a typed Node var
@@ -279,10 +274,8 @@ func pop_hidden_menu() -> Node:
 ## never popped or shown by the rollback. Does nothing when the load pushed nothing (its
 ## menu_to_hide was null or freed) (#1211).
 ##
-## :param pushed_menu: The menu the failed load pushed, or null if it pushed none.
-## :type pushed_menu: Node
-## :returns: True if the pushed menu was removed from the stack and shown again.
-## :rtype: bool
+## [param pushed_menu]: The menu the failed load pushed, or null if it pushed none.
+## Returns true if the pushed menu was removed from the stack and shown again.
 func _roll_back_hidden_menu(pushed_menu: Node) -> bool:
 	if pushed_menu == null:
 		return false
@@ -331,9 +324,7 @@ func load_key_mapping(menu_to_hide: Node) -> void:
 ## value's type, applies the optional cast, and rejects out-of-range values. Missing keys
 ## and rejected values leave the current default untouched.
 ##
-## :param path: Config file path (default: Settings.CONFIG_PATH).
-## :type path: String
-## :rtype: void
+## [param path]: Config file path (default: Settings.CONFIG_PATH).
 func _load_settings(path: String = Settings.CONFIG_PATH) -> void:
 	var load_data: Dictionary = safe_load_config(path)
 	var config: ConfigFile = load_data["config"]
@@ -420,9 +411,7 @@ func _load_settings(path: String = Settings.CONFIG_PATH) -> void:
 ## the RETIRED_SETTINGS_KEYS. Other unknown keys are kept. Writes through save_config(), so
 ## an empty key saves plaintext. Does not touch _is_loading_settings.
 ##
-## :param path: Config file path (default: Settings.CONFIG_PATH).
-## :type path: String
-## :rtype: void
+## [param path]: Config file path (default: Settings.CONFIG_PATH).
 func _save_settings(path: String = Settings.CONFIG_PATH) -> void:
 	var load_data: Dictionary = safe_load_config(path)
 	var config: ConfigFile = load_data["config"]
@@ -467,20 +456,18 @@ func _save_settings(path: String = Settings.CONFIG_PATH) -> void:
 		log_message("🔒 Encrypted settings persisted successfully.", LogLevel.DEBUG)
 
 
+## Handles unexpected tree exit of options_instance.
+##
+## Resets flag if stuck open; cleans ref.
+##
+## Does nothing when the tracked options_instance is still in the tree: then the node that
+## exited is an older Options (freed at the end of the frame after its Back, while a new one
+## was opened in the same frame), and the new one's parent and state must stay (#1166 review).
+##
+## Also does nothing when options_open is already false: Options' own _teardown() runs from
+## _exit_tree() before tree_exited fires, has restored its menu and reset the state, so a pop
+## here would show a second menu (#1211 review).
 func _on_options_exited_unexpectedly() -> void:
-	## Handles unexpected tree exit of options_instance.
-	##
-	## Resets flag if stuck open; cleans ref.
-	##
-	## Does nothing when the tracked options_instance is still in the tree: then the node that
-	## exited is an older Options (freed at the end of the frame after its Back, while a new one
-	## was opened in the same frame), and the new one's parent and state must stay (#1166 review).
-	##
-	## Also does nothing when options_open is already false: Options' own _teardown() runs from
-	## _exit_tree() before tree_exited fires, has restored its menu and reset the state, so a pop
-	## here would show a second menu (#1211 review).
-	##
-	## :rtype: void
 	if is_instance_valid(options_instance) and options_instance.is_inside_tree():
 		return
 	if not options_open:
@@ -502,13 +489,6 @@ func _on_options_exited_unexpectedly() -> void:
 ##
 ## [param menu_to_hide]: The menu node to hide, guarded against null or invalid instances.
 func load_options(menu_to_hide: Node) -> void:
-	## Loads options menu and hides the caller menu (if valid).
-	##
-	## Guards against re-entrancy by checking existing instance.
-	##
-	## :param menu_to_hide: The menu node to hide (guarded against null/invalid).
-	## :type menu_to_hide: Node
-	## :rtype: void
 	if is_instance_valid(options_instance):
 		log_message("Options menu already open—ignoring load request.", LogLevel.WARNING)
 		return
@@ -662,8 +642,7 @@ func ensure_encryption_key() -> String:
 ## This prevents the game from silently
 ## encrypting data with a weak/empty key.
 ##
-## :rtype: String (The SHA-256 hashed key)
-## Generates a unique, deterministic encryption key for local save files.
+## Returns the SHA-256 hashed key.
 func _get_encryption_key() -> String:
 	# Safe placeholder.
 	# This is an open source repo, so the REAL salt

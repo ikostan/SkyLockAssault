@@ -199,7 +199,7 @@ jobs:
             --timeout 60 \
             --retries 3
 
-      # tests/ci/test_update_gdscript_docs.py imports the docs generator, which
+      # tests/ci/test_update_gdscript_docs_*.py import the docs generator, which
       # exits at import time without these packages (#1055)
       - name: "Install Docs Generator Dependencies"
         if: "${{ matrix.suite == 'CI & Security' }}"

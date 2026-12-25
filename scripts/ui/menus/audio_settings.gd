@@ -164,7 +164,6 @@ func _ready() -> void:
 ## Delegates to SettingsMenuBase._go_back(): restores exactly one previous menu, shows the
 ## Options overlay and frees this menu. A second press before the free is ignored. The Audio
 ## overlay is hidden by _cleanup() when the menu leaves the tree.
-## :rtype: void
 func _on_back_button_pressed() -> void:
 	_go_back()
 
@@ -210,9 +209,8 @@ func _get_focus_controls() -> Array[Control]:
 
 ## Both exit paths: return focus to the Audio button in Options, or to Start in the main menu.
 ## The name / type checks are replaced by the menu stack in #1100.
-## :param prev_menu: The menu that was just restored.
-## :type prev_menu: Node
-## :rtype: void
+##
+## [param prev_menu]: The menu that was just restored.
 func _on_previous_menu_restored(prev_menu: Node) -> void:
 	if prev_menu.has_method("grab_focus_on_audio_settings_button"):
 		prev_menu.call("grab_focus_on_audio_settings_button")
@@ -224,7 +222,6 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 
 ## Teardown hook (runs once, on Back and on unexpected exit, before the base disconnects the
 ## tracked signals): hides the Audio overlay through AudioWebBridge.
-## :rtype: void
 func _cleanup() -> void:
 	if is_instance_valid(_audio_web_bridge):
 		_audio_web_bridge.toggle_dom_visibility(false)
@@ -257,11 +254,9 @@ func _update_ui_interactivity() -> void:
 ## AudioManager.toggle_mute() instead (Issue #1048). This menu writes neither the mixer nor
 ## the rule, so behavior is the same whether the menu is open or not, and this handler never
 ## awaits: no hold coroutine lives on this node to be dropped when the menu is freed.
-## :param bus_name: The constant identifier name of the audio channel.
-## :type bus_name: String
-## :param volume: The current linear volume scale level (0.0 to 1.0).
-## :type volume: float
-## :rtype: void
+##
+## [param bus_name]: The constant identifier name of the audio channel.
+## [param volume]: The current linear volume scale level (0.0 to 1.0).
 func _on_global_volume_changed(bus_name: String, volume: float) -> void:
 	_sync_slider_visual(_get_slider_for_bus(bus_name), volume)
 
@@ -269,11 +264,9 @@ func _on_global_volume_changed(bus_name: String, volume: float) -> void:
 ## Moves a slider to a volume AudioManager already holds, without emitting value_changed.
 ## VolumeSlider also resyncs its delta tracker so the next manual move is never swallowed
 ## (Issue #1046); a plain HSlider only gets its visual value updated.
-## :param slider: The slider mirroring the bus.
-## :type slider: HSlider
-## :param volume: The current linear volume (0.0 to 1.0).
-## :type volume: float
-## :rtype: void
+##
+## [param slider]: The slider mirroring the bus.
+## [param volume]: The current linear volume (0.0 to 1.0).
 func _sync_slider_visual(slider: HSlider, volume: float) -> void:
 	if slider is VolumeSlider:
 		(slider as VolumeSlider).sync_from_manager(volume)
@@ -325,13 +318,10 @@ func _connect_bus_ui(
 ## Keeps a bus label's color in step with its slider's and mute button's focus, and sets it
 ## once now. Focus moving between the two fires focus_exited first (nothing focused yet),
 ## then focus_entered, so the label ends up highlighted.
-## :param label: The bus label.
-## :type label: Label
-## :param slider: The bus's volume slider.
-## :type slider: HSlider
-## :param mute_btn: The bus's mute button.
-## :type mute_btn: CheckButton
-## :rtype: void
+##
+## [param label]: The bus label.
+## [param slider]: The bus's volume slider.
+## [param mute_btn]: The bus's mute button.
 func _connect_label_focus(label: Label, slider: HSlider, mute_btn: CheckButton) -> void:
 	var update: Callable = _update_label_color.bind(label, slider, mute_btn)
 	for control: Control in [slider, mute_btn]:
@@ -342,13 +332,10 @@ func _connect_label_focus(label: Label, slider: HSlider, mute_btn: CheckButton) 
 
 ## Colors a bus label: LABEL_FOCUS_COLOR while its slider or mute button has focus,
 ## LABEL_IDLE_COLOR otherwise.
-## :param label: The bus label.
-## :type label: Label
-## :param slider: The bus's volume slider.
-## :type slider: HSlider
-## :param mute_btn: The bus's mute button.
-## :type mute_btn: CheckButton
-## :rtype: void
+##
+## [param label]: The bus label.
+## [param slider]: The bus's volume slider.
+## [param mute_btn]: The bus's mute button.
 func _update_label_color(label: Label, slider: HSlider, mute_btn: CheckButton) -> void:
 	var focused: bool = slider.has_focus() or mute_btn.has_focus()
 	label.modulate = LABEL_FOCUS_COLOR if focused else LABEL_IDLE_COLOR
@@ -453,13 +440,10 @@ func _sync_ui_from_manager() -> void:
 
 ## A click or ui_accept on a slider: if a muted ancestor locks the bus, shows its warning
 ## dialog; otherwise, if the bus itself is muted, presses its mute button to unmute it.
-## :param event: The slider's input event.
-## :type event: InputEvent
-## :param bus_name: The slider's bus.
-## :type bus_name: String
-## :param mute_button: The bus's mute button.
-## :type mute_button: CheckButton
-## :rtype: void
+##
+## [param event]: The slider's input event.
+## [param bus_name]: The slider's bus.
+## [param mute_button]: The bus's mute button.
 func _handle_slider_gui_input(
 	event: InputEvent, bus_name: String, mute_button: CheckButton
 ) -> void:
@@ -473,20 +457,17 @@ func _handle_slider_gui_input(
 
 ## A click or ui_accept on a mute button: if a muted ancestor locks the bus, shows its
 ## warning dialog and consumes the input.
-## :param event: The mute button's input event.
-## :type event: InputEvent
-## :param bus_name: The mute button's bus.
-## :type bus_name: String
-## :rtype: void
+##
+## [param event]: The mute button's input event.
+## [param bus_name]: The mute button's bus.
 func _handle_mute_gui_input(event: InputEvent, bus_name: String) -> void:
 	if _is_activation(event):
 		_show_parent_mute_warning(AudioManager.get_muted_ancestor(bus_name))
 
 
 ## True for a left mouse press or a ui_accept press.
-## :param event: The input event.
-## :type event: InputEvent
-## :rtype: bool
+##
+## [param event]: The input event.
 func _is_activation(event: InputEvent) -> bool:
 	var is_mouse_click: bool = (
 		event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
@@ -497,9 +478,8 @@ func _is_activation(event: InputEvent) -> bool:
 ## Shows the warning dialog for the muted ancestor that locks a control ("unmute Master" or
 ## "unmute SFX") and consumes the input. Returns false, showing nothing, when [param locked_by]
 ## is "" or has no dialog.
-## :param locked_by: The locking ancestor from AudioManager.get_muted_ancestor().
-## :type locked_by: String
-## :rtype: bool
+##
+## [param locked_by]: The locking ancestor from AudioManager.get_muted_ancestor().
 func _show_parent_mute_warning(locked_by: String) -> bool:
 	match locked_by:
 		AudioConstants.BUS_MASTER:
@@ -529,9 +509,8 @@ func _reset_sfx_warning_shown() -> void:
 
 ## Auxiliary lookup tool to map string-based audio buses to their respective scene tree sliders.
 ## Refactored with an explicit default fallback branch to capture configuration mismatches early.
-## :param bus_name: The constant identifier name of the audio channel.
-## :type bus_name: String
-## :rtype: HSlider
+##
+## [param bus_name]: The constant identifier name of the audio channel.
 func _get_slider_for_bus(bus_name: String) -> HSlider:
 	var target_slider: HSlider = null
 
@@ -558,9 +537,8 @@ func _get_slider_for_bus(bus_name: String) -> HSlider:
 
 
 ## Maps an audio bus to its mute button. Returns null (and logs an error) for an unknown bus.
-## :param bus_name: The constant identifier name of the audio channel.
-## :type bus_name: String
-## :rtype: CheckButton
+##
+## [param bus_name]: The constant identifier name of the audio channel.
 func _get_mute_button_for_bus(bus_name: String) -> CheckButton:
 	var target_button: CheckButton = null
 
@@ -601,59 +579,51 @@ func _get_mute_button_for_bus(bus_name: String) -> CheckButton:
 ## restore) is set synchronously before its MUTE_HARDWARE_DELAY wait, so it is saved at once.
 ## The deferred cutoff finishes inside the AudioManager autoload, so closing the menu during
 ## the delay can no longer drop the save along with this node's coroutine.
-## :param bus_name: The bus being toggled.
-## :type bus_name: String
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param bus_name]: The bus being toggled.
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _execute_bus_mute_toggle(bus_name: String, toggled_on: bool) -> void:
 	AudioManager.toggle_mute(bus_name, not toggled_on, true)
 	AudioManager.save_volumes()
 
 
 ## Handles Master Mute toggle mutations via the centralized pipeline.
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _on_master_mute_toggled(toggled_on: bool) -> void:
 	_execute_bus_mute_toggle(AudioConstants.BUS_MASTER, toggled_on)
 
 
 ## Handles Music Mute toggle mutations via the centralized pipeline.
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _on_music_mute_toggled(toggled_on: bool) -> void:
 	_execute_bus_mute_toggle(AudioConstants.BUS_MUSIC, toggled_on)
 
 
 ## Handles Parent SFX Mute toggle mutations via the centralized pipeline.
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _on_sfx_mute_toggled(toggled_on: bool) -> void:
 	_execute_bus_mute_toggle(AudioConstants.BUS_SFX, toggled_on)
 
 
 ## Handles Weapon SFX Mute toggle mutations via the centralized pipeline.
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _on_weapon_mute_toggled(toggled_on: bool) -> void:
 	_execute_bus_mute_toggle(AudioConstants.BUS_SFX_WEAPON, toggled_on)
 
 
 ## Handles Rotor SFX Mute toggle mutations via the centralized pipeline.
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _on_rotor_mute_toggled(toggled_on: bool) -> void:
 	_execute_bus_mute_toggle(AudioConstants.BUS_SFX_ROTORS, toggled_on)
 
 
 ## Handles Menu UI SFX Mute toggle mutations via the centralized pipeline.
-## :param toggled_on: True if the bus is unmuted (button pressed), false if muted.
-## :type toggled_on: bool
-## :rtype: void
+##
+## [param toggled_on]: True if the bus is unmuted (button pressed), false if muted.
 func _on_menu_mute_toggled(toggled_on: bool) -> void:
 	_execute_bus_mute_toggle(AudioConstants.BUS_SFX_MENU, toggled_on)

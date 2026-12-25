@@ -1,0 +1,148 @@
+# Copyright (C) 2026 Egor Kostan
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# tests/ci/test_docstring_text_loss.py
+"""Cases where the doc style migration must not lose documentation text (#1368)."""
+
+# pytest fixtures are passed by name
+# pylint: disable=redefined-outer-name,duplicate-code
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[2] / ".github/scripts"
+
+
+@pytest.fixture(scope="module")
+def style():
+    """The module under test."""
+    name = "docstring_style"
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def migrate(style, source):
+    """Migrate source and assert that a second run changes nothing."""
+    migrated = style.migrate_doc_style(source)[0]
+    assert style.migrate_doc_style(migrated)[0] == migrated
+    return migrated
+
+
+@pytest.mark.parametrize(
+    "above, body",
+    [
+        ("Returns 1 on failure.", "Returns -1 on failure."),
+        ("True when a == b.", "True when a != b."),
+        ("Reads speed.", "Reads Speed."),
+        ("It is not safe to call twice.", "safe to call twice."),
+    ],
+    ids=["sign", "operator", "case", "part-of-a-sentence"],
+)
+def test_body_text_that_differs_is_kept(style, above, body):
+    """Only a whole sentence with the same characters counts as a repeat."""
+    source = f"## {above}\nfunc _a():\n\t## {body}\n\tpass\n"
+
+    assert migrate(style, source) == source
+    assert style.find_style_errors(source)
+
+
+@pytest.mark.parametrize(
+    "above",
+    ["## Starts. Then saves.\n", "## Starts.\n## Then\n## saves.\n"],
+    ids=["one-line", "rewrapped"],
+)
+def test_repeated_sentences_are_still_dropped(style, above):
+    """Wrapping does not make a copy look different."""
+    source = f"{above}func _a():\n\t## Then saves.\n\tpass\n"
+
+    assert migrate(style, source) == f"{above}func _a():\n\tpass\n"
+
+
+def test_another_parameters_words_do_not_count(style):
+    """A repeat is judged against the same parameter only."""
+    source = (
+        "## [param a]: Left value.\n"
+        "## [param b]: Right value.\n"
+        "## :param a: Right value.\n"
+        "func _f(a, b):\n"
+        "\tpass\n"
+    )
+
+    assert migrate(style, source) == source
+
+
+def test_a_wrapped_parameter_repeat_is_dropped(style):
+    """The continuation line belongs to the description."""
+    above = "## [param a]: Left value of\n## the pair.\n"
+    source = f"{above}## :param a: Left value of the pair.\nfunc _f(a):\n\tpass\n"
+
+    assert migrate(style, source) == f"{above}func _f(a):\n\tpass\n"
+
+
+def test_both_blocks_are_compared_after_conversion(style):
+    """A match that only shows once tags are converted is found in one run."""
+    source = (
+        "## :rtype: float (The result)\n"
+        "func _a() -> float:\n"
+        "\t## Returns the result.\n"
+        "\tpass\n"
+    )
+
+    assert migrate(style, source) == (
+        "## Returns the result.\nfunc _a() -> float:\n\tpass\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "## :type value: String\nfunc _echo(value):\n\tpass\n",
+        "## :rtype: String\nfunc _echo(value):\n\tpass\n",
+        "## :type value: String\nfunc _echo(value := 1):\n\tpass\n",
+        "## :type value: int\nfunc _echo(value: float):\n\tpass\n",
+        "## :type ids: Array[int]\nfunc _echo(ids: Array):\n\tpass\n",
+        "## :vartype panel: Panel\nclass_name Menu\n\nvar panel\n",
+        "## :vartype panel: Panel\nclass_name Menu\n",
+        "func _echo(value):\n\t## :type value: String\n\tpass\n",
+    ],
+    ids=[
+        "untyped-param",
+        "untyped-return",
+        "inferred",
+        "contradiction",
+        "element-type",
+        "untyped-member",
+        "no-member",
+        "body-block",
+    ],
+)
+def test_a_type_the_code_does_not_state_is_kept(style, source):
+    """The tag may be the only record of the type, so a person decides."""
+    assert ":" in migrate(style, source)
+    assert "type" in style.migrate_doc_style(source)[0]
+    assert style.find_style_errors(style.migrate_doc_style(source)[0])
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "## :type value: String\nfunc _echo(value: String):\n\tpass\n",
+        "## :type ids: Array\nfunc _echo(ids: Array[int]):\n\tpass\n",
+        "## :rtype: int\nfunc _count(\n\ta: int = 0\n) -> int:\n\tpass\n",
+        "## :rtype: void\nfunc _stop():\n\tpass\n",
+        "## :vartype panel: Panel\nclass_name Menu\n\n@onready var panel: Panel = $P\n",
+        "func _echo(value: String):\n\t## :type value: String\n\tpass\n",
+    ],
+    ids=["param", "base-type", "wrapped-return", "void", "member", "body-block"],
+)
+def test_a_type_the_code_states_is_removed(style, source):
+    """Nothing is lost when the declaration already says it."""
+    migrated = migrate(style, source)
+
+    assert "## :" not in migrated
+    assert style.find_style_errors(migrated) == []

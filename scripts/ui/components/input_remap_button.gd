@@ -1,38 +1,37 @@
 ## Copyright (C) 2026 Egor Kostan
 ## SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# input_remap_button.gd (full updated script - removes Godot 3.x methods, uses custom dicts only)
-# Extends to handle joypad remapping and display (keys, buttons, axes).
-# Use device = -1 for "all controllers".
-# Handles listening, updating text, saving. Extends Button.
-# Button text comes from InputEventCodec.get_event_label().
-# Esc cancels keyboard listening, so Esc can't be bound by remapping (#1168).
-# :vartype action: String
-# :vartype action_event_index: int
-# :vartype listening: bool
+## input_remap_button.gd
+##
+## A Button that handles key and joypad remapping and display (keys, buttons, axes).
+## Use device = -1 for "all controllers".
+## Handles listening, updating text and saving.
+## Button text comes from InputEventCodec.get_event_label().
+## Esc cancels keyboard listening, so Esc can't be bound by remapping (#1168).
 
 # gdlint:ignore = class-definitions-order
 class_name InputRemapButton
 
 extends Button
 
-# Enum for clean Inspector dropdown + match
+## Device whose bindings the button remaps, shown as an Inspector dropdown.
 enum DeviceType {
 	KEYBOARD,
 	GAMEPAD,
 }
 
 # The axis deadzone is Settings.AXIS_DEADZONE_THRESHOLD, shared with gameplay.
-# Value to normalize axis direction to (e.g., +1.0 or -1.0)
+## Value to normalize axis direction to (e.g., +1.0 or -1.0).
 const AXIS_NORMALIZED_VALUE: float = 1.0
 
+## Device this button remaps: keyboard or gamepad.
 @export var current_device: DeviceType = DeviceType.KEYBOARD
+## Name of the InputMap action this button remaps.
 @export var action: String = ""
 
 var listening: bool = false
 
 
-# Ready: Setup toggle, text, connect pressed.
-# :rtype: void
+## Joins the remap_buttons group, enables toggle mode, sets the text and connects pressed.
 func _ready() -> void:
 	add_to_group("remap_buttons")
 	toggle_mode = true
@@ -43,13 +42,12 @@ func _ready() -> void:
 
 ## Handles button press to start remapping.
 ## Sets device-specific prompt text.
-## :rtype: void
 func _on_pressed() -> void:
 	listening = button_pressed
 	if listening:
 		# Safely check if Globals and settings are ready
 		if is_instance_valid(Globals) and Globals.settings:
-			# FIXED: Check the actual current_device to return the correct prompt
+			# Check the actual current_device to return the correct prompt
 			text = (
 				Globals.settings.remap_prompt_keyboard
 				if current_device == DeviceType.KEYBOARD
@@ -68,11 +66,9 @@ func _on_pressed() -> void:
 		update_button_text()
 
 
-# In input_remap_button.gd (full updated _input function)
-# Input: Handle remap for key/button/motion if listening.
-# :param event: Input event.
-# :type event: InputEvent
-# :rtype: void
+## Remaps the action to the next key, joypad button or axis while listening.
+##
+## [param event]: Input event.
 func _input(event: InputEvent) -> void:
 	# Device-specific filtering
 	if not listening or not _is_event_for_current_device(event):
@@ -196,11 +192,6 @@ func _has_pending_conflict() -> bool:
 	return is_instance_valid(km_menu) and km_menu.get("current_remap_button") == self
 
 
-# New helper function: Normalizes axis value to a direction (+1.0 or -1.0)
-# This keeps the logic clean and reusable if you add more axis features later.
-# :param axis_value: The raw axis value from the event.
-# :type axis_value: float
-# :rtype: float
 ## Calculates the normalized axis direction based on the provided value.
 ##
 ## [param axis_value]: The raw float value of the input axis to evaluate.
@@ -228,9 +219,6 @@ func get_matching_event() -> InputEvent:
 	return null
 
 
-# In input_remap_button.gd, inside finish_remap() func (before Settings.save_input_mappings())
-# Finish remap: update display, stop listening, save
-# :rtype: void
 ## Finalizes the input remapping process and saves changes.
 ##
 ## Updates the button text, resets state flags, persists input mappings, and marks the input
@@ -243,8 +231,6 @@ func finish_remap() -> void:
 	get_viewport().set_input_as_handled()  # Prevent further input propagation
 
 
-# Updated to display key, joypad button, or axis label
-# :rtype: void
 ## Refresh the button text using the matching input event label.
 ##
 ## Retrieves the matching input event, formats the assigned label, removes non-breaking spaces,

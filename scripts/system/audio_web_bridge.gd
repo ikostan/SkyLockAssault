@@ -85,7 +85,6 @@ var _js_callbacks: Dictionary[String, Variant] = {}
 ## player build and the benchmark build register no window.* callbacks, make no AudioManager
 ## connections and run no eval() (#1190).
 ## Otherwise, registers JS callbacks and connects to AudioManager signals.
-## :rtype: void
 func _ready() -> void:
 	# 1. Self-destruct unless this is a web test build
 	if not (os_wrapper.has_feature("web") and os_wrapper.has_feature("ci")):
@@ -143,11 +142,9 @@ func toggle_dom_visibility(show: bool) -> void:
 
 ## Signal listener for AudioManager.volume_changed.
 ## Injects JavaScript to update the corresponding HTML range input.
-## :param bus_name: The name of the audio bus.
-## :type bus_name: String
-## :param value: The new volume level (0.0 to 1.0).
-## :type value: float
-## :rtype: void
+##
+## [param bus_name]: The name of the audio bus.
+## [param value]: The new volume level (0.0 to 1.0).
 func _on_godot_volume_changed(bus_name: String, value: float) -> void:
 	if not js_window:
 		return
@@ -159,11 +156,9 @@ func _on_godot_volume_changed(bus_name: String, value: float) -> void:
 ## Signal listener for AudioManager.mute_toggled.
 ## Injects JavaScript to update the corresponding HTML checkbox.
 ## Note: Godot tracks "muted" (true = silent), while HTML tracks "checked" (true = sound on).
-## :param bus_name: The name of the audio bus.
-## :type bus_name: String
-## :param is_muted: The new muted state.
-## :type is_muted: bool
-## :rtype: void
+##
+## [param bus_name]: The name of the audio bus.
+## [param is_muted]: The new muted state.
 func _on_godot_mute_toggled(bus_name: String, is_muted: bool) -> void:
 	if not js_window:
 		return
@@ -177,7 +172,6 @@ func _on_godot_mute_toggled(bus_name: String, is_muted: bool) -> void:
 ## Pushes every bus's volume and mute state to the HTML overlay.
 ## Called when the overlay is shown, and after a global reset so Playwright reads the
 ## correct values.
-## :rtype: void
 func sync_all_to_dom() -> void:
 	if not js_window:
 		return
@@ -195,11 +189,9 @@ func sync_all_to_dom() -> void:
 ## Handler for when an HTML range slider is moved. Registered once per bus, with the bus
 ## bound after the JS arguments.
 ## Validates the input and updates the AudioManager if parent buses allow it.
-## :param args: Raw arguments passed from JavaScript.
-## :type args: Array
-## :param bus_name: The target audio bus.
-## :type bus_name: String
-## :rtype: void
+##
+## [param args]: Raw arguments passed from JavaScript.
+## [param bus_name]: The target audio bus.
 func _on_change_volume_js(args: Array, bus_name: String) -> void:
 	var value := _validate_volume_args(args)
 	if value < 0.0:
@@ -226,11 +218,9 @@ func _on_change_volume_js(args: Array, bus_name: String) -> void:
 ## Handler for when an HTML mute checkbox is toggled. Registered once per bus, with the bus
 ## bound after the JS arguments.
 ## Validates the input, checks parent mute states, and updates the AudioManager.
-## :param args: Raw arguments passed from JavaScript.
-## :type args: Array
-## :param bus_name: The target audio bus.
-## :type bus_name: String
-## :rtype: void
+##
+## [param args]: Raw arguments passed from JavaScript.
+## [param bus_name]: The target audio bus.
 func _on_toggle_mute_js(args: Array, bus_name: String) -> void:
 	var checked: Variant = _validate_mute_args(args)
 	if checked == null:
@@ -265,18 +255,16 @@ func _on_toggle_mute_js(args: Array, bus_name: String) -> void:
 
 ## JS Callback for the HTML Back button.
 ## Emits a signal for the UI to handle menu navigation.
-## :param _args: Unused raw arguments passed from JavaScript.
-## :type _args: Array
-## :rtype: void
+##
+## [param _args]: Unused raw arguments passed from JavaScript.
 func _on_audio_back_button_pressed_js(_args: Array) -> void:
 	web_back_requested.emit()
 
 
 ## JS Callback for the HTML Reset button.
 ## Emits a signal for the UI to handle default restoration.
-## :param _args: Unused raw arguments passed from JavaScript.
-## :type _args: Array
-## :rtype: void
+##
+## [param _args]: Unused raw arguments passed from JavaScript.
 func _on_audio_reset_js(_args: Array) -> void:
 	web_reset_requested.emit()
 
@@ -288,7 +276,6 @@ func _on_audio_reset_js(_args: Array) -> void:
 
 ## Registers all 14 JavaScript callbacks: the two buttons, then a volume and a mute callback
 ## per bus in BUS_DOM, each with its bus bound after the JS arguments.
-## :rtype: void
 func _register_all_callbacks() -> void:
 	_register_js_callback(_on_audio_back_button_pressed_js, BACK_CALLBACK_NAME)
 	_register_js_callback(_on_audio_reset_js, RESET_CALLBACK_NAME)
@@ -301,11 +288,9 @@ func _register_all_callbacks() -> void:
 
 ## Creates a JavaScript wrapper for a Callable, exposes it on window, and keeps a reference
 ## in _js_callbacks so it isn't garbage-collected.
-## :param callable: The GDScript callable to wrap. A bound bus comes after the JS arguments.
-## :type callable: Callable
-## :param window_property: The desired property name on the JS 'window' object.
-## :type window_property: String
-## :rtype: void
+##
+## [param callable]: The GDScript callable to wrap. A bound bus comes after the JS arguments.
+## [param window_property]: The desired property name on the JS 'window' object.
 func _register_js_callback(callable: Callable, window_property: String) -> void:
 	var callback: Variant = js_bridge_wrapper.create_callback(callable)
 	js_window[window_property] = callback
@@ -314,9 +299,9 @@ func _register_js_callback(callable: Callable, window_property: String) -> void:
 
 ## Validates volume arguments passed from JavaScript.
 ## Ensures the payload is a JS array (or Array) holding a number, and clamps it to 0.0-1.0.
-## :param args: Raw arguments passed from JavaScript.
-## :type args: Array
-## :rtype: float (-1.0 on failure)
+##
+## [param args]: Raw arguments passed from JavaScript.
+## Returns -1.0 on failure.
 func _validate_volume_args(args: Array) -> float:
 	var value: Variant = JsArgs.first_number(args)
 	if value == null:
@@ -327,9 +312,9 @@ func _validate_volume_args(args: Array) -> float:
 
 ## Validates mute arguments passed from JavaScript.
 ## Ensures the payload is a JS array (or Array) holding a bool, int or float (checkbox state).
-## :param args: Raw arguments passed from JavaScript.
-## :type args: Array
-## :rtype: Variant (null on failure, bool on success)
+##
+## [param args]: Raw arguments passed from JavaScript.
+## Returns null on failure, bool on success.
 func _validate_mute_args(args: Array) -> Variant:
 	var checked: Variant = JsArgs.first_bool(args)
 	if checked == null:
@@ -339,7 +324,6 @@ func _validate_mute_args(args: Array) -> Variant:
 
 ## Returns the 14 Audio overlay DOM IDs: the two buttons, then every slider, then every mute
 ## checkbox, in BUS_DOM order.
-## :rtype: Array[String]
 func _get_overlay_ids() -> Array[String]:
 	var ids: Array[String] = [BACK_BUTTON_ID, RESET_BUTTON_ID]
 	for bus: String in BUS_DOM.keys():
@@ -350,17 +334,17 @@ func _get_overlay_ids() -> Array[String]:
 
 
 ## Maps an internal Godot bus name to its corresponding HTML input element ID.
-## :param bus_name: The name of the audio bus.
-## :type bus_name: String
-## :rtype: String ("" for an unknown bus)
+##
+## [param bus_name]: The name of the audio bus.
+## Returns "" for an unknown bus.
 func _get_slider_id_for_bus(bus_name: String) -> String:
 	return BUS_DOM.get(bus_name, {}).get("slider", "")
 
 
 ## Maps an internal Godot bus name to its corresponding HTML checkbox element ID.
-## :param bus_name: The name of the audio bus.
-## :type bus_name: String
-## :rtype: String ("" for an unknown bus)
+##
+## [param bus_name]: The name of the audio bus.
+## Returns "" for an unknown bus.
 func _get_mute_id_for_bus(bus_name: String) -> String:
 	return BUS_DOM.get(bus_name, {}).get("mute", "")
 

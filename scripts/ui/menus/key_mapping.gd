@@ -147,7 +147,6 @@ func _get_focus_controls() -> Array[Control]:
 ## Recorded here, on both exit paths, rather than in _ready(): Options opens Key Mapping before
 ## it pushes itself onto Globals.hidden_menus, so in _ready() the top of the stack is still the
 ## menu below Options.
-## :rtype: Node
 func _restore_previous_menu() -> Node:
 	var prev_menu: Node = super()
 	_restored_options_menu = prev_menu is OptionsMenu
@@ -156,9 +155,8 @@ func _restore_previous_menu() -> Node:
 
 ## Both exit paths: return focus to Options' Key Mapping button, or to Start when the main
 ## menu comes back. The name and path checks are replaced by the menu stack in #1100.
-## :param prev_menu: The menu that was just restored.
-## :type prev_menu: Node
-## :rtype: void
+##
+## [param prev_menu]: The menu that was just restored.
 func _on_previous_menu_restored(prev_menu: Node) -> void:
 	if prev_menu is OptionsMenu:
 		(prev_menu as OptionsMenu).grab_focus_on_key_mapping_button()
@@ -173,7 +171,6 @@ func _on_previous_menu_restored(prev_menu: Node) -> void:
 ## Teardown hook (runs once, when the menu leaves the tree, before the base disconnects the
 ## tracked signals): detaches the JS entry point from `window` if this menu still owns it.
 ## On Back the slot was already cleared by the Back handler.
-## :rtype: void
 func _cleanup() -> void:
 	_unset_key_mapping_window_callbacks()
 	Globals.log_message("Key Mapping menu exited (left the tree).", Globals.LogLevel.DEBUG)
@@ -181,7 +178,6 @@ func _cleanup() -> void:
 
 ## Back frees the CanvasLayer scene root, not just this Control, so no empty layer is left in
 ## the tree. Falls back to this node when it was not instanced from the scene.
-## :rtype: Node
 func _get_node_to_free() -> Node:
 	if owner is CanvasLayer and is_instance_valid(owner):
 		return owner
@@ -266,7 +262,6 @@ func _clear_conflict_state() -> void:
 
 
 ## Updates all remap buttons.
-## :rtype: void
 func update_all_remap_buttons() -> void:
 	var current: InputRemapButton.DeviceType = (
 		InputRemapButton.DeviceType.KEYBOARD
@@ -302,20 +297,17 @@ func _on_reset_pressed() -> void:
 ## second press before the free is ignored.
 ## The `window` callback is cleared first, not at the deferred free: on web a second JS press
 ## can arrive in between and must not reach the closing menu.
-## :rtype: void
 func _on_controls_back_button_pressed() -> void:
 	_unset_key_mapping_window_callbacks()
 	_go_back()
 
 
+## JS callback for back press.
+##
+## Routes to signal handler.
+##
+## [param args]: Unused array from JS.
 func _on_controls_back_button_pressed_js(args: Array) -> void:
-	## JS callback for back press.
-	##
-	## Routes to signal handler.
-	##
-	## :param args: Unused array from JS.
-	## :type args: Array
-	## :rtype: void
 	Globals.log_message(
 		"JS _controls_back_button_pressed_cb callback called with args: " + str(args),
 		Globals.LogLevel.DEBUG
@@ -325,7 +317,6 @@ func _on_controls_back_button_pressed_js(args: Array) -> void:
 
 ## True while controls-back-button belongs to this instance: it owns the `window` callback, or
 ## no instance does (#1166).
-## :rtype: bool
 func _owns_web_back_button() -> bool:
 	return _window_callback_owner_id == 0 or _window_callback_owner_id == get_instance_id()
 
