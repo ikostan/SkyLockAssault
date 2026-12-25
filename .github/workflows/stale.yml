@@ -4,6 +4,7 @@ name: "STALE: Mark stale issues and PRs"
 on:  # yamllint disable-line rule:truthy
   schedule:
     - cron: "0 0 * * *"  # Runs daily at midnight UTC
+  workflow_dispatch:  # yamllint disable-line rule:empty-values
 
 jobs:
   stale:
@@ -11,6 +12,9 @@ jobs:
     permissions:
       issues: "write"
       pull-requests: "write"
+      # Lets the action delete its saved list of processed items from the
+      # Actions cache. Without it, every run reloads the same old list (#1477).
+      actions: "write"
     steps:
       # NOTE:
       # - We pin this action to a specific commit SHA to reduce supply-chain risk.
@@ -23,8 +27,6 @@ jobs:
           stale-pr-message: "This PR has been inactive for 45 days. It will be marked stale and closed in 15 days unless updated or the stale label is removed."
           close-issue-message: "This issue was closed due to inactivity after being marked stale."
           close-pr-message: "This PR was closed due to inactivity after being marked stale."
-          days-before-stale: 90
-          days-before-close: 14
           days-before-issue-stale: 60
           days-before-pr-stale: 45
           days-before-issue-close: 10
@@ -33,5 +35,6 @@ jobs:
           stale-pr-label: "stale"
           exempt-issue-labels: "in-progress,help wanted"
           exempt-pr-labels: "in-progress"
+          exempt-all-issue-milestones: true  # Planned issues never go stale
           operations-per-run: 50  # Increase if your repo has many issues/PRs
           remove-stale-when-updated: true

@@ -1,6 +1,7 @@
 ---
 # Issue helper: sets the type and links the parent epic and blockers of an issue,
-# from its title and form. Weekly, it does the same for every open issue.
+# from its title and form. It also removes the stale label from an issue that is
+# in a milestone. Weekly, it does the same for every open issue.
 # The rules are in .github/scripts/issue_helper.py.
 #
 # Issue events always run this file from main, so a change here can be tried only

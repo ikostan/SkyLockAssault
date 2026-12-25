@@ -23,6 +23,9 @@ closed gets a new comment; obsolete completion notes are removed.
 It never edits a title or description, never removes a type or link, never moves
 an issue to another milestone and never closes one. Issues from people without
 write access are skipped. ``--dry-run`` only reports.
+
+The one label it removes is ``stale``, from any open issue in a milestone,
+whoever wrote it. The stale workflow skips those issues, so it can't do that.
 """
 
 import argparse
@@ -43,6 +46,7 @@ PAGE_SIZE = 100
 MILESTONE_LIMIT = 7
 MARKER = "<!-- issue-helper -->"
 BOT_LOGIN = "github-actions[bot]"
+STALE_LABEL = "stale"  # Same as stale-issue-label in stale.yml
 COMPLETION_NOTE = "All sub-issues are closed. Can this issue be closed too?"
 WRITE_PERMISSIONS = {"write", "maintain", "admin"}
 TYPES = {
@@ -211,6 +215,27 @@ class Helper:
         self.failed = False
         self._issues: dict[int, dict | None] = {}
         self._linked_parents: dict[int, int] = {}
+
+    def remove_stale_label(self, issue: dict) -> None:
+        """
+        Remove the stale label from an open issue that is in a milestone.
+
+        The stale workflow skips such issues before its own label cleanup, so a
+        label added before the issue was planned would stay forever.
+        """
+        if issue["state"] != "open" or not issue.get("milestone"):
+            return
+        if all(label["name"] != STALE_LABEL for label in issue.get("labels", [])):
+            return
+        number = issue["number"]
+        try:
+            self.github.write("DELETE", f"issues/{number}/labels/{STALE_LABEL}")
+        except urllib.error.HTTPError as error:
+            # 404: someone else removed it since the issue was read.
+            if error.code != 404:
+                raise
+        else:
+            self.changes.append(f"#{number}: {STALE_LABEL} label removed")
 
     def lookup(self, number: int) -> dict | None:
         """Return an issue by number, asking GitHub only once for each."""
@@ -395,6 +420,7 @@ class Helper:
         if issue is None:
             self.notes.append(f"#{number} is not an issue")
             return
+        self.remove_stale_label(issue)
         if not self.github.author_can_write(issue):
             self.notes.append(f"#{number}: skipped, the author has no write access")
             return
@@ -417,6 +443,7 @@ class Helper:
             if issue.get("milestone"):
                 milestones[issue["milestone"]["title"].split(":")[0]] += 1
             try:
+                self.remove_stale_label(issue)
                 if not self.github.author_can_write(issue):
                     continue
                 notes = self.fix(issue)

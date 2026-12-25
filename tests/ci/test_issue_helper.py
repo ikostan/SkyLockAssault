@@ -13,6 +13,7 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = PROJECT_ROOT / ".github/scripts/issue_helper.py"
 WORKFLOW = PROJECT_ROOT / ".github/workflows/issue_helper.yml"
+STALE_WORKFLOW = PROJECT_ROOT / ".github/workflows/stale.yml"
 
 SPEC = importlib.util.spec_from_file_location("issue_helper", SCRIPT)
 issue_helper = importlib.util.module_from_spec(SPEC)
@@ -690,6 +691,81 @@ def test_lists_are_read_to_the_last_page(monkeypatch):
         lambda method, path: pages[int(path.rsplit("page=", 1)[1])],
     )
     assert len(github.pages("issues?state=open")) == issue_helper.PAGE_SIZE + 3
+
+
+PLANNED = {"number": 5, "title": "Milestone 1: Test"}
+
+
+def stale_issue(**fields):
+    """Return a planned issue that still carries the stale label."""
+    fields = {"milestone": PLANNED, "labels": [{"name": "stale"}]} | fields
+    return make_issue(1, **fields)
+
+
+def label_removals(github):
+    """Return the paths of the labels the helper deleted."""
+    return [
+        path
+        for method, path, _ in github.writes
+        if method == "DELETE" and "/labels/" in path
+    ]
+
+
+@pytest.mark.parametrize("number", [1, None], ids=["one issue", "all issues"])
+@pytest.mark.parametrize("login", ["author", "outsider"])
+def test_planned_issue_loses_the_stale_label(number, login):
+    """A milestone clears the label, whoever wrote the issue."""
+    github = FakeGitHub(stale_issue(user={"login": login}))
+    helper = run(github, number)
+    assert label_removals(github) == ["issues/1/labels/stale"]
+    assert "#1: stale label removed" in helper.changes
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"milestone": None},
+        {"state": "closed"},
+        {"labels": [{"name": "bug"}]},
+    ],
+    ids=["no milestone", "closed", "not stale"],
+)
+def test_other_issues_keep_their_labels(fields):
+    """Only an open, planned issue with the stale label is changed."""
+    github = FakeGitHub(stale_issue(**fields))
+    run(github, 1)
+    assert not label_removals(github)
+
+
+def test_dry_run_keeps_the_stale_label():
+    """A dry run reports the removal without making it."""
+    github = FakeGitHub(stale_issue(), dry_run=True)
+    helper = run(github, 1)
+    assert not github.writes
+    assert "#1: stale label removed" in helper.changes
+
+
+def test_stale_label_already_removed_is_not_an_error():
+    """Losing a race with another removal is fine."""
+    github = FakeGitHub(stale_issue())
+    github.fail["issues/1/labels/stale"] = 404
+    helper = run(github)
+    assert not helper.failed
+    assert "#1: stale label removed" not in helper.changes
+
+
+def test_refused_stale_label_removal_fails_the_run():
+    """Any other refusal is reported."""
+    github = FakeGitHub(stale_issue())
+    github.fail["issues/1/labels/stale"] = 500
+    assert run(github).failed
+
+
+def test_stale_label_matches_the_stale_workflow():
+    """Both files name the same label."""
+    job = yaml.safe_load(STALE_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["stale"]
+    (step,) = job["steps"]
+    assert issue_helper.STALE_LABEL == step["with"]["stale-issue-label"]
 
 
 @pytest.mark.parametrize("failed, code", [(False, 0), (True, 1)])
