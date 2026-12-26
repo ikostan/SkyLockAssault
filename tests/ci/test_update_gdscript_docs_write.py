@@ -45,7 +45,10 @@ def test_actionable_selects_missing_and_non_compliant_members(docs):
         for status in docs.DocStatus
     ]
 
-    assert docs._actionable(declarations) == declarations[:2]
+    assert [declaration.status for declaration in docs._actionable(declarations)] == [
+        docs.DocStatus.MISSING,
+        docs.DocStatus.NON_COMPLIANT,
+    ]
 
 
 def test_batch_stops_at_file_limit(docs):
