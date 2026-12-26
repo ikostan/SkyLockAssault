@@ -38,6 +38,7 @@ def _collect_console(page: Page) -> list[dict[str, str]]:
     logs: list[dict[str, str]] = []
 
     def on_console(msg: Any) -> None:
+        """Record the type and text of each console message."""
         logs.append({"type": msg.type, "text": msg.text})
 
     page.on("console", on_console)
