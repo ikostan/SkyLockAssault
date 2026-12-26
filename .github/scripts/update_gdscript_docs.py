@@ -2208,13 +2208,14 @@ def main():
             # A file that only needs migration is written without a Gemini call
             if args.write and style_errors:
                 blocked_files.append(resolved)
-            elif file_actionable_slots > 0 or needs_migration:
-                if args.write:
-                    blocking = _blocking_doxygen(baseline, actionable)
-                    if blocking:
-                        _warn_blocking_doxygen(resolved, blocking, line_numbers)
-                        blocked_files.append(resolved)
-                        continue
+                continue
+            if args.write:
+                blocking = _blocking_doxygen(baseline, actionable)
+                if blocking:
+                    _warn_blocking_doxygen(resolved, blocking, line_numbers)
+                    blocked_files.append(resolved)
+                    continue
+            if file_actionable_slots > 0 or needs_migration:
                 actionable_files.append((resolved, file_actionable_slots))
 
     total_actionable_slots = (

@@ -146,7 +146,7 @@ def test_write_skips_files_with_manual_style_errors(
     assert "Doc style needs a manual fix" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("kind", ["style", "doxygen"])
+@pytest.mark.parametrize("kind", ["style", "doxygen", "private_doxygen"])
 def test_write_fails_when_only_manual_fixes_remain(
     docs, scripts_tree, monkeypatch, capsys, kind
 ):
@@ -159,7 +159,9 @@ def test_write_fails_when_only_manual_fixes_remain(
         if kind == "style"
         else "## See @param below."
     )
-    source = f"extends Node\n{tag}\nfunc _private() -> void:\n\tpass\nfunc public() -> void:\n\tpass\n"
+    source = f"extends Node\n{tag}\nfunc _private() -> void:\n\tpass\n"
+    if kind != "private_doxygen":
+        source += "func public() -> void:\n\tpass\n"
     blocked.write_text(source, encoding="utf-8")
     monkeypatch.setattr(docs.genai, "Client", lambda api_key: object())
     monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
@@ -171,6 +173,8 @@ def test_write_fails_when_only_manual_fixes_remain(
     assert exc.value.code == 1
     assert "scripts/core/a_one.gd" in output
     assert "Repository is up-to-date" not in output
+    if kind == "private_doxygen":
+        assert "Legacy Doxygen tag cannot be migrated automatically" in output
     assert blocked.read_text(encoding="utf-8") == source
 
 
