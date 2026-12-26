@@ -3,9 +3,12 @@
 
 ## PR Summary
 
-**Title:** Fix docstring migration edge cases that drop or rewrite doc text  
-**Branch:** `copilot/fix-docstring-migration-edge-cases` → `main`  
-**PR:** Pending  
+**Title:** Fix docstring migration edge cases that drop or rewrite doc text
+
+**Branch:** `copilot/fix-docstring-migration-edge-cases` → `main`
+
+**PR:** Pending
+
 **Resolves:**
 
 - [#1499 – [TASK] Fix docstring migration edge cases that drop or rewrite doc text](https://github.com/ikostan/SkyLockAssault/issues/1499)
