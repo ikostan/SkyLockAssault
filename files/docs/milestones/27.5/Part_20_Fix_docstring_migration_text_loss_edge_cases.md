@@ -30,7 +30,7 @@ inside a code block, and recognize declared types on one-line functions.
 - Skip parameter default values when reading types, so a dictionary or lambda in a default is not read as a declaration.
 - Keep a body code example whose indentation or line breaks differ from the block above.
 - Copy code-block lines unchanged; the validator continues to report Sphinx tags in them.
-- Add regression tests for text preservation, idempotence and unchanged docstring movement.
+- Add regression tests for text preservation, code examples, wrapped signatures, `None` return tags, idempotence and unchanged docstring movement.
 
 ---
 
@@ -38,6 +38,7 @@ inside a code block, and recognize declared types on one-line functions.
 
 - Only an explicit `-> void` permits removing a `void` or `None` return tag.
 - One-line signatures are recognized for type conversion without treating their following lines as body docstrings.
+- Trailing whitespace is ignored when code examples are compared: it does not change what an example does, and treating such copies as different would only ask for a manual merge of identical-looking examples.
 - Production GDScript is unchanged.
 
 ---
@@ -58,7 +59,7 @@ Start with `.github/scripts/docstring_style.py` and the regression cases in
 
 Checked at commit [0f85c4f](https://github.com/ikostan/SkyLockAssault/commit/0f85c4f854c048f52edb691b39737b0978061311)
 
-**[#1499](https://github.com/ikostan/SkyLockAssault/issues/1499) \[TASK\] Fix docstring migration edge cases that drop or rewrite doc text** · 8 of 9 met · 1 to check by hand
+**[#1499](https://github.com/ikostan/SkyLockAssault/issues/1499) \[TASK\] Fix docstring migration edge cases that drop or rewrite doc text** · 9 of 9 met
 
 | # | Requirement | Status | Notes |
 |---|---|---|---|
@@ -70,7 +71,7 @@ Checked at commit [0f85c4f](https://github.com/ikostan/SkyLockAssault/commit/0f8
 | 6 | Keep tags for a person to decide when the type is uncertain. | ✅ Met | Unstated or ambiguous types are retained and reported for manual review. |
 | 7 | Add regression coverage for the four reported inputs and remove no test cases. | ✅ Met | The tests cover the reported return-tag, string/comment, code-block, and one-line-signature cases. The untyped `void` case remains covered in the keep-tag tests. |
 | 8 | Add the PR's milestone note under `files/docs/milestones/`. | ✅ Met | The diff adds the note under `files/docs/milestones/27.5/`. |
-| 9 | All GUT, gdUnit4, Playwright, pytest, and lint jobs pass. | 👀 Check by hand (external system) | Check the CI results for all named jobs; the PR description reports Python CI and gdlint results but says the other test suites were not run. |
+| 9 | All GUT, gdUnit4, Playwright, pytest, and lint jobs pass. | ✅ Met | On `0f85c4f` the CI Tests Gate, pytest and Markdown lint passed. GUT, gdUnit4, Playwright, the benchmark, GDScript lint and YAML lint were skipped because the change does not affect them. |
 
 ---
 
@@ -86,12 +87,16 @@ Checked at commit [0f85c4f](https://github.com/ikostan/SkyLockAssault/commit/0f8
   - Asked Claude for a review of the PR and had its two findings fixed before merge.
   - Triaged Qodo's two findings and had them fixed.
   - Triaged CodeRabbit's two findings, including the one it marked unverified, and had both fixed.
+  - Asked Claude to review CodeRabbit's added tests.
+  - Decided to keep ignoring trailing whitespace in code examples, answered Sourcery's comment and resolved it.
+  - Added the linked-issue check to this note.
 
 ### Bots / AI contributions
 
 - **@copilot-swe-agent**: the four fixes in `docstring_style.py`, their regression tests and the first version of this note.
 - **@claude (Opus 5.6)**: reviewed the PR, found that a lambda default's return type was read as the function's, and fixed it with three test cases; completed this note.
-- **@claude (Sonnet 5.6)**: documented what the return type pattern expects and added a test for it; fixed the two text-loss cases from CodeRabbit's review, with tests.
-- **@coderabbitai**: found two further text-loss cases: code examples that differ only in indentation, and a dictionary default read as a parameter type.
+- **@claude (Sonnet 5.6)**: documented what the return type pattern expects and added a test for it; fixed the two text-loss cases from CodeRabbit's review, with tests; reviewed CodeRabbit's added tests.
+- **@coderabbitai**: found two further text-loss cases: code examples that differ only in indentation, and a dictionary default read as a parameter type; wrote further regression tests for code examples, wrapped signatures and `None` return tags.
 - **@qodo-code-review**: found the undocumented requirement of the return type pattern, and review status in this note that would go out of date.
+- **@sourcery-ai**: checked the change against #1499's requirements and raised how trailing whitespace in code examples is compared.
 - **@deepsource-io**: applied Black formatting.
