@@ -2260,7 +2260,9 @@ def main():
             if blocked_files:
                 print("[FAIL-CLOSED] Documentation needs a manual fix in:")
                 for file_path in blocked_files:
-                    print(f"  - {file_path.relative_to(scripts_root.parent)}")
+                    print(
+                        f"  - {file_path.relative_to(scripts_root.parent).as_posix()}"
+                    )
                 sys.exit(1)
             print(
                 "[INFO] No actionable docstring slots found. Repository is up-to-date."
