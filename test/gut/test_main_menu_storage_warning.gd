@@ -100,7 +100,8 @@ func test_warning_stays_hidden_with_persistent_storage() -> void:
 	assert_false((main_menu.get_node(WARNING_PATH) as Label).visible)
 
 
-func test_warning_log_matches_storage_state(persistent: bool = use_parameters([false, true])) -> void:
+func test_warning_log_matches_storage_state(
+	persistent: bool = use_parameters([false, true])) -> void:
 	# Isolate the logging threshold from the player's settings without modifying them.
 	var original_settings: GameSettingsResource = Globals.settings
 	Globals.settings = GameSettingsResource.new()
