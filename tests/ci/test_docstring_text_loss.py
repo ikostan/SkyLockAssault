@@ -210,6 +210,53 @@ def test_a_type_the_code_states_is_removed(style, source):
     assert style.find_style_errors(migrated) == []
 
 
+def test_wrapped_inline_signature_uses_only_the_real_declarations(style):
+    """A multiline default and a comment cannot supply missing types."""
+    signature = (
+        "func values(\n"
+        '\tlabel = """example\n'
+        '\t, fake: int) -> int: # still part of the string\n'
+        '\t""", # , fake: int\n'
+        "\titems: Array[int] = [1, 2]\n"
+        ") -> Array[int]: return items\n"
+    )
+    kept = "## :type fake: int\n"
+    source = f"{kept}## :type items: Array[int]\n## :rtype: Array[int]\n{signature}"
+
+    migrated, notes = style.migrate_doc_style(source)
+
+    assert migrated == migrate(style, source) == f"{kept}{signature}"
+    assert len(notes) == 1
+    assert ":type fake: int" in notes[0]
+
+
+@pytest.mark.parametrize(
+    "declaration, removes_tag",
+    [
+        ("func stop(): pass\n", False),
+        ("func stop() -> int: return 1\n", False),
+        ("func stop() -> void: pass\n", True),
+    ],
+    ids=["untyped", "nonvoid", "explicit-void"],
+)
+def test_inline_none_return_tag_requires_explicit_void(style, declaration, removes_tag):
+    """A return annotation only replaces the tag when it declares void."""
+    doc = "## Stops processing.\n"
+    tag = "## :rtype: None (Nothing)\n"
+    source = f"{doc}{tag}{declaration}"
+
+    migrated, notes = style.migrate_doc_style(source)
+
+    if removes_tag:
+        assert migrated == f"{doc}{declaration}"
+        assert notes == []
+    else:
+        assert migrated == source
+        assert len(notes) == 1
+        assert ":rtype: None (Nothing)" in notes[0]
+    assert migrate(style, migrated) == migrated
+
+
 def test_one_line_signature_is_cut_before_the_return_type_is_read(style):
     """The return type regex is end-anchored, so the body must be cut off first."""
     # The private helpers are what this test pins
