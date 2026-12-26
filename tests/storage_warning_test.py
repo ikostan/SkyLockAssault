@@ -69,6 +69,6 @@ def test_no_warning_with_normal_storage(page: Page) -> None:
     logs = _collect_console(page)
 
     init_page_and_wait_ready(page)
-    page.wait_for_selector("#start-button", state="visible", timeout=TEST_TIMEOUT)
+    page.wait_for_function("() => window.mainMenuReady === true", timeout=TEST_TIMEOUT)
 
     assert not [log for log in logs if STORAGE_WARNING_LOG in log["text"]]

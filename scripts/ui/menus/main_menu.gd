@@ -106,6 +106,8 @@ func _ready() -> void:
 
 	# 6. Warn while the browser can't save the player's settings (#650)
 	_show_storage_warning_if_needed()
+	if _js_window:
+		_js_window.mainMenuReady = true
 
 
 ## Shows the settings reset notice if Globals moved an unreadable save file aside.
