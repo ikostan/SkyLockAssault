@@ -404,6 +404,26 @@ def _member_types(view: List[str]) -> Dict[str, str]:
     return dict(m.groups() for m in map(_RE_TYPED_MEMBER.match, view) if m)
 
 
+def _without_defaults(signature: str) -> str:
+    """Drops default values, so what they hold is not read as a declared type."""
+    depth = 0
+    in_default = False
+    kept = []
+    for char in signature:
+        if char in ")]}":
+            depth -= 1
+        # A default ends at the parameter's comma or the list's closing bracket
+        if in_default and (depth == 0 or (depth == 1 and char == ",")):
+            in_default = False
+        elif depth == 1 and char == "=":
+            in_default = True
+        if char in "([{":
+            depth += 1
+        if not in_default:
+            kept.append(char)
+    return "".join(kept)
+
+
 def _declared_types(
     lines: List[str],
     signatures: Dict[int, Tuple[int, int]],
@@ -445,7 +465,7 @@ def _declared_types(
                 masked.append(char)
                 pos += 1
         masked.append(" ")
-    signature = "".join(masked)
+    signature = _without_defaults("".join(masked))
     types = dict(_RE_TYPED_PARAM.findall(signature))
     returned = _RE_RETURN_TYPE.search(signature)
     if returned:
