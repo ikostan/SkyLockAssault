@@ -20,3 +20,12 @@ extends RefCounted
 ## Returns true if the platform has the feature, false otherwise.
 func has_feature(feature: String) -> bool:
 	return OS.has_feature(feature)
+
+
+## Checks if files written to user:// survive a page reload.
+##
+## Mirrors OS.is_userfs_persistent.
+##
+## Returns false on web when the browser blocks storage, true otherwise.
+func is_userfs_persistent() -> bool:
+	return OS.is_userfs_persistent()

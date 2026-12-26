@@ -266,6 +266,7 @@ func test_ctg_02_main_menu_test_build_registers_callbacks() -> void:
 	var menu: Control = _add_main_menu(TEST_BUILD)
 
 	_assert_registered(menu, MAIN_CALLBACKS, "Main menu test build")
+	assert_true(_js.window.get("mainMenuReady", false), "Main menu is ready")
 
 
 ## CTG-03 | Main menu, outside web test builds: no window lookup, no callbacks
@@ -288,19 +289,23 @@ func test_ctg_04_main_menu_cleanup_needs_web_and_ci(
 	var features: Array[String] = params[0]
 	var menu: Control = _add_main_menu(features)
 	_prefill_window(menu, MAIN_CALLBACKS.keys())
+	_js.window["mainMenuReady"] = true
 
 	menu._unset_main_menu_window_callbacks()
 
 	_assert_window_still_prefilled(MAIN_CALLBACKS.keys(), "Preserve callbacks for " + str(features))
+	assert_true(_js.window["mainMenuReady"], "Readiness unchanged outside test builds")
 
 
 ## CTG-05 | Main menu clean-up clears its callbacks in a test build (#1166 still holds)
 func test_ctg_05_main_menu_cleanup_clears_in_test_build() -> void:
 	var menu: Control = _add_main_menu(TEST_BUILD)
+	assert_true(_js.window.get("mainMenuReady", false), "Precondition: main menu is ready")
 
 	menu._unset_main_menu_window_callbacks()
 
 	_assert_window_cleared(MAIN_CALLBACKS.keys(), "Main menu clean-up with ci")
+	assert_false(_js.window["mainMenuReady"], "Readiness cleared on cleanup")
 
 
 ## CTG-06 | Main menu, web without "ci": the first input still starts the menu music

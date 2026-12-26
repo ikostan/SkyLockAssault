@@ -151,6 +151,10 @@ func _create_menu(delay: float = 0.1, duration: float = 0.0) -> IntroMenu:
 	reset_notice.name = "SettingsResetNotice"
 	reset_notice.visible = false
 	video.add_child(reset_notice)
+	var storage_warning: Label = Label.new()
+	storage_warning.name = "StorageWarning"
+	storage_warning.visible = false
+	panel.add_child(storage_warning)
 	var audio: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
 	audio.name = "AudioStreamPlayer2D"
 	main_menu.add_child(audio)
