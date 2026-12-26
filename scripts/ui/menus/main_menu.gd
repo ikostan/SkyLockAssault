@@ -55,7 +55,7 @@ var _start_transition_requested: bool = false
 @onready var background_music: AudioStreamPlayer2D = $AudioStreamPlayer2D
 @onready var menu: Panel = $VideoStreamPlayer/Panel
 @onready var settings_reset_notice: Label = $VideoStreamPlayer/SettingsResetNotice
-@onready var storage_warning: Label = $VideoStreamPlayer/StorageWarning
+@onready var storage_warning: Label = $VideoStreamPlayer/Panel/StorageWarning
 
 
 ## Initializes the main menu when the node enters the scene tree.
@@ -138,8 +138,8 @@ func _show_settings_reset_notice_if_pending() -> void:
 ##
 ## A browser can block the game's storage, for example when third-party cookies are off and the
 ## game runs in a frame. Desktop always reports persistent storage. The label ignores the mouse
-## and can't take focus, so it never blocks the buttons. It stays while the menu is open, and
-## hides while another screen, such as Options, hides the menu panel.
+## and can't take focus, so it never blocks the buttons. It is a child of the menu panel, so it
+## fades in with the menu and hides while another screen, such as Options, hides the panel.
 func _show_storage_warning_if_needed() -> void:
 	if os_wrapper.is_userfs_persistent():
 		return
@@ -148,17 +148,9 @@ func _show_storage_warning_if_needed() -> void:
 	storage_warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	storage_warning.focus_mode = Control.FOCUS_NONE
 	storage_warning.visible = true
-	@warning_ignore("return_value_discarded")
-	ui_panel.visibility_changed.connect(_sync_storage_warning_visibility)
 	Globals.log_message(
 		"Browser storage is blocked; settings won't be saved.", Globals.LogLevel.WARNING
 	)
-
-
-## Shows the storage warning only while the menu panel shows. Connected only when storage is
-## blocked.
-func _sync_storage_warning_visibility() -> void:
-	storage_warning.visible = ui_panel.visible
 
 
 ## Assign protection metadata before child nodes trigger node_added signals.

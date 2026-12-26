@@ -10,7 +10,7 @@
 extends GutTest
 
 const MAIN_MENU_PATH: String = "res://scenes/main_menu.tscn"
-const WARNING_PATH: String = "VideoStreamPlayer/StorageWarning"
+const WARNING_PATH: String = "VideoStreamPlayer/Panel/StorageWarning"
 const NOTICE_PATH: String = "VideoStreamPlayer/SettingsResetNotice"
 const START_BUTTON_PATH: String = "VideoStreamPlayer/Panel/VBoxContainer/StartButton"
 const PANEL_PATH: String = "VideoStreamPlayer/Panel"
@@ -51,6 +51,16 @@ func _add_main_menu(persistent: bool) -> Node:
 	return main_menu
 
 
+## The opacity [param item] is drawn with: its own times every parent's.
+func _shown_alpha(item: CanvasItem) -> float:
+	var alpha: float = item.self_modulate.a
+	var node: Node = item
+	while node is CanvasItem:
+		alpha *= (node as CanvasItem).modulate.a
+		node = node.get_parent()
+	return alpha
+
+
 func test_warning_shows_when_storage_is_blocked() -> void:
 	var main_menu: Node = _add_main_menu(false)
 	var warning: Label = main_menu.get_node(WARNING_PATH)
@@ -88,6 +98,19 @@ func test_start_button_keeps_focus_while_warning_shows() -> void:
 	assert_same(get_viewport().gui_get_focus_owner(), start_button)
 
 
+## The warning must not show alone over the video before the menu fades in.
+func test_warning_fades_in_with_the_menu() -> void:
+	var main_menu: Node = _add_main_menu(false)
+	var warning: Label = main_menu.get_node(WARNING_PATH)
+
+	assert_almost_eq(_shown_alpha(warning), 0.0, 0.001, "transparent during the intro delay")
+
+	# Intro (0.1 s) and fade (0.1 s) finish.
+	await wait_seconds(0.4)
+
+	assert_almost_eq(_shown_alpha(warning), 1.0, 0.001, "opaque once the menu has faded in")
+
+
 ## Options and Key Mapping hide the menu panel; the warning belongs to the main menu only.
 func test_warning_follows_the_menu_panel() -> void:
 	var main_menu: Node = _add_main_menu(false)
@@ -95,10 +118,10 @@ func test_warning_follows_the_menu_panel() -> void:
 	var panel: Panel = main_menu.get_node(PANEL_PATH)
 
 	panel.visible = false
-	assert_false(warning.visible, "the warning must hide with the menu panel")
+	assert_false(warning.is_visible_in_tree(), "the warning must hide with the menu panel")
 
 	panel.visible = true
-	assert_true(warning.visible, "the warning must return with the menu panel")
+	assert_true(warning.is_visible_in_tree(), "the warning must return with the menu panel")
 
 
 func test_panel_changes_do_not_show_the_warning_with_persistent_storage() -> void:

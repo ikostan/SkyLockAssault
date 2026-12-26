@@ -29,7 +29,8 @@ software on must keep.
 ## Key Changes
 
 - `OSWrapper.gd`: new `is_userfs_persistent()` wrapper.
-- `main_menu.tscn`: new hidden `StorageWarning` label, below the settings reset notice.
+- `main_menu.tscn`: new hidden `StorageWarning` label inside the menu panel, shown
+  below the settings reset notice.
 - `main_menu.gd`: new `_show_storage_warning_if_needed()`, called from `_ready()`.
   It logs one `WARNING` line.
 - New tests in `test_main_menu_storage_warning.gd` (GUT) and
@@ -42,9 +43,10 @@ software on must keep.
 
 ## Design Decisions
 
-- The warning hides while the menu panel is hidden. Without this it showed
-  through the Options screen and overlapped the version line.
-- The text is fixed, with no animation. It appears in every build.
+- The warning is a child of the menu panel. It fades in with the menu, and hides
+  on Options and Key Mapping.
+- The text is fixed, with no animation or pulse of its own. It appears in every
+  build.
 - Save and load logic is unchanged.
 
 ---
@@ -53,8 +55,10 @@ software on must keep.
 
 Run locally with Godot 4.7.1-stable:
 
-- GUT: 1528 of 1528 passed.
-- Playwright (`tests/*_test.py`): 75 of 75 passed on a `Web_thread_off` export.
+- GUT: 1529 of 1529 passed.
+- Playwright on a `Web_thread_off` export: all 75 tests in `tests/*_test.py` passed
+  before the warning moved into the menu panel, and 13 menu-related tests passed
+  after it.
 - gdUnit4: 170 cases, 2 errors in `test_loading_screen.gd`. That suite also fails
   without this change in the local setup.
 - `tests/ci`: 2032 passed, 1 failed (`test_injection_readonly_file`, because the
