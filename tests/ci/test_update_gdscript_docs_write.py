@@ -116,11 +116,79 @@ def test_write_skips_files_with_manual_style_errors(
         "func a_one(value: int) -> void:\n\tpass\n",
         encoding="utf-8",
     )
+    fourth_file = scripts_tree / "scripts/ui/d_four.gd"
+    fourth_file.write_text("extends Node\nfunc d_four() -> void:\n\tpass\n")
 
     prepared, committed = run_write(docs, monkeypatch, max_files=3)
 
-    assert prepared == committed == ["b_two.gd", "c_three.gd"]
+    assert prepared == committed == ["b_two.gd", "c_three.gd", "d_four.gd"]
     assert "Doc style needs a manual fix" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", ["style", "doxygen"])
+def test_write_fails_when_only_manual_fixes_remain(
+    docs, scripts_tree, monkeypatch, capsys, kind
+):
+    """A blocked-only queue fails and lists each file instead of claiming success."""
+    for path in (scripts_tree / "scripts").rglob("*.gd"):
+        path.unlink()
+    blocked = scripts_tree / "scripts/core/a_one.gd"
+    tag = "## :param: needs manual correction" if kind == "style" else "## See @param below."
+    source = f"extends Node\n{tag}\nfunc _private() -> void:\n\tpass\nfunc public() -> void:\n\tpass\n"
+    blocked.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(docs.genai, "Client", lambda api_key: object())
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
+
+    with pytest.raises(SystemExit) as exc:
+        docs.main()
+
+    output = capsys.readouterr().out
+    assert exc.value.code == 1
+    assert "scripts/core/a_one.gd" in output
+    assert "Repository is up-to-date" not in output
+    assert blocked.read_text(encoding="utf-8") == source
+
+
+def test_write_excludes_unsafe_doxygen_before_batch_selection(
+    docs, scripts_tree, monkeypatch, sleeps, capsys
+):
+    """Unsafe legacy files consume neither file nor slot budget."""
+    blocked = scripts_tree / "scripts/core/a_one.gd"
+    blocked.write_text(
+        "extends Node\n## See @param below.\nfunc _private() -> void:\n\tpass\n"
+        "func a_one(value: int) -> void:\n\tpass\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(docs, "MAX_DOC_SLOTS_MODIFIED_PER_RUN", 2)
+
+    prepared, committed = run_write(docs, monkeypatch, max_files=2)
+
+    assert prepared == committed == ["b_two.gd", "c_three.gd"]
+    assert "Legacy Doxygen tag cannot be migrated automatically" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode, exit_code", [("--audit", 0), ("--check", 1), ("--write", 1)])
+def test_warning_maps_duplicate_tag_to_original_line(
+    docs, scripts_tree, monkeypatch, capsys, mode, exit_code
+):
+    """An earlier identical converted tag must not steal the warning location."""
+    for path in (scripts_tree / "scripts").rglob("*.gd"):
+        path.unlink()
+    blocked = scripts_tree / "scripts/core/a_one.gd"
+    source = (
+        "extends Node\n## :rtype: void\nfunc first() -> void:\n\tpass\n"
+        "func second():\n\t## :rtype: void\n\tpass\n"
+    )
+    blocked.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(docs.genai, "Client", lambda api_key: object())
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", mode])
+
+    with pytest.raises(SystemExit) as exc:
+        docs.main()
+
+    assert exc.value.code == exit_code
+    assert f"::warning file={blocked},line=6::Doc style needs a manual fix" in capsys.readouterr().out
+    assert blocked.read_text(encoding="utf-8") == source
 
 
 def test_check_fails_for_files_with_manual_style_errors(

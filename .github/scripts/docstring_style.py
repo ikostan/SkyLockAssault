@@ -278,13 +278,14 @@ class _BlockConverter:
         self.out: List[str] = []
         self.notes: List[str] = []
         self.has_tags = any(map(_RE_PARAM_LINE.match, block))
+        self.line_number = 0
 
     def add(self, new: List[str]) -> None:
         """Appends converted lines; the first tag after prose gets a blank line."""
         if new and not self.has_tags and self.out and _payload(self.out[-1]):
-            self.out.append(f"{self.indent}##{self.newline}")
+            self.out.append(_SourceLine(f"{self.indent}##{self.newline}", self.line_number))
         self.has_tags = self.has_tags or bool(new)
-        self.out.extend(new)
+        self.out.extend(_SourceLine(line, self.line_number) for line in new)
 
     def keep(self, original: List[str], reason: str) -> None:
         """Leaves a tag as written, so that its text is not lost."""
@@ -348,6 +349,7 @@ def _convert_block(
     lines = iter(enumerate(block))
     in_code = False
     for index, line in lines:
+        converter.line_number = line.original_line
         opened, closed = line.rfind("[codeblock"), line.rfind("[/codeblock")
         was_in_code = in_code
         if max(opened, closed) >= 0:
@@ -473,9 +475,21 @@ def _declared_types(
     return types
 
 
-def _convert_tags(source: str) -> Tuple[str, List[str]]:
+class _SourceLine(str):
+    """A line carrying its original 1-based position through migration."""
+
+    def __new__(cls, text: str, original_line: int):
+        instance = super().__new__(cls, text)
+        instance.original_line = original_line
+        return instance
+
+
+def _convert_tags(source: str) -> Tuple[List[str], List[str]]:
     """Converts the Sphinx tags in every doc block of source."""
-    lines = source.splitlines(keepends=True)
+    lines = [
+        _SourceLine(line, number)
+        for number, line in enumerate(source.splitlines(keepends=True), start=1)
+    ]
     newline = "\r\n" if "\r\n" in source else "\n"
     view = mask_strings(lines)
     signatures = {
@@ -502,7 +516,7 @@ def _convert_tags(source: str) -> Tuple[str, List[str]]:
         out.extend(block)
         notes.extend(f"line {index + 1}: {note}" for note in block_notes)
         index = end
-    return "".join(out), notes
+    return out, notes
 
 
 def _anchor(lines: List[str], func_index: int) -> Tuple[int, int]:
@@ -570,18 +584,20 @@ def _move_one(
         return f"'{name}': doc lines above are detached; fix by hand."
     line = lines[func_index]
     indent = line[: len(line) - len(line.lstrip())]
-    block = [f"{indent}{body.lstrip()}" for body in lines[start:end]]
+    block = [
+        _SourceLine(f"{indent}{body.lstrip()}", body.original_line)
+        for body in lines[start:end]
+    ]
     del lines[start:end]
     lines[insert:insert] = block
     return None
 
 
-def _move_body_docstrings(source: str) -> Tuple[str, List[str]]:
+def _move_body_docstrings(lines: List[str]) -> Tuple[List[str], List[str]]:
     """Moves each in-body doc block above its function, or drops an exact repeat."""
-    lines = source.splitlines(keepends=True)
     # Bottom-up, so earlier indices stay valid while lines move
     notes = [_move_one(lines, *func) for func in reversed(_functions(lines))]
-    return "".join(lines), [note for note in reversed(notes) if note]
+    return lines, [note for note in reversed(notes) if note]
 
 
 def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
@@ -595,6 +611,12 @@ def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
 
     Returns the migrated source and the notes.
     """
+    migrated, notes, _ = migrate_doc_style_with_line_numbers(source)
+    return migrated, notes
+
+
+def migrate_doc_style_with_line_numbers(source: str) -> Tuple[str, List[str], List[int]]:
+    """Migrates style and maps each output line to its original line number."""
     converted, tag_notes = _convert_tags(source)
     moved, move_notes = _move_body_docstrings(converted)
-    return moved, tag_notes + move_notes
+    return "".join(moved), tag_notes + move_notes, [line.original_line for line in moved]
