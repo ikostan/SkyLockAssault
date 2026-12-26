@@ -174,6 +174,7 @@ func _unset_main_menu_window_callbacks() -> void:
 	_drop_main_menu_callback_refs.call_deferred()
 	if not _is_test_build() or not _js_window:
 		return
+	_js_window.mainMenuReady = false
 	_js_window.startPressed = null
 	_js_window.optionsPressed = null
 	_js_window.quitPressed = null

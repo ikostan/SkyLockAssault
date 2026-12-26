@@ -392,6 +392,7 @@ func test_wcb_11_main_menu_exit_clears_callbacks() -> void:
 	_as_test_build(menu)
 	menu._js_window = _window  # what _ready() stores in a web test build
 	_fill_window(MAIN_CALLBACKS)
+	_window["mainMenuReady"] = true
 	# What _ready() stores in a web test build (elsewhere they stay null, proving nothing).
 	menu._start_pressed_cb = "start_cb"
 	menu._options_pressed_cb = "options_cb"
@@ -400,6 +401,7 @@ func test_wcb_11_main_menu_exit_clears_callbacks() -> void:
 	await _exit(menu)
 
 	_assert_window_values(MAIN_CALLBACKS, null, "Cleared on exit")
+	assert_false(_window["mainMenuReady"], "Readiness cleared on exit")
 	assert_eq(menu._start_pressed_cb, "start_cb", "Refs are kept until the current call returns")
 	await get_tree().process_frame
 	assert_null(menu._start_pressed_cb)
