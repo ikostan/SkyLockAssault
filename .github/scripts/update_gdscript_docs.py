@@ -423,6 +423,15 @@ class MemberDeclaration:
     detached_doc_indices: List[int] = field(default_factory=list)
 
 
+def _actionable(declarations: List[MemberDeclaration]) -> List[MemberDeclaration]:
+    """Returns declarations whose documentation needs to be generated."""
+    return [
+        declaration
+        for declaration in declarations
+        if declaration.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
+    ]
+
+
 MAX_CONTEXT_LINES = (
     200  # Whole function body; cap protects the prompt from huge functions
 )
@@ -1857,11 +1866,7 @@ def prepare_file_change(
             f"[SKIPPED: AMBIGUOUS] {file_path.name}: Declaration '{amb.name}' on line {amb.decl_line} is ambiguous."
         )
 
-    actionable = [
-        d
-        for d in declarations
-        if d.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
-    ]
+    actionable = _actionable(declarations)
     if not actionable and baseline_source == original_source:
         return None
 
@@ -2193,25 +2198,18 @@ def main():
                 sys.exit(1)
 
             total_files_scanned += 1
-            file_actionable_slots = 0
-
             for decl in decls:
                 total_declarations += 1
                 classify_member(decl)
                 status_counts[decl.status] += 1
-                if decl.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT):
-                    file_actionable_slots += 1
+            actionable = _actionable(decls)
+            file_actionable_slots = len(actionable)
 
             # A file that only needs migration is written without a Gemini call
             if args.write and style_errors:
                 blocked_files.append(resolved)
             elif file_actionable_slots > 0 or needs_migration:
                 if args.write:
-                    actionable = [
-                        d
-                        for d in decls
-                        if d.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
-                    ]
                     blocking = _blocking_doxygen(baseline, actionable)
                     if blocking:
                         _warn_blocking_doxygen(resolved, blocking, line_numbers)
