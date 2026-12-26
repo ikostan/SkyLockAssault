@@ -30,6 +30,24 @@ def queue(*slot_counts):
     return [(Path(f"scripts/core/file_{i}.gd"), n) for i, n in enumerate(slot_counts)]
 
 
+def test_actionable_selects_missing_and_non_compliant_members(docs):
+    """Both consumers share the same missing/non-compliant status filter."""
+    declarations = [
+        docs.MemberDeclaration(
+            name=status.name.lower(),
+            kind="function",
+            decl_line=1,
+            insert_line=1,
+            params=[],
+            context_snippet="",
+            status=status,
+        )
+        for status in docs.DocStatus
+    ]
+
+    assert docs._actionable(declarations) == declarations[:2]
+
+
 def test_batch_stops_at_file_limit(docs):
     """No more than max_files files are taken, in queue order."""
     files = queue(1, 1, 1, 1)
