@@ -2217,6 +2217,8 @@ def main():
                     continue
             if file_actionable_slots > 0 or needs_migration:
                 actionable_files.append((resolved, file_actionable_slots))
+            elif args.write and any(d.status == DocStatus.AMBIGUOUS for d in decls):
+                blocked_files.append(resolved)
 
     total_actionable_slots = (
         status_counts[DocStatus.MISSING] + status_counts[DocStatus.NON_COMPLIANT]
@@ -2260,7 +2262,9 @@ def main():
             if blocked_files:
                 print("[FAIL-CLOSED] Documentation needs a manual fix in:")
                 for file_path in blocked_files:
-                    print(f"  - {file_path.relative_to(scripts_root.parent)}")
+                    print(
+                        f"  - {file_path.relative_to(scripts_root.parent).as_posix()}"
+                    )
                 sys.exit(1)
             print(
                 "[INFO] No actionable docstring slots found. Repository is up-to-date."

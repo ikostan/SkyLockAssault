@@ -586,8 +586,14 @@ def _move_one(
         return f"'{name}': doc lines above are detached; fix by hand."
     line = lines[func_index]
     indent = line[: len(line) - len(line.lstrip())]
+    newline = line[len(line.rstrip("\r\n")) :]
+    # Only the file's last line has no ending; moved up, it needs one
     block = [
-        _SourceLine(f"{indent}{body.lstrip()}", body.original_line)
+        _SourceLine(
+            f"{indent}{body.lstrip()}"
+            + ("" if body.endswith(("\r", "\n")) else newline),
+            body.original_line,
+        )
         for body in lines[start:end]
     ]
     del lines[start:end]
