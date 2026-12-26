@@ -133,7 +133,11 @@ def test_write_fails_when_only_manual_fixes_remain(
     for path in (scripts_tree / "scripts").rglob("*.gd"):
         path.unlink()
     blocked = scripts_tree / "scripts/core/a_one.gd"
-    tag = "## :param: needs manual correction" if kind == "style" else "## See @param below."
+    tag = (
+        "## :param: needs manual correction"
+        if kind == "style"
+        else "## See @param below."
+    )
     source = f"extends Node\n{tag}\nfunc _private() -> void:\n\tpass\nfunc public() -> void:\n\tpass\n"
     blocked.write_text(source, encoding="utf-8")
     monkeypatch.setattr(docs.genai, "Client", lambda api_key: object())
@@ -164,10 +168,14 @@ def test_write_excludes_unsafe_doxygen_before_batch_selection(
     prepared, committed = run_write(docs, monkeypatch, max_files=2)
 
     assert prepared == committed == ["b_two.gd", "c_three.gd"]
-    assert "Legacy Doxygen tag cannot be migrated automatically" in capsys.readouterr().out
+    assert (
+        "Legacy Doxygen tag cannot be migrated automatically" in capsys.readouterr().out
+    )
 
 
-@pytest.mark.parametrize("mode, exit_code", [("--audit", 0), ("--check", 1), ("--write", 1)])
+@pytest.mark.parametrize(
+    "mode, exit_code", [("--audit", 0), ("--check", 1), ("--write", 1)]
+)
 def test_warning_maps_duplicate_tag_to_original_line(
     docs, scripts_tree, monkeypatch, capsys, mode, exit_code
 ):
@@ -187,7 +195,10 @@ def test_warning_maps_duplicate_tag_to_original_line(
         docs.main()
 
     assert exc.value.code == exit_code
-    assert f"::warning file={blocked},line=6::Doc style needs a manual fix" in capsys.readouterr().out
+    assert (
+        f"::warning file={blocked},line=6::Doc style needs a manual fix"
+        in capsys.readouterr().out
+    )
     assert blocked.read_text(encoding="utf-8") == source
 
 

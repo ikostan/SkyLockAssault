@@ -2208,7 +2208,8 @@ def main():
             elif file_actionable_slots > 0 or needs_migration:
                 if args.write:
                     actionable = [
-                        d for d in decls
+                        d
+                        for d in decls
                         if d.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
                     ]
                     blocking = _blocking_doxygen(baseline, actionable)

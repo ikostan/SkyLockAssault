@@ -283,7 +283,9 @@ class _BlockConverter:
     def add(self, new: List[str]) -> None:
         """Appends converted lines; the first tag after prose gets a blank line."""
         if new and not self.has_tags and self.out and _payload(self.out[-1]):
-            self.out.append(_SourceLine(f"{self.indent}##{self.newline}", self.line_number))
+            self.out.append(
+                _SourceLine(f"{self.indent}##{self.newline}", self.line_number)
+            )
         self.has_tags = self.has_tags or bool(new)
         self.out.extend(_SourceLine(line, self.line_number) for line in new)
 
@@ -615,8 +617,14 @@ def migrate_doc_style(source: str) -> Tuple[str, List[str]]:
     return migrated, notes
 
 
-def migrate_doc_style_with_line_numbers(source: str) -> Tuple[str, List[str], List[int]]:
+def migrate_doc_style_with_line_numbers(
+    source: str,
+) -> Tuple[str, List[str], List[int]]:
     """Migrates style and maps each output line to its original line number."""
     converted, tag_notes = _convert_tags(source)
     moved, move_notes = _move_body_docstrings(converted)
-    return "".join(moved), tag_notes + move_notes, [line.original_line for line in moved]
+    return (
+        "".join(moved),
+        tag_notes + move_notes,
+        [line.original_line for line in moved],
+    )
