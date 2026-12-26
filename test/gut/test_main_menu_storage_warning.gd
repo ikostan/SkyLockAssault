@@ -15,6 +15,7 @@ const NOTICE_PATH: String = "VideoStreamPlayer/SettingsResetNotice"
 const START_BUTTON_PATH: String = "VideoStreamPlayer/Panel/VBoxContainer/StartButton"
 const PANEL_PATH: String = "VideoStreamPlayer/Panel"
 const WARNING_TEXT: String = "This browser is blocking storage. Settings won't be saved."
+const WARNING_LOG: String = "Browser storage is blocked; settings won't be saved."
 
 var _original_notice_pending: bool
 
@@ -32,6 +33,25 @@ class StorageOSWrapper:
 		return persistent
 
 
+class StorageWarningLog:
+	extends Logger
+
+	var _lines: Array[String] = []
+	var _mutex: Mutex = Mutex.new()
+
+	func _log_message(message: String, _error: bool) -> void:
+		if message.contains(WARNING_LOG):
+			_mutex.lock()
+			_lines.append(message)
+			_mutex.unlock()
+
+	func snapshot() -> Array[String]:
+		_mutex.lock()
+		var lines: Array[String] = _lines.duplicate()
+		_mutex.unlock()
+		return lines
+
+
 func before_each() -> void:
 	_original_notice_pending = Globals._settings_reset_notice_pending
 	Globals._settings_reset_notice_pending = false
@@ -41,12 +61,17 @@ func after_each() -> void:
 	Globals._settings_reset_notice_pending = _original_notice_pending
 
 
-## Creates the main menu with a short intro and the given storage state, then adds it to the tree.
-func _add_main_menu(persistent: bool) -> Node:
+## Creates the main menu with a short intro and the given storage state.
+func _make_main_menu(persistent: bool) -> Node:
 	var main_menu: Node = load(MAIN_MENU_PATH).instantiate()
 	main_menu.os_wrapper = StorageOSWrapper.new(persistent)
 	main_menu.intro_delay = 0.1
 	main_menu.fade_duration = 0.1
+	return main_menu
+
+
+func _add_main_menu(persistent: bool) -> Node:
+	var main_menu: Node = _make_main_menu(persistent)
 	add_child_autofree(main_menu)
 	return main_menu
 
@@ -73,6 +98,36 @@ func test_warning_stays_hidden_with_persistent_storage() -> void:
 	var main_menu: Node = _add_main_menu(true)
 
 	assert_false((main_menu.get_node(WARNING_PATH) as Label).visible)
+
+
+func test_warning_log_matches_storage_state(persistent: bool = use_parameters([false, true])) -> void:
+	# Isolate the logging threshold from the player's settings without modifying them.
+	var original_settings: GameSettingsResource = Globals.settings
+	Globals.settings = GameSettingsResource.new()
+	Globals.settings.current_log_level = Globals.LogLevel.DEBUG
+	var capture := StorageWarningLog.new()
+	OS.add_logger(capture)
+	_add_main_menu(persistent)
+	OS.remove_logger(capture)
+	Globals.settings = original_settings
+
+	var lines: Array[String] = capture.snapshot()
+	assert_eq(lines.size(), 0 if persistent else 1)
+	if not persistent and lines.size() == 1:
+		assert_string_contains(lines[0], "[WARNING] " + WARNING_LOG)
+
+
+func test_warning_stays_non_interactive_if_scene_defaults_change() -> void:
+	var main_menu: Node = _make_main_menu(false)
+	var warning: Label = main_menu.get_node(WARNING_PATH)
+	warning.mouse_filter = Control.MOUSE_FILTER_STOP
+	warning.focus_mode = Control.FOCUS_ALL
+
+	add_child_autofree(main_menu)
+
+	assert_true(warning.visible)
+	assert_eq(warning.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+	assert_eq(warning.focus_mode, Control.FOCUS_NONE)
 
 
 ## The real wrapper on desktop, where storage is always persistent.

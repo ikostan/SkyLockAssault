@@ -210,6 +210,7 @@ func test_wwr_01_main_menu_web_registers_callbacks() -> void:
 	assert_eq(menu._start_pressed_cb, "cb:_on_start_pressed")
 	assert_eq(menu._options_pressed_cb, "cb:_on_options_button_pressed")
 	assert_eq(menu._quit_pressed_cb, "cb:_on_quit_pressed")
+	assert_eq(_window.get("mainMenuReady"), true, "Web tests can wait for menu initialization")
 
 
 ## WWR-02 | Off web: the main menu registers nothing
@@ -218,6 +219,7 @@ func test_wwr_02_main_menu_off_web_registers_nothing() -> void:
 
 	_assert_nothing_registered(menu, MAIN_CALLBACKS.keys())
 	assert_null(menu._start_pressed_cb)
+	assert_false(_window.has("mainMenuReady"), "Desktop does not publish browser test readiness")
 
 
 ## WWR-20 | Web, no `window` interface: the main menu registers nothing and stores no window
