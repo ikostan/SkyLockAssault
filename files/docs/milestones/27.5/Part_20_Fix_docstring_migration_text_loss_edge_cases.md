@@ -54,6 +54,24 @@ tests and benchmarks are not affected by these Python-only migration changes.
 Start with `.github/scripts/docstring_style.py` and the regression cases in
 `tests/ci/test_docstring_style.py` and `tests/ci/test_docstring_text_loss.py`.
 
+### Linked issues
+
+Checked at commit [0f85c4f](https://github.com/ikostan/SkyLockAssault/commit/0f85c4f854c048f52edb691b39737b0978061311)
+
+**[#1499](https://github.com/ikostan/SkyLockAssault/issues/1499) \[TASK\] Fix docstring migration edge cases that drop or rewrite doc text** · 8 of 9 met · 1 to check by hand
+
+| # | Requirement | Status | Notes |
+|---|---|---|---|
+| 1 | Keep ambiguous `:rtype:` tags unless the signature explicitly declares `-> void`. | ✅ Met | The return-tag check now requires an explicit `void` declaration; regression tests cover untyped, non-void, and explicit-void functions. |
+| 2 | Ignore strings and comments when reading types from function signatures. | ✅ Met | Signature parsing masks strings and comments before detecting types, and tests cover those cases as well as defaults. |
+| 3 | Leave code-block lines unchanged and retain the validator's existing behavior. | ✅ Met | The conversion copies code-block lines verbatim; tests check preservation and confirm Sphinx tags inside the block are still reported. |
+| 4 | Recognize types in one-line functions without changing which functions have body docstrings moved. | ✅ Met | One-line signatures are included in type detection, while body-docstring movement still uses signatures that exclude inline functions; tests cover both behaviors. |
+| 5 | Only `##` lines are added, moved, or removed; migration remains idempotent; production scripts stay unchanged. | ✅ Met | The diff changes the migration script, its tests, and the milestone note, not production scripts. The migration test helpers assert that a second run makes no changes. |
+| 6 | Keep tags for a person to decide when the type is uncertain. | ✅ Met | Unstated or ambiguous types are retained and reported for manual review. |
+| 7 | Add regression coverage for the four reported inputs and remove no test cases. | ✅ Met | The tests cover the reported return-tag, string/comment, code-block, and one-line-signature cases. The untyped `void` case remains covered in the keep-tag tests. |
+| 8 | Add the PR's milestone note under `files/docs/milestones/`. | ✅ Met | The diff adds the note under `files/docs/milestones/27.5/`. |
+| 9 | All GUT, gdUnit4, Playwright, pytest, and lint jobs pass. | 👀 Check by hand (external system) | Check the CI results for all named jobs; the PR description reports Python CI and gdlint results but says the other test suites were not run. |
+
 ---
 
 ## Contributors
