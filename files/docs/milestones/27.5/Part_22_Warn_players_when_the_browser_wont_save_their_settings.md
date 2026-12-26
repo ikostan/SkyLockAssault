@@ -33,10 +33,14 @@ software on must keep.
   below the settings reset notice.
 - `main_menu.gd`: new `_show_storage_warning_if_needed()`, called from `_ready()`.
   It logs one `WARNING` line.
+- `main_menu.gd`: web test builds set `window.mainMenuReady` once the menu is set
+  up, and clear it when the menu closes.
 - New tests in `test_main_menu_storage_warning.gd` (GUT) and
   `storage_warning_test.py` (Playwright).
-- Existing tests: the intro visibility fake menu gets the new label, and the web
-  routing OS double reports persistent storage. No test case is removed.
+- Existing tests: the intro visibility fake menu gets the new label, the web
+  routing OS double reports persistent storage, and the web test build, window
+  callback and routing tests also check the readiness flag. No test case is
+  removed.
 - `LICENSE`: new `Required Notice:` line. The license terms are unchanged.
 
 ---
@@ -48,24 +52,26 @@ software on must keep.
 - The text is fixed, with no animation or pulse of its own. It appears in every
   build.
 - Save and load logic is unchanged.
+- Only blocked storage is detected. A failed copy to browser storage, for example
+  when the quota is full, is only logged to the browser console, so the game can't
+  warn about it.
 
 ---
 
 ## Verification
 
+CI on `2106f24`: GUT, gdUnit4, all three browser test shards, GDScript lint, the
+docstring contract, Markdown lint and both performance benchmark jobs passed.
+The one later code commit, `cfbf446`, only rewraps a test signature.
+
 Run locally with Godot 4.7.1-stable:
 
-- GUT: 1529 of 1529 passed.
-- Playwright on a `Web_thread_off` export: all 75 tests in `tests/*_test.py` passed
-  before the warning moved into the menu panel, and 13 menu-related tests passed
-  after it.
-- gdUnit4: 170 cases, 2 errors in `test_loading_screen.gd`. That suite also fails
-  without this change in the local setup.
+- GUT: 1531 of 1531 passed on `2106f24`, and the 11 storage warning tests passed
+  on `cfbf446`.
 - `tests/ci`: 2032 passed, 1 failed (`test_injection_readonly_file`, because the
   local run was as root).
-- `gdformat --check` and `gdlint` on `scripts/`: clean.
 
-Not run yet: performance benchmark, and manual checks on the itch.io web build in
+Not done when this note was written: manual checks on the itch.io web build in
 Chromium, Firefox and Safari.
 
 ---
@@ -89,7 +95,19 @@ Chromium, Firefox and Safari.
   - Set the warning text, the placement, the limits and the acceptance criteria.
   - Placed #650 in Milestone 27.5 and closed #662 as a duplicate of it.
   - Decided on #1501 to keep the repository public and add a notice line.
+- **Review and fixes**
+  - Triaged the review findings and answered the one on storage quota.
+  - Moved the warning into the menu panel, cleared the menu-ready flag on exit
+    and updated the tests.
+  - Restored the Part 21 milestone note and corrected this one.
 - **Coordination**
-  - Chose the model for the work and created the branch.
+  - Chose the model for the work, created the branch and opened the PR.
 
 ### Bots / AI contributions
+
+- **@claude (Sonnet 5.6)**: implementation, tests, local test runs, review of the
+  added tests and this note.
+- **@copilot**: callback docstring and menu-ready wait in the Playwright test.
+- **@coderabbitai**: code review and extra GUT tests.
+- **@sourcery-ai**: code review, including the storage quota limit.
+- **@qodo-code-review**, **@deepsource-io**: code review.
