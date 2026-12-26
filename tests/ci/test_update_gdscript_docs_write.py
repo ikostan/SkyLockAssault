@@ -194,6 +194,93 @@ def test_write_excludes_unsafe_doxygen_before_batch_selection(
     )
 
 
+def test_write_keeps_unsafe_tags_in_docs_scheduled_for_regeneration(
+    docs, scripts_tree, monkeypatch, sleeps, capsys
+):
+    """An unsafe tag in an actionable member does not block its file."""
+    candidate = scripts_tree / "scripts/core/a_one.gd"
+    candidate.write_text(
+        "extends Node\n## See @param below.\n"
+        "func a_one(value: int) -> void:\n\tpass\n",
+        encoding="utf-8",
+    )
+
+    prepared, committed = run_write(docs, monkeypatch, max_files=1)
+
+    assert prepared == committed == ["a_one.gd"]
+    assert "[SKIPPED: LEGACY DOXYGEN]" not in capsys.readouterr().out
+
+
+def test_write_lists_all_blocked_files_when_no_candidates_remain(
+    docs, scripts_tree, monkeypatch, capsys
+):
+    """Style and legacy blockers are both reported in a blocked-only run."""
+    style_file = scripts_tree / "scripts/core/a_one.gd"
+    legacy_file = scripts_tree / "scripts/core/b_two.gd"
+    (scripts_tree / "scripts/ui/c_three.gd").unlink()
+    sources = {
+        style_file: "extends Node\n## :param: fix this\nfunc public() -> void:\n\tpass\n",
+        legacy_file: (
+            "extends Node\n## See @param below.\nfunc _private() -> void:\n\tpass\n"
+            "func public() -> void:\n\tpass\n"
+        ),
+    }
+    for path, source in sources.items():
+        path.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(docs.genai, "Client", lambda api_key: object())
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
+
+    with pytest.raises(SystemExit) as exc:
+        docs.main()
+
+    output = capsys.readouterr().out
+    assert exc.value.code == 1
+    assert "[FAIL-CLOSED] Documentation needs a manual fix in:" in output
+    assert "  - scripts/core/a_one.gd" in output
+    assert "  - scripts/core/b_two.gd" in output
+    assert "Repository is up-to-date" not in output
+    assert all(
+        path.read_text(encoding="utf-8") == source for path, source in sources.items()
+    )
+
+
+@pytest.mark.parametrize("phase", ["scan", "prepare"])
+def test_doxygen_warning_maps_moved_duplicate_to_original_line(
+    docs, scripts_tree, monkeypatch, capsys, phase
+):
+    """An identical tag in regenerated docs must not hide a moved private tag."""
+    for path in (scripts_tree / "scripts").rglob("*.gd"):
+        path.unlink()
+    blocked = scripts_tree / "scripts/core/a_one.gd"
+    source = (
+        "extends Node\n## See @param below.\nfunc public() -> void:\n\tpass\n"
+        "func _private() -> void:\n\t## See @param below.\n\tpass\n"
+    )
+    blocked.write_text(source, encoding="utf-8")
+    client = fake_client()
+
+    if phase == "scan":
+        monkeypatch.setattr(docs.genai, "Client", lambda api_key: client)
+        monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
+        with pytest.raises(SystemExit) as exc:
+            docs.main()
+        assert exc.value.code == 1
+    else:
+        assert docs.prepare_file_change(client, blocked, check_mode=False) is None
+
+    warnings = [
+        line
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("::warning ")
+    ]
+    assert warnings == [
+        f"::warning file={blocked},line=6::Legacy Doxygen tag cannot be "
+        "migrated automatically: ## See @param below."
+    ]
+    client.models.generate_content.assert_not_called()
+    assert blocked.read_text(encoding="utf-8") == source
+
+
 @pytest.mark.parametrize(
     "mode, exit_code", [("--audit", 0), ("--check", 1), ("--write", 1)]
 )
