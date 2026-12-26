@@ -55,6 +55,7 @@ var _start_transition_requested: bool = false
 @onready var background_music: AudioStreamPlayer2D = $AudioStreamPlayer2D
 @onready var menu: Panel = $VideoStreamPlayer/Panel
 @onready var settings_reset_notice: Label = $VideoStreamPlayer/SettingsResetNotice
+@onready var storage_warning: Label = $VideoStreamPlayer/StorageWarning
 
 
 ## Initializes the main menu when the node enters the scene tree.
@@ -103,6 +104,9 @@ func _ready() -> void:
 	# 5. Tell the player once if their save file was unreadable and reset (#1144)
 	_show_settings_reset_notice_if_pending()
 
+	# 6. Warn while the browser can't save the player's settings (#650)
+	_show_storage_warning_if_needed()
+
 
 ## Shows the settings reset notice if Globals moved an unreadable save file aside.
 ##
@@ -126,6 +130,33 @@ func _show_settings_reset_notice_if_pending() -> void:
 	if not is_inside_tree() or not is_instance_valid(settings_reset_notice):
 		return
 	settings_reset_notice.visible = false
+
+
+## Shows the storage warning if files in user:// won't survive a reload (#650).
+##
+## A browser can block the game's storage, for example when third-party cookies are off and the
+## game runs in a frame. Desktop always reports persistent storage. The label ignores the mouse
+## and can't take focus, so it never blocks the buttons. It stays while the menu is open, and
+## hides while another screen, such as Options, hides the menu panel.
+func _show_storage_warning_if_needed() -> void:
+	if os_wrapper.is_userfs_persistent():
+		return
+
+	# Label defaults, set here so the warning never blocks the menu even if the scene changes
+	storage_warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	storage_warning.focus_mode = Control.FOCUS_NONE
+	storage_warning.visible = true
+	@warning_ignore("return_value_discarded")
+	ui_panel.visibility_changed.connect(_sync_storage_warning_visibility)
+	Globals.log_message(
+		"Browser storage is blocked; settings won't be saved.", Globals.LogLevel.WARNING
+	)
+
+
+## Shows the storage warning only while the menu panel shows. Connected only when storage is
+## blocked.
+func _sync_storage_warning_visibility() -> void:
+	storage_warning.visible = ui_panel.visible
 
 
 ## Assign protection metadata before child nodes trigger node_added signals.

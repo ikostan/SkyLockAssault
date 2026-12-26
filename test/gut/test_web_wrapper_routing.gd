@@ -68,6 +68,7 @@ func after_each() -> void:
 func _os_double(on_web: bool) -> Variant:
 	var mock_os: Variant = double(OSWrapper).new()
 	stub(mock_os, "has_feature").to_return(on_web)
+	stub(mock_os, "is_userfs_persistent").to_return(true)
 	return mock_os
 
 
