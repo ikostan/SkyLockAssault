@@ -2217,6 +2217,8 @@ def main():
                     continue
             if file_actionable_slots > 0 or needs_migration:
                 actionable_files.append((resolved, file_actionable_slots))
+            elif args.write and any(d.status == DocStatus.AMBIGUOUS for d in decls):
+                blocked_files.append(resolved)
 
     total_actionable_slots = (
         status_counts[DocStatus.MISSING] + status_counts[DocStatus.NON_COMPLIANT]

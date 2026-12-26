@@ -178,6 +178,33 @@ def test_write_fails_when_only_manual_fixes_remain(
     assert blocked.read_text(encoding="utf-8") == source
 
 
+def test_write_fails_when_only_an_ambiguous_declaration_remains(
+    docs, scripts_tree, monkeypatch, capsys
+):
+    """A declaration --check rejects as ambiguous is never up to date."""
+    for path in (scripts_tree / "scripts").rglob("*.gd"):
+        path.unlink()
+    blocked = scripts_tree / "scripts/core/a_one.gd"
+    source = (
+        'extends Node\n\n\n@warning_ignore("unused_parameter")\n## Detached.\n'
+        "func public(value: int) -> void:\n\tpass\n"
+    )
+    blocked.write_text(source, encoding="utf-8")
+    client = fake_client()
+    monkeypatch.setattr(docs.genai, "Client", lambda api_key: client)
+    monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
+
+    with pytest.raises(SystemExit) as exc:
+        docs.main()
+
+    output = capsys.readouterr().out
+    assert exc.value.code == 1
+    assert "scripts/core/a_one.gd" in output
+    assert "Repository is up-to-date" not in output
+    client.models.generate_content.assert_not_called()
+    assert blocked.read_text(encoding="utf-8") == source
+
+
 def test_write_excludes_unsafe_doxygen_before_batch_selection(
     docs, scripts_tree, monkeypatch, sleeps, capsys
 ):
