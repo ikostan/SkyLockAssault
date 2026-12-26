@@ -154,7 +154,7 @@ func _create_menu(delay: float = 0.1, duration: float = 0.0) -> IntroMenu:
 	var storage_warning: Label = Label.new()
 	storage_warning.name = "StorageWarning"
 	storage_warning.visible = false
-	video.add_child(storage_warning)
+	panel.add_child(storage_warning)
 	var audio: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
 	audio.name = "AudioStreamPlayer2D"
 	main_menu.add_child(audio)
