@@ -315,7 +315,9 @@ def test_sphinx_tags_inside_code_block_are_not_rewritten(style):
 
     migrated, notes = migrate(style, source)
 
-    assert migrated == source.replace("## :returns: A value.", "##\n## Returns a value.")
+    assert migrated == source.replace(
+        "## :returns: A value.", "##\n## Returns a value."
+    )
     assert notes == []
     assert [number for number, _ in style.find_style_errors(migrated)] == [3, 4]
 
