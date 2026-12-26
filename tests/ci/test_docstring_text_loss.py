@@ -215,7 +215,7 @@ def test_wrapped_inline_signature_uses_only_the_real_declarations(style):
     signature = (
         "func values(\n"
         '\tlabel = """example\n'
-        '\t, fake: int) -> int: # still part of the string\n'
+        "\t, fake: int) -> int: # still part of the string\n"
         '\t""", # , fake: int\n'
         "\titems: Array[int] = [1, 2]\n"
         ") -> Array[int]: return items\n"
