@@ -187,16 +187,24 @@ def _entries(block: List[str]) -> List[str]:
     """Joins the wrapped lines of a block into one string per paragraph or tag.
 
     Only whitespace is normalized: signs, operators and case change the meaning.
+    Lines inside a code block keep their indentation and line breaks.
     """
     entries: List[str] = []
     joining = False
+    in_code = False
     for line in block:
-        text = " ".join(_payload(line).split())
-        if joining and _continues(line):
+        raw = line.strip()[2:]
+        text = " ".join(raw.split())
+        if in_code:
+            entries[-1] = f"{entries[-1]}\n{raw}"
+        elif joining and _continues(line):
             entries[-1] = f"{entries[-1]} {text}"
         elif text:
             entries.append(text)
         joining = bool(text)
+        opened, closed = line.rfind("[codeblock"), line.rfind("[/codeblock")
+        if max(opened, closed) >= 0:
+            in_code = opened > closed
     return entries
 
 
@@ -532,9 +540,11 @@ def _move_one(
         if not extra:
             del lines[start:end]
             return None
+        # One line, so a code block does not cut the CI warning short
+        missing = " | ".join(entry.replace("\n", " ") for entry in extra)
         return (
             f"'{name}': left the body docstring in place; merge it by hand. "
-            f"Not in the block above: {' | '.join(extra)}"
+            f"Not in the block above: {missing}"
         )
     if any(RE_DOC_LINE.match(item.rstrip("\r\n")) for item in view[top:insert]):
         return f"'{name}': doc lines above are detached; fix by hand."

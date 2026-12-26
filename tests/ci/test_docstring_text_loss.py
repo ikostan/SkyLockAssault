@@ -196,7 +196,47 @@ def test_a_type_the_code_states_is_removed(style, source):
 
 def test_one_line_signature_is_cut_before_the_return_type_is_read(style):
     """The return type regex is end-anchored, so the body must be cut off first."""
+    # The private helpers are what this test pins
+    # pylint: disable=protected-access
     lines = ["func count() -> int: return 1\n"]
     signatures = {0: style._scan_signature(lines, 0, allow_inline=True)}
 
     assert style._declared_types(lines, signatures, 0, {}) == {"return": "int"}
+
+
+_EXAMPLE = ("  if ready:", "      go()", "  stop()")
+
+
+def code_block(indent, code):
+    """A doc block holding one code example."""
+    lines = (" Example:", " [codeblock]", *code, " [/codeblock]")
+    return "".join(f"{indent}##{line}\n" for line in lines)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        ("  if ready:", "  go()", "      stop()"),
+        ("  if ready:      go()", "  stop()"),
+        ("  if ready:", "      go()", "", "  stop()"),
+    ],
+    ids=["indentation", "line-breaks", "blank-line"],
+)
+def test_a_body_code_example_that_differs_is_kept(style, body):
+    """Spacing inside a code block is part of the code."""
+    above = code_block("", _EXAMPLE)
+    source = f"{above}func _a():\n{code_block(chr(9), body)}\tpass\n"
+
+    migrated, notes = style.migrate_doc_style(source)
+
+    assert migrated == source
+    assert len(notes) == 1
+    assert "\n" not in notes[0]
+
+
+def test_a_repeated_body_code_example_is_still_dropped(style):
+    """The indentation before ## does not make a copy look different."""
+    above = code_block("", _EXAMPLE)
+    source = f"{above}func _a():\n{code_block(chr(9), _EXAMPLE)}\tpass\n"
+
+    assert migrate(style, source) == f"{above}func _a():\n\tpass\n"
