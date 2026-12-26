@@ -93,7 +93,7 @@ Checked at commit [0f85c4f](https://github.com/ikostan/SkyLockAssault/commit/0f8
 
 ### Bots / AI contributions
 
-- **@copilot-swe-agent**: the four fixes in `docstring_style.py`, their regression tests and the first version of this note.
+- **@copilot**: the four fixes in `docstring_style.py`, their regression tests and the first version of this note.
 - **@claude (Opus 5.6)**: reviewed the PR, found that a lambda default's return type was read as the function's, and fixed it with three test cases; completed this note.
 - **@claude (Sonnet 5.6)**: documented what the return type pattern expects and added a test for it; fixed the two text-loss cases from CodeRabbit's review, with tests; reviewed CodeRabbit's added tests.
 - **@coderabbitai**: found two further text-loss cases: code examples that differ only in indentation, and a dictionary default read as a parameter type; wrote further regression tests for code examples, wrapped signatures and `None` return tags.

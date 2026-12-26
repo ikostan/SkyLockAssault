@@ -62,6 +62,85 @@ def migrate(style, source):
 # -----------------------------------------------------------------------------
 # Tag conversion
 # -----------------------------------------------------------------------------
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_line_map_tracks_inserted_wrapped_and_moved_docs(style, newline):
+    """Generated and moved lines retain the input tag's position."""
+    source = newline.join(
+        [
+            "extends Node",
+            "func first(value: int) -> void:",
+            "\t## Explains.",
+            f"\t## :param value: {'word ' * 24}word",
+            "\t## :type value: int",
+            "\tpass",
+            "func other() -> void:",
+            "\t## Other.",
+            "\tpass",
+            "",
+        ]
+    )
+
+    migrated, notes, lines = style.migrate_doc_style_with_line_numbers(source)
+
+    assert migrated == newline.join(
+        [
+            "extends Node",
+            "## Explains.",
+            "##",
+            f"## [param value]: {'word ' * 14}word",
+            f"## {'word ' * 9}word",
+            "func first(value: int) -> void:",
+            "\tpass",
+            "## Other.",
+            "func other() -> void:",
+            "\tpass",
+            "",
+        ]
+    )
+    assert lines == [1, 3, 4, 4, 4, 2, 6, 8, 7, 9]
+    assert notes == []
+    assert style.migrate_doc_style(source) == (migrated, notes)
+
+
+@pytest.mark.parametrize("source", ["", "extends Node\n# same\n# same"])
+def test_line_map_for_unchanged_source(style, source):
+    """Empty input and repeated lines without a final newline keep their positions."""
+    migrated, notes, lines = style.migrate_doc_style_with_line_numbers(source)
+
+    assert migrated == source
+    assert notes == []
+    assert lines == list(range(1, len(source.splitlines()) + 1))
+
+
+def test_line_map_after_dropping_repeated_body_doc(style):
+    """Dropping a repeated body block does not shift later source locations."""
+    source = (
+        "## Same.\nfunc first() -> void:\n\t## Same.\n\tpass\n"
+        "func second() -> void:\n\t## Later.\n\tpass\n"
+    )
+
+    migrated, notes, lines = style.migrate_doc_style_with_line_numbers(source)
+
+    assert migrated == (
+        "## Same.\nfunc first() -> void:\n\tpass\n"
+        "## Later.\nfunc second() -> void:\n\tpass\n"
+    )
+    assert notes == []
+    assert lines == [1, 2, 4, 6, 5, 7]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_moved_final_body_doc_gets_a_line_ending(style, newline):
+    """A body doc with no final newline is not glued to the declaration."""
+    source = f"func first() -> void:{newline}\t## Explains."
+
+    migrated, notes, lines = style.migrate_doc_style_with_line_numbers(source)
+
+    assert migrated == f"## Explains.{newline}func first() -> void:{newline}"
+    assert notes == []
+    assert lines == [2, 1]
+
+
 def test_param_becomes_bbcode_after_a_blank_line(style):
     """`:param name:` becomes `[param name]:`, and `:type`/`:rtype` are removed."""
     source = (

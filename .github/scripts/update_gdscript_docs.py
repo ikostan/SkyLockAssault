@@ -40,7 +40,7 @@ from docstring_style import (
     RE_SPHINX_TAG,
     find_style_errors,
     mask_strings,
-    migrate_doc_style,
+    migrate_doc_style_with_line_numbers,
 )
 
 # -----------------------------------------------------------------------------
@@ -421,6 +421,15 @@ class MemberDeclaration:
     return_type: Optional[str] = None
     existing_doc_lines: List[str] = field(default_factory=list)
     detached_doc_indices: List[int] = field(default_factory=list)
+
+
+def _actionable(declarations: List[MemberDeclaration]) -> List[MemberDeclaration]:
+    """Returns declarations whose documentation needs to be generated."""
+    return [
+        declaration
+        for declaration in declarations
+        if declaration.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
+    ]
 
 
 MAX_CONTEXT_LINES = (
@@ -1763,18 +1772,35 @@ class ProposedFileChange:
     slots_count: int
 
 
-def _original_line(original: str, migrated: str, line_no: int) -> int:
+def _original_line(line_numbers: List[int], line_no: int) -> int:
     """Maps a line number in the migrated source back to the original file."""
-    moved = migrated.splitlines()
-    text = moved[line_no - 1].strip()
-    # The same occurrence of the same text; migration keeps unconverted lines
-    seen = sum(line.strip() == text for line in moved[:line_no])
-    matches = [
-        number
-        for number, line in enumerate(original.splitlines(), start=1)
-        if line.strip() == text
-    ]
-    return matches[seen - 1] if seen <= len(matches) else line_no
+    return line_numbers[line_no - 1]
+
+
+def _blocking_doxygen(baseline: str, actionable: List[MemberDeclaration]):
+    """Finds unsafe tags outside documentation that will be regenerated."""
+    regenerated_lines = set()
+    for decl in actionable:
+        first_doc_line = decl.insert_line - len(decl.existing_doc_lines)
+        regenerated_lines.update(range(first_doc_line, decl.insert_line))
+    _, unmigrated = migrate_legacy_doxygen(baseline)
+    return [(n, text) for n, text in unmigrated if n not in regenerated_lines]
+
+
+def _warn_blocking_doxygen(file_path: Path, blocking, line_numbers: List[int]):
+    """Reports unsafe tags at their original source locations."""
+    for line_no, text in blocking:
+        print(
+            f"::warning file={file_path},"
+            f"line={_original_line(line_numbers, line_no)}::"
+            "Legacy Doxygen tag cannot be "
+            f"migrated automatically: {text}"
+        )
+    print(
+        f"[SKIPPED: LEGACY DOXYGEN] {file_path.name}: fix the lines above by hand; "
+        "the rest of the batch continues.",
+        flush=True,
+    )
 
 
 def prepare_file_change(
@@ -1811,7 +1837,9 @@ def prepare_file_change(
     # Phase 0: Deterministic style migration, before anything is classified.
     # Text it cannot convert must not be regenerated over, and would fail the
     # contract validator, so such a file is left for a person.
-    baseline_source, style_notes = migrate_doc_style(original_source)
+    baseline_source, style_notes, line_numbers = migrate_doc_style_with_line_numbers(
+        original_source
+    )
     style_errors = find_style_errors(baseline_source)
     if style_errors:
         for text in style_notes or [message for _, message in style_errors]:
@@ -1838,11 +1866,7 @@ def prepare_file_change(
             f"[SKIPPED: AMBIGUOUS] {file_path.name}: Declaration '{amb.name}' on line {amb.decl_line} is ambiguous."
         )
 
-    actionable = [
-        d
-        for d in declarations
-        if d.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT)
-    ]
+    actionable = _actionable(declarations)
     if not actionable and baseline_source == original_source:
         return None
 
@@ -1854,25 +1878,9 @@ def prepare_file_change(
     # Phase 1b: Legacy Doxygen pre-check, before any Gemini call. Doc lines of
     # actionable members are regenerated anyway; any other line the migration
     # cannot rewrite would fail the contract validator, so the file is skipped.
-    regenerated_lines = set()
-    for decl in actionable:
-        first_doc_line = decl.insert_line - len(decl.existing_doc_lines)
-        regenerated_lines.update(range(first_doc_line, decl.insert_line))
-    _, unmigrated = migrate_legacy_doxygen(baseline_source)
-    blocking = [(n, text) for n, text in unmigrated if n not in regenerated_lines]
+    blocking = _blocking_doxygen(baseline_source, actionable)
     if blocking:
-        for line_no, text in blocking:
-            print(
-                f"::warning file={file_path},"
-                f"line={_original_line(original_source, baseline_source, line_no)}::"
-                "Legacy Doxygen tag cannot be "
-                f"migrated automatically: {text}"
-            )
-        print(
-            f"[SKIPPED: LEGACY DOXYGEN] {file_path.name}: fix the lines above by hand; "
-            "the rest of the batch continues.",
-            flush=True,
-        )
+        _warn_blocking_doxygen(file_path, blocking, line_numbers)
         return None
 
     # Phase 2: Generation & Construction
@@ -2138,6 +2146,7 @@ def main():
         DocStatus.AMBIGUOUS: 0,
     }
     actionable_files: List[Tuple[Path, int]] = []
+    blocked_files: List[Path] = []
     style_files = 0
 
     for subdir_name in ALLOWED_SUBDIRS:
@@ -2172,13 +2181,13 @@ def main():
                 sys.exit(1)
 
             # Classify what prepare_file_change will see: the migrated source
-            baseline, _ = migrate_doc_style(content)
+            baseline, _, line_numbers = migrate_doc_style_with_line_numbers(content)
             needs_migration = baseline != content
             style_errors = find_style_errors(baseline)
             if needs_migration or style_errors:
                 style_files += 1
             for line, message in style_errors:
-                line = _original_line(content, baseline, line)
+                line = _original_line(line_numbers, line)
                 print(
                     f"::warning file={resolved},line={line}::Doc style needs a manual fix: {message}"
                 )
@@ -2189,20 +2198,36 @@ def main():
                 sys.exit(1)
 
             total_files_scanned += 1
-            file_actionable_slots = 0
-
             for decl in decls:
                 total_declarations += 1
                 classify_member(decl)
                 status_counts[decl.status] += 1
-                if decl.status in (DocStatus.MISSING, DocStatus.NON_COMPLIANT):
-                    file_actionable_slots += 1
+            actionable = _actionable(decls)
+            file_actionable_slots = len(actionable)
 
             # A file that only needs migration is written without a Gemini call
-            if (file_actionable_slots > 0 or needs_migration) and not (
-                args.write and style_errors
-            ):
+            if args.write and style_errors:
+                blocked_files.append(resolved)
+                continue
+            if args.write:
+                blocking = _blocking_doxygen(baseline, actionable)
+                if blocking:
+                    _warn_blocking_doxygen(resolved, blocking, line_numbers)
+                    blocked_files.append(resolved)
+                    continue
+            if file_actionable_slots > 0 or needs_migration:
                 actionable_files.append((resolved, file_actionable_slots))
+            elif args.write:
+                # Never queued, so warn here: other files may still be written.
+                # Nothing was migrated, so decl_line is the original line.
+                ambiguous = [d for d in decls if d.status == DocStatus.AMBIGUOUS]
+                for decl in ambiguous:
+                    print(
+                        f"::warning file={resolved},line={decl.decl_line}::"
+                        f"Declaration '{decl.name}' is ambiguous; fix it by hand."
+                    )
+                if ambiguous:
+                    blocked_files.append(resolved)
 
     total_actionable_slots = (
         status_counts[DocStatus.MISSING] + status_counts[DocStatus.NON_COMPLIANT]
@@ -2243,6 +2268,13 @@ def main():
 
     if args.write:
         if len(actionable_files) == 0:
+            if blocked_files:
+                print("[FAIL-CLOSED] Documentation needs a manual fix in:")
+                for file_path in blocked_files:
+                    print(
+                        f"  - {file_path.relative_to(scripts_root.parent).as_posix()}"
+                    )
+                sys.exit(1)
             print(
                 "[INFO] No actionable docstring slots found. Repository is up-to-date."
             )

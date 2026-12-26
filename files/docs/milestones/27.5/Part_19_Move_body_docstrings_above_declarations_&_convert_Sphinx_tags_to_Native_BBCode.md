@@ -100,6 +100,6 @@ Conversions, block moves, validator rejections, the four public functions from #
 - **@claude (Sonnet 5.6)**: the module, validator and bot changes, the migration run, tests and local checks.
 - **@qodo-code-review**: found that migration could delete unique body docstring text, and could change the contents of a string, that the bot regenerated authored docs, and that `:vartype` lines were missed.
 - **@coderabbitai**: found text-loss cases in the comparison and type handling, and gaps in the bot and production guard.
-- **@copilot-swe-agent**: kept raw source in Gemini snippets, kept manual-fix files out of the write batch, masked strings in the production guard, fixed a `[param]` name, with tests; cleaned up long lines and fixture shadowing in the split test helpers.
+- **@copilot**: kept raw source in Gemini snippets, kept manual-fix files out of the write batch, masked strings in the production guard, fixed a `[param]` name, with tests; cleaned up long lines and fixture shadowing in the split test helpers.
 - **@sourcery-ai**: found squashed code blocks, unflagged Sphinx field names, and tests that would miss lost text or signature lines.
 - **@deepsource-io**: flagged the missing `status` helper docstring and applied Black formatting.

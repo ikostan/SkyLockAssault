@@ -653,10 +653,11 @@ def test_write_continues_after_unsafe_legacy_file(
         assert docs.compute_non_doc_bytes_sha256(
             proposed
         ) == docs.compute_non_doc_bytes_sha256(LEGACY_FIXTURE_GD)
-    # The unsafe file is skipped before its Gemini call (Phase 1b), so only the two
-    # written files use quota; pacing between files is unchanged.
+    # The write loop pauses once between each pair of batch files. main() now leaves
+    # b_two out of the batch, so the two files left need one pause, not two. The
+    # extra pause belonged to b_two, which never called Gemini.
     assert client.models.generate_content.call_count == 2
-    assert sleeps == [docs.REQUEST_PACING_SECONDS] * 2
+    assert sleeps == [docs.REQUEST_PACING_SECONDS]
     assert "[SKIPPED: LEGACY DOXYGEN] b_two.gd" in capsys.readouterr().out
     assert sorted((scripts_tree / "scripts").rglob("*.*")) == sorted(paths)
 
