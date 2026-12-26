@@ -129,6 +129,18 @@ def test_line_map_after_dropping_repeated_body_doc(style):
     assert lines == [1, 2, 4, 6, 5, 7]
 
 
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_moved_final_body_doc_gets_a_line_ending(style, newline):
+    """A body doc with no final newline is not glued to the declaration."""
+    source = f"func first() -> void:{newline}\t## Explains."
+
+    migrated, notes, lines = style.migrate_doc_style_with_line_numbers(source)
+
+    assert migrated == f"## Explains.{newline}func first() -> void:{newline}"
+    assert notes == []
+    assert lines == [2, 1]
+
+
 def test_param_becomes_bbcode_after_a_blank_line(style):
     """`:param name:` becomes `[param name]:`, and `:type`/`:rtype` are removed."""
     source = (
