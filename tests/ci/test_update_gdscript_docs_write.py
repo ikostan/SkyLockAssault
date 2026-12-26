@@ -178,6 +178,13 @@ def test_write_fails_when_only_manual_fixes_remain(
     assert blocked.read_text(encoding="utf-8") == source
 
 
+# A doc line between the annotation and its function makes it ambiguous
+AMBIGUOUS_SOURCE = (
+    'extends Node\n\n\n@warning_ignore("unused_parameter")\n## Detached.\n'
+    "func public(value: int) -> void:\n\tpass\n"
+)
+
+
 def test_write_fails_when_only_an_ambiguous_declaration_remains(
     docs, scripts_tree, monkeypatch, capsys
 ):
@@ -185,11 +192,7 @@ def test_write_fails_when_only_an_ambiguous_declaration_remains(
     for path in (scripts_tree / "scripts").rglob("*.gd"):
         path.unlink()
     blocked = scripts_tree / "scripts/core/a_one.gd"
-    source = (
-        'extends Node\n\n\n@warning_ignore("unused_parameter")\n## Detached.\n'
-        "func public(value: int) -> void:\n\tpass\n"
-    )
-    blocked.write_text(source, encoding="utf-8")
+    blocked.write_text(AMBIGUOUS_SOURCE, encoding="utf-8")
     client = fake_client()
     monkeypatch.setattr(docs.genai, "Client", lambda api_key: client)
     monkeypatch.setattr("sys.argv", ["update_gdscript_docs.py", "--write"])
@@ -202,7 +205,23 @@ def test_write_fails_when_only_an_ambiguous_declaration_remains(
     assert "scripts/core/a_one.gd" in output
     assert "Repository is up-to-date" not in output
     client.models.generate_content.assert_not_called()
-    assert blocked.read_text(encoding="utf-8") == source
+    assert blocked.read_text(encoding="utf-8") == AMBIGUOUS_SOURCE
+
+
+def test_write_warns_about_an_ambiguous_file_while_writing_others(
+    docs, scripts_tree, monkeypatch, capsys, sleeps
+):
+    """A partial write names the ambiguous file it leaves behind."""
+    blocked = scripts_tree / "scripts/core/a_one.gd"
+    blocked.write_text(AMBIGUOUS_SOURCE, encoding="utf-8")
+
+    prepared, committed = run_write(docs, monkeypatch, max_files=3)
+
+    assert prepared == committed == ["b_two.gd", "c_three.gd"]
+    assert (
+        f"::warning file={blocked},line=6::Declaration 'public' is ambiguous"
+        in capsys.readouterr().out
+    )
 
 
 def test_write_excludes_unsafe_doxygen_before_batch_selection(

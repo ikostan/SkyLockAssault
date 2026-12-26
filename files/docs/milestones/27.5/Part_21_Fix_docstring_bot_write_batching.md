@@ -27,7 +27,8 @@ warnings at the wrong line, or spending batch places on files it cannot write.
 
 - Fail a write run when all remaining candidates need manual fixes.
 - Run the legacy Doxygen check on every file in write mode, including files with nothing else to write.
-- Fail a write run with nothing else to write when a declaration is ambiguous.
+- Warn about a file whose only work is an ambiguous declaration, and fail the
+  run if nothing else can be written.
 - Exclude files with unsafe legacy Doxygen tags before selecting the write batch.
 - Report style and Doxygen warnings at their original source lines.
 - Keep a moved body docstring on its own line when it ended the file without a newline.
@@ -114,6 +115,7 @@ Checked at commit [33e16be](https://github.com/ikostan/SkyLockAssault/commit/33e
 - **@copilot**: the first fixes for #1500, their tests and the first version of this note; the shared member filter and its test; the Doxygen check on every file.
 - **@claude (Sonnet 5.6)**: fixed the handle in the Part 19 and Part 20 notes; explained the single pacing pause; fixed the missing newline, the path separators and the ambiguous declaration case, with tests for the first and last; reviewed CodeRabbit's added tests; completed this note.
 - **@coderabbitai**: found the files the Doxygen check skipped and the missing newline; wrote further tests for line mapping, kept tags, blocked-file lists and moved duplicate tags.
-- **@qodo-code-review**: found the unexplained pacing change, the repeated member filter and a new test that always failed.
+- **@qodo-code-review**: found the unexplained pacing change, the repeated member filter, a new test that always failed and the unreported
+  ambiguous file on partial writes.
 - **@sourcery-ai**: found the false success for ambiguous declarations, the skipped Doxygen check and the continuation line number; checked the change against the linked issues.
 - **@deepsource-io**: applied Black and isort formatting.

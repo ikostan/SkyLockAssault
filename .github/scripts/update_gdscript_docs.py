@@ -2217,8 +2217,17 @@ def main():
                     continue
             if file_actionable_slots > 0 or needs_migration:
                 actionable_files.append((resolved, file_actionable_slots))
-            elif args.write and any(d.status == DocStatus.AMBIGUOUS for d in decls):
-                blocked_files.append(resolved)
+            elif args.write:
+                # Never queued, so warn here: other files may still be written.
+                # Nothing was migrated, so decl_line is the original line.
+                ambiguous = [d for d in decls if d.status == DocStatus.AMBIGUOUS]
+                for decl in ambiguous:
+                    print(
+                        f"::warning file={resolved},line={decl.decl_line}::"
+                        f"Declaration '{decl.name}' is ambiguous; fix it by hand."
+                    )
+                if ambiguous:
+                    blocked_files.append(resolved)
 
     total_actionable_slots = (
         status_counts[DocStatus.MISSING] + status_counts[DocStatus.NON_COMPLIANT]
