@@ -48,11 +48,13 @@ _RE_LEADING_RETURNS = re.compile(r"^(?:returns?\b\s*:?\s*)+", re.IGNORECASE)
 _RE_LEADING_WORD = re.compile(r"^(The|A|An|True|False)\b")
 
 
-def _scan_signature(lines: List[str], start: int) -> Optional[int]:
-    """Returns the index of the line whose ':' ends the signature starting at start.
+def _scan_signature(
+    lines: List[str], start: int, allow_inline: bool = False
+) -> Optional[Tuple[int, int]]:
+    """Returns the line and column of the ':' ending the signature at start.
 
     Skips strings and comments and tracks bracket depth, so wrapped signatures and
-    default values work. Returns None for a one-line function, which has no body block.
+    default values work. By default, excludes one-line functions with no body block.
     """
     depth = 0
     opened = False
@@ -84,7 +86,9 @@ def _scan_signature(lines: List[str], start: int) -> Optional[int]:
                 depth -= 1
             elif char == ":" and opened and depth == 0:
                 rest = text[pos:][1:].strip()
-                return index if not rest or rest.startswith("#") else None
+                if allow_inline or not rest or rest.startswith("#"):
+                    return index, pos
+                return None
             pos += 1
     return None
 
@@ -137,7 +141,7 @@ def _functions(lines: List[str]) -> List[Tuple[str, int, int]]:
         if match:
             end = _scan_signature(lines, index)
             if end is not None:
-                found.append((match.group(1), index, end))
+                found.append((match.group(1), index, end[0]))
     return found
 
 
@@ -248,7 +252,7 @@ def _tidy(block: List[str]) -> List[str]:
         opened, closed = line.rfind("[codeblock"), line.rfind("[/codeblock")
         if max(opened, closed) >= 0:
             in_code = opened > closed
-    while tidy and not _payload(tidy[-1]):
+    while not in_code and tidy and not _payload(tidy[-1]):
         tidy.pop()
     return tidy
 
@@ -316,7 +320,7 @@ class _BlockConverter:
         """True when the declaration of name says at least what kind says."""
         declared = self.declared.get(name or "", "")
         if name == "return" and kind in ("void", "None"):
-            return declared in ("", "void")
+            return declared == "void"
         return bool(declared) and kind in (declared, declared.split("[")[0])
 
 
@@ -332,7 +336,15 @@ def _convert_block(
 
     converter = _BlockConverter(block, declared, newline)
     lines = iter(enumerate(block))
+    in_code = False
     for index, line in lines:
+        opened, closed = line.rfind("[codeblock"), line.rfind("[/codeblock")
+        was_in_code = in_code
+        if max(opened, closed) >= 0:
+            in_code = opened > closed
+        if was_in_code or _payload(line).startswith("[codeblock"):
+            converter.out.append(line)
+            continue
         match = _RE_TAG_PARTS.match(line.rstrip("\r\n"))
         if not match:
             converter.out.append(line)
@@ -345,12 +357,18 @@ def _convert_block(
         # A description may wrap onto the following lines, but a code block that
         # starts on its own line is not part of it
         for following in block[index:][1:]:
+            if "[codeblock" in text:
+                break
             if not _continues(following) or _payload(following).startswith(
                 "[codeblock"
             ):
                 break
             text = f"{text} {_payload(following)}".strip()
             original.append(next(lines)[1])
+            opened = following.rfind("[codeblock")
+            closed = following.rfind("[/codeblock")
+            if max(opened, closed) >= 0:
+                in_code = opened > closed
         if "[codeblock" in text:
             # Rewrapping would squash the code into one line
             converter.keep(original, "a code block starts inside the description")
@@ -378,7 +396,7 @@ def _member_types(view: List[str]) -> Dict[str, str]:
 
 def _declared_types(
     lines: List[str],
-    signatures: Dict[int, int],
+    signatures: Dict[int, Tuple[int, int]],
     target: Optional[int],
     members: Dict[str, str],
 ) -> Dict[str, str]:
@@ -388,9 +406,36 @@ def _declared_types(
     """
     if target not in signatures:
         return members
-    signature = " ".join(
-        map(str.strip, lines[target:][: signatures[target] - target + 1])
-    )
+    end, column = signatures[target]
+    parts = lines[target:end] + [lines[end][: column + 1]]
+    quote = ""
+    masked = []
+    for line in parts:
+        pos = 0
+        while pos < len(line):
+            char = line[pos]
+            if quote:
+                if char == "\\":
+                    masked.append("  ")
+                    pos += 2
+                elif line.startswith(quote, pos):
+                    masked.append(" " * len(quote))
+                    pos += len(quote)
+                    quote = ""
+                else:
+                    masked.append(" ")
+                    pos += 1
+            elif char == "#":
+                break
+            elif char in "\"'":
+                quote = char * 3 if line.startswith(char * 3, pos) else char
+                masked.append(" " * len(quote))
+                pos += len(quote)
+            else:
+                masked.append(char)
+                pos += 1
+        masked.append(" ")
+    signature = "".join(masked)
     types = dict(_RE_TYPED_PARAM.findall(signature))
     returned = _RE_RETURN_TYPE.search(signature)
     if returned:
@@ -402,9 +447,14 @@ def _convert_tags(source: str) -> Tuple[str, List[str]]:
     """Converts the Sphinx tags in every doc block of source."""
     lines = source.splitlines(keepends=True)
     newline = "\r\n" if "\r\n" in source else "\n"
-    signatures = {start: end for _, start, end in _functions(lines)}
-    bodies = {end + 1: start for start, end in signatures.items()}
     view = mask_strings(lines)
+    signatures = {
+        start: end
+        for start, line in enumerate(view)
+        if _RE_FUNC.match(line)
+        if (end := _scan_signature(lines, start, allow_inline=True)) is not None
+    }
+    bodies = {end + 1: start for _, start, end in _functions(lines)}
     members = _member_types(view)
     out: List[str] = []
     notes: List[str] = []

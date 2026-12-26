@@ -300,6 +300,41 @@ def test_code_block_inside_a_description_is_left_as_written(style, start):
     assert style.find_style_errors(migrated)
 
 
+def test_sphinx_tags_inside_code_block_are_not_rewritten(style):
+    """Code-block text stays verbatim, but the validator still reports tags."""
+    source = (
+        "## Example:\n"
+        "## [codeblock]\n"
+        "## :returns: foo\n"
+        "## :rtype: int\n"
+        "##\n"
+        "## [/codeblock]\n"
+        "## :returns: A value.\n"
+        "func value() -> int: return 1\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == source.replace("## :returns: A value.", "##\n## Returns a value.")
+    assert notes == []
+    assert [number for number, _ in style.find_style_errors(migrated)] == [3, 4]
+
+
+def test_inline_function_does_not_move_following_doc_block(style):
+    """Recognizing an inline signature does not make the next line its body."""
+    source = (
+        "## :rtype: int\n"
+        "func count() -> int: return 1\n"
+        "## Next member.\n"
+        "var next_value: int\n"
+    )
+
+    migrated, notes = migrate(style, source)
+
+    assert migrated == source.removeprefix("## :rtype: int\n")
+    assert notes == []
+
+
 @pytest.mark.parametrize(
     "field",
     [

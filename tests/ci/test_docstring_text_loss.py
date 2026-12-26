@@ -103,6 +103,13 @@ def test_both_blocks_are_compared_after_conversion(style):
     [
         "## :type value: String\nfunc _echo(value):\n\tpass\n",
         "## :rtype: String\nfunc _echo(value):\n\tpass\n",
+        "## :rtype: void\nfunc _stop():\n\tpass\n",
+        "## :rtype: None\nfunc value(): return 1\n",
+        '## :rtype: int\nfunc value(label: String = "-> int:") -> float:\n\treturn 1.0\n',
+        "## :rtype: int\nfunc value(\n\t# -> int:\n) -> float:\n\treturn 1.0\n",
+        '## :type fake: int\nfunc value(label: String = ", fake: int"):\n\tpass\n',
+        '## :rtype: int\nfunc value(label: String = "escaped \\" -> int:") -> float:\n\tpass\n',
+        "## :rtype: int\nfunc value() -> float: return '-> int:'\n",
         "## :type value: String\nfunc _echo(value := 1):\n\tpass\n",
         "## :type value: int\nfunc _echo(value: float):\n\tpass\n",
         "## :type ids: Array[int]\nfunc _echo(ids: Array):\n\tpass\n",
@@ -113,6 +120,13 @@ def test_both_blocks_are_compared_after_conversion(style):
     ids=[
         "untyped-param",
         "untyped-return",
+        "untyped-void",
+        "untyped-none-inline",
+        "return-in-string",
+        "return-in-comment",
+        "param-in-string",
+        "escaped-quote",
+        "return-in-inline-body",
         "inferred",
         "contradiction",
         "element-type",
@@ -131,14 +145,40 @@ def test_a_type_the_code_does_not_state_is_kept(style, source):
 @pytest.mark.parametrize(
     "source",
     [
+        "## :rtype: None\nfunc value(): return 1\n",
+        '## :rtype: int\nfunc value(label: String = "-> int:") -> float:\n\treturn 1.0\n',
+        "## :rtype: int\nfunc value(\n\t# -> int:\n) -> float:\n\treturn 1.0\n",
+    ],
+)
+def test_ambiguous_return_tags_are_kept_verbatim_and_reported(style, source):
+    """Unstated or misleading types require a manual decision."""
+    migrated, notes = style.migrate_doc_style(source)
+
+    assert migrate(style, source) == source
+    assert migrated == source
+    assert len(notes) == 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
         "## :type value: String\nfunc _echo(value: String):\n\tpass\n",
         "## :type ids: Array\nfunc _echo(ids: Array[int]):\n\tpass\n",
         "## :rtype: int\nfunc _count(\n\ta: int = 0\n) -> int:\n\tpass\n",
-        "## :rtype: void\nfunc _stop():\n\tpass\n",
+        "## :rtype: void\nfunc _stop() -> void:\n\tpass\n",
+        "## :rtype: int\nfunc count() -> int: return 1\n",
         "## :vartype panel: Panel\nclass_name Menu\n\n@onready var panel: Panel = $P\n",
         "func _echo(value: String):\n\t## :type value: String\n\tpass\n",
     ],
-    ids=["param", "base-type", "wrapped-return", "void", "member", "body-block"],
+    ids=[
+        "param",
+        "base-type",
+        "wrapped-return",
+        "void",
+        "inline-return",
+        "member",
+        "body-block",
+    ],
 )
 def test_a_type_the_code_states_is_removed(style, source):
     """Nothing is lost when the declaration already says it."""
