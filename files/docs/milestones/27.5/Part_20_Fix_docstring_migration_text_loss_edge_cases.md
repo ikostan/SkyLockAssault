@@ -64,11 +64,13 @@ Start with `.github/scripts/docstring_style.py` and the regression cases in
 - **Coordination and review**
   - Chose Copilot for the implementation and opened PR #1559.
   - Asked Claude for a review of the PR and had its two findings fixed before merge.
+  - Triaged Qodo's two findings and had them fixed.
 
 ### Bots / AI contributions
 
 - **@copilot-swe-agent**: the four fixes in `docstring_style.py`, their regression tests and the first version of this note.
 - **@claude (Opus 5.6)**: reviewed the PR, found that a lambda default's return type was read as the function's, and fixed it with three test cases; completed this note.
-- **@coderabbitai**: reported two further possible text-loss cases, not changed in this PR so far.
-- **@qodo-code-review**: reviewed the PR and found no issues.
+- **@claude (Sonnet 5.6)**: documented what the return type pattern expects and added a test for it.
+- **@coderabbitai**: found two further text-loss cases: code examples that differ only in indentation, and a dictionary default read as a parameter type.
+- **@qodo-code-review**: found the undocumented requirement of the return type pattern, and review status in this note that would go out of date.
 - **@deepsource-io**: applied Black formatting.
