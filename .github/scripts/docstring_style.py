@@ -40,7 +40,8 @@ _RE_PARAM_LINE = re.compile(r"^[ \t]*##[ \t]*\[param[ \t]+([A-Za-z_]\w*)\][ \t]*
 _TYPE = r"([A-Za-z_][\w.]*(?:\[[\w., \[\]]*\])?)"
 _RE_TYPE_NOTE = re.compile(rf"^{_TYPE}[ \t]+\((.+)\)\.?$")
 _RE_TYPED_PARAM = re.compile(rf"[(,]\s*(\w+)\s*:\s*{_TYPE}")
-# Anchored to the end, so a lambda default's return type is not read as the function's
+# Apply only to a signature cut at its closing ':', as _declared_types does. The
+# end anchor skips a lambda default's type but misses a full one-line function.
 _RE_RETURN_TYPE = re.compile(rf"->\s*{_TYPE}\s*:\s*$")
 _RE_TYPED_MEMBER = re.compile(
     rf"^(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?(?:var|const)\s+(\w+)\s*:\s*{_TYPE}"

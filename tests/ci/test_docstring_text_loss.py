@@ -192,3 +192,11 @@ def test_a_type_the_code_states_is_removed(style, source):
 
     assert "## :" not in migrated
     assert style.find_style_errors(migrated) == []
+
+
+def test_one_line_signature_is_cut_before_the_return_type_is_read(style):
+    """The return type regex is end-anchored, so the body must be cut off first."""
+    lines = ["func count() -> int: return 1\n"]
+    signatures = {0: style._scan_signature(lines, 0, allow_inline=True)}
+
+    assert style._declared_types(lines, signatures, 0, {}) == {"return": "int"}
