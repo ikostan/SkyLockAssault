@@ -7,7 +7,7 @@
 
 **Branch:** `copilot/fix-docstring-migration-edge-cases` → `main`
 
-**PR:** Pending
+**PR:** [#1559](https://github.com/ikostan/SkyLockAssault/pull/1559)
 
 **Resolves:**
 
@@ -26,6 +26,7 @@ inside a code block, and recognize declared types on one-line functions.
 
 - Keep `:rtype: void` and `:rtype: None` on untyped functions for manual review.
 - Ignore strings and comments when reading signature types, including on one-line functions.
+- Read the return type only from the end of the signature, so a lambda default's type is not mistaken for the function's.
 - Copy code-block lines unchanged; the validator continues to report Sphinx tags in them.
 - Add regression tests for text preservation, idempotence and unchanged docstring movement.
 
@@ -50,3 +51,24 @@ tests and benchmarks are not affected by these Python-only migration changes.
 
 Start with `.github/scripts/docstring_style.py` and the regression cases in
 `tests/ci/test_docstring_style.py` and `tests/ci/test_docstring_text_loss.py`.
+
+---
+
+## Contributors
+
+### Human contribution (@ikostan)
+
+- **Planning**
+  - Opened #1499 with the four failing inputs, the decisions, the limits and the acceptance criteria.
+  - Placed it in Milestone 27.5, blocked by #1368, and kept the docs bot fixes separate in #1500.
+- **Coordination and review**
+  - Chose Copilot for the implementation and opened PR #1559.
+  - Asked Claude for a review of the PR and had its two findings fixed before merge.
+
+### Bots / AI contributions
+
+- **@copilot-swe-agent**: the four fixes in `docstring_style.py`, their regression tests and the first version of this note.
+- **@claude (Opus 5.6)**: reviewed the PR, found that a lambda default's return type was read as the function's, and fixed it with three test cases; completed this note.
+- **@coderabbitai**: reported two further possible text-loss cases, not changed in this PR so far.
+- **@qodo-code-review**: reviewed the PR and found no issues.
+- **@deepsource-io**: applied Black formatting.
