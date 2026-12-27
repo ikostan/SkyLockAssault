@@ -40,11 +40,14 @@ def test_codeql_source_scans_python():
         for step in steps
         if step.get("uses", "").startswith("github/codeql-action/init@")
     )
-    analyze = next(
-        step
-        for step in steps
-        if step.get("uses", "").startswith("github/codeql-action/analyze@")
-    )
+    try:
+        analyze = next(
+            step
+            for step in steps
+            if step.get("uses", "").startswith("github/codeql-action/analyze@")
+        )
+    except StopIteration as exc:
+        raise AssertionError("CodeQL analyze step is missing") from exc
     assert steps.index(init) < steps.index(analyze)
     assert init["with"] == {
         "languages": "${{ matrix.language }}",
