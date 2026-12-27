@@ -186,6 +186,12 @@ def test_pck_warning_uses_recent_history_median(compare, tmp_path, capsys):
     assert row.startswith(f"| ⚠️ | {LABEL} | timing | 31,000,000 |"), row
 
 
+def test_medians_without_the_size_leave_the_row_out(web, tmp_path):
+    """Desktop runs have no pck_bytes, so their medians.md does not list it."""
+    web.write_reports(tmp_path, [{"saves": 1.0}], 0, "fresh")
+    assert LABEL not in (tmp_path / "medians.md").read_text(encoding="utf-8")
+
+
 def _fake_playwright():
     """
     Stand in for ``sync_playwright()``, so no browser is launched.
@@ -254,6 +260,8 @@ def test_pck_bytes_matches_the_file_size(web, monkeypatch, tmp_path, no_export):
     with (out / "runs.csv").open(newline="", encoding="utf-8") as handle:
         sizes = [float(row["pck_bytes"]) for row in csv.DictReader(handle)]
     assert sizes == [1234.0, 1234.0]
+    medians = (out / "medians.md").read_text(encoding="utf-8")
+    assert f"| {LABEL} | 1,234 | 1,234 | 1,234 |" in medians
 
 
 @pytest.mark.parametrize(

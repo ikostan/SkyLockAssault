@@ -419,7 +419,8 @@ any other files in the folder alone.
 
 `medians.md` also adds derived metrics: frames over 25 / 33.4 / 50 ms, the
 lowest FPS second, memory growth over the window, average object counts and the
-object-count growth across the reload loop.
+object-count growth across the reload loop. For web runs it also lists the
+`.pck` size.
 
 ## Reading the results
 
