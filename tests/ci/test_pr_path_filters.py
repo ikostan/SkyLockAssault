@@ -330,6 +330,9 @@ def test_game_and_benchmark_changes_run_the_benchmark(filters, path):
         "files/docs/Performance_Benchmark_Guide.md",
         "files/docs/milestones/27.5/note.md",
         "files/docs/images/diagram.png",
+        "files/docs/nested/media/demo.ogv",
+        "scenes/icon.svg",
+        "icon.png",
         ".github/workflows/yamllint.yml",
         ".github/workflows/lint_test_on_pull.yml",
         "tests/ci/test_pr_path_filters.py",
@@ -366,6 +369,11 @@ def test_asset_filter_has_exactly_its_patterns(filters):
     A wider pattern here would run the benchmark for changes that are not packed.
     """
     assert set(filters.get("game_assets", [])) == GAME_ASSET_PATTERNS
+
+
+def test_docs_exclusion_does_not_hide_sibling_asset_directories(filters):
+    """Exclude the docs directory itself without excluding paths sharing its prefix."""
+    assert _benchmark_runs(filters, "files/docs_assets/images/sprite.png")
 
 
 def test_detect_changes_exports_game_assets(workflow):

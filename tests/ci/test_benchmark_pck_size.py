@@ -158,6 +158,36 @@ def test_first_run_records_the_size_for_the_next(compare, tmp_path, capsys):
     assert "31,000,000" in row
 
 
+def test_pck_warning_uses_recent_history_median(compare, tmp_path, capsys):
+    """Use the last five runs and ignore pre-tracking rows within that window."""
+    baseline = tmp_path / "web.json"
+    baseline.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "baseline": {**COUNTS, "pck_bytes": 50_000_000},
+                "history": [
+                    {"metrics": {"pck_bytes": 100_000_000}},
+                    {"metrics": COUNTS},
+                    {"metrics": {"pck_bytes": 28_000_000}},
+                    {"metrics": {"pck_bytes": 30_000_000}},
+                    {"metrics": {"pck_bytes": 32_000_000}},
+                    {"metrics": {"pck_bytes": 80_000_000}},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    results = _write_runs(
+        tmp_path / "runs.csv", {**COUNTS, "pck_bytes": 32_000_001}
+    )
+
+    argv = ["--results", str(results), "--baseline", str(baseline), "--profile", "web"]
+    assert compare.main(argv) == 0
+    row = _size_row(capsys.readouterr().out)
+    assert row.startswith(f"| ⚠️ | {LABEL} | timing | 31,000,000 |"), row
+
+
 def _fake_playwright():
     """
     Stand in for ``sync_playwright()``, so no browser is launched.
@@ -228,14 +258,62 @@ def test_pck_bytes_matches_the_file_size(web, monkeypatch, tmp_path, no_export):
     assert sizes == [1234.0, 1234.0]
 
 
-def test_build_without_a_pck_is_reported(web, monkeypatch, tmp_path, capsys):
-    """--no-export on a folder with no index.pck stops with a reason."""
+@pytest.mark.parametrize(
+    ("filename", "as_directory"),
+    [
+        pytest.param("index.html", False, id="missing-html"),
+        pytest.param("index.pck", False, id="missing-pck"),
+        pytest.param("index.pck", True, id="pck-is-directory"),
+    ],
+)
+def test_incomplete_build_is_rejected_before_serving(
+    web, monkeypatch, tmp_path, capsys, filename, as_directory
+):
+    """A reused build needs both files before the server can start."""
     build_dir = tmp_path / "build"
     _write_build(build_dir, 1)
-    (build_dir / "index.pck").unlink()
+    (build_dir / filename).unlink()
+    if as_directory:
+        (build_dir / filename).mkdir()
     argv = ["run_web.py", "--no-export", "--build", str(build_dir)]
     monkeypatch.setattr(sys, "argv", [*argv, "--out", str(tmp_path / "out")])
-    _fake_run(web, monkeypatch)
+    monkeypatch.setattr(web, "serve", lambda _: pytest.fail("incomplete build was served"))
 
     assert web.main() == 1
     assert "No web build" in capsys.readouterr().out
+
+
+def test_partial_run_reports_size_for_valid_rows_only(web, monkeypatch, tmp_path):
+    """An invalid run still fails the benchmark, but valid rows keep their size."""
+    build_dir, out = tmp_path / "build", tmp_path / "out"
+    _write_build(build_dir, 17)
+    (build_dir / "index.wasm").write_bytes(b"x" * 128)
+    _fake_run(web, monkeypatch)
+    outcomes = iter([(True, "valid"), (False, "invalid"), (True, "valid")])
+    monkeypatch.setattr(web, "run_once", lambda *_args: next(outcomes))
+    monkeypatch.setattr(
+        web, "collect_metrics", lambda run_dir: {"run": run_dir.name, "saves": 1.0}
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_web.py",
+            "--no-export",
+            "--build",
+            str(build_dir),
+            "--out",
+            str(out),
+            "--runs",
+            "3",
+            "--keep-going",
+        ],
+    )
+
+    assert web.main() == 1
+    with (out / "runs.csv").open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [(row["run"], float(row["pck_bytes"])) for row in rows] == [
+        ("run_1", 17.0),
+        ("run_3", 17.0),
+    ]
