@@ -296,7 +296,7 @@ def test_partial_run_reports_size_for_valid_rows_only(web, monkeypatch, tmp_path
         try:
             return next(outcomes)
         except StopIteration:
-            pytest.fail("benchmark ran more than three times")
+            return pytest.fail("benchmark ran more than three times")
 
     monkeypatch.setattr(web, "run_once", fake_run_once)
     monkeypatch.setattr(
