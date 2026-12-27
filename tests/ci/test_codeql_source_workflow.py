@@ -35,11 +35,14 @@ def test_codeql_source_scans_python():
         "build-mode": ["none"],
     }
     steps = job["steps"]
-    init = next(
-        step
-        for step in steps
-        if step.get("uses", "").startswith("github/codeql-action/init@")
-    )
+    try:
+        init = next(
+            step
+            for step in steps
+            if step.get("uses", "").startswith("github/codeql-action/init@")
+        )
+    except StopIteration as exc:
+        raise AssertionError("CodeQL initialization step is missing") from exc
     analyze = next(
         step
         for step in steps
