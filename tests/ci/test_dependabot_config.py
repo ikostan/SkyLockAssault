@@ -19,6 +19,7 @@ REQUIREMENTS_FILES = (
 
 
 def _config() -> dict[str, Any]:
+    """Load the repository's Dependabot configuration."""
     return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 
 
