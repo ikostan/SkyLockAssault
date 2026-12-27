@@ -70,6 +70,8 @@ Counted or checked once:
 - **Settings saves.** Changes to persisted settings (`Globals.persisted_schema`
   keys) during the measured window; each one is a full encrypted save.
 - **Fuel, ammo and speed at the end.** Validity check.
+- **Web `.pck` size** (`pck_bytes`, web only). The size of `index.pck` in the
+  build folder, the same for every run of one build.
 
 ### Validity
 
@@ -545,7 +547,8 @@ benchmark 3 times.
   the Ubuntu 24.04 tests pass. None of the three jobs blocks the release or deploy
   jobs.
 - **Pull requests** (`lint_test_on_pull.yml`): runs when a PR changes game code
-  (`.gd`, `.tscn` or `.tres` files outside `test/`, or `project.godot`),
+  (`.gd`, `.tscn` or `.tres` files outside `test/`, or `project.godot`), game
+  assets (anything under `assets/` or `files/`, except `files/docs/`),
   anything under `test/benchmark/`, `benchmark.yml` or `export_presets.cfg`. It
   compares with the same baselines but only reports: a worse count shows ❌ in
   the table without failing the PR. It uploads its results artifacts but does not
@@ -566,6 +569,11 @@ What it checks (medians of the runs):
   below).
 - **Timings** (frame p95, dropped frames, process and physics time, memory
   growth). Shared runners are noisy, so these only **warn**.
+- **Web `.pck` size.** Listed in the table as a timing, so it only **warns**:
+  ⚠️ when it is more than 1 MB (1,000,000 bytes) over the baseline, 🟢 when it
+  is more than 1 MB under. No `benchmark-accept` label is needed. Because the
+  baseline is a median of recent runs, slow growth in small steps mostly does
+  not warn.
 
 Count tolerances (how much worse is allowed):
 
@@ -624,8 +632,9 @@ The reasoning is in
 
 ### Pull request runs
 
-A PR that touches game code or the benchmark gets both tables, compared with the
-current baselines. Read them before merging: a ❌ there will fail the gate on
+A PR that touches game code, game assets or the benchmark gets both tables,
+compared with the current baselines. Read them before merging: a ❌ there
+will fail the gate on
 `main` unless it is fixed or accepted. Timing and web object warnings do not need
 an accept.
 

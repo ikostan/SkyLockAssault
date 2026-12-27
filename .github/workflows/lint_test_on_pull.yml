@@ -43,6 +43,8 @@ jobs:
       web_shell: "${{ steps.filter.outputs.web_shell }}"
       # The benchmark's own files. gdscript excludes test/**, so it can't see them.
       benchmark: "${{ steps.filter.outputs.benchmark }}"
+      # Art, sound and video. Only the benchmark reads it, for the .pck size (#649).
+      game_assets: "${{ steps.filter.outputs.game_assets }}"
     steps:
       - name: "Checkout Code"
         uses: "actions/checkout@v7.0.1"
@@ -110,6 +112,10 @@ jobs:
               - 'test/benchmark/**'
               - '.github/workflows/benchmark.yml'
               - 'export_presets.cfg'  # Holds the Web_benchmark preset
+            game_assets:            # Packed into the .pck
+              - 'assets/**'
+              - 'files/**'
+              - '!files/docs/**'
 
   # Docs contract on the PR that changes the file (#1286). Before this, only the docs bot
   # ran the validator, so a broken docstring reached main and waited for the bot to
@@ -348,7 +354,8 @@ jobs:
         always() &&
         (
           needs.detect-changes.outputs.gdscript == 'true' ||
-          needs.detect-changes.outputs.benchmark == 'true'
+          needs.detect-changes.outputs.benchmark == 'true' ||
+          needs.detect-changes.outputs.game_assets == 'true'
         ) &&
         needs.gdlint.result != 'failure' &&
         needs.readmelint.result != 'failure' &&

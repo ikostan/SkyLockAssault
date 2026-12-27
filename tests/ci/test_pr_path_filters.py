@@ -25,8 +25,10 @@ The same mechanism keeps CI infrastructure tests out of the browser suite:
 
 The benchmark runs on PRs too, report-only (#1112). It needs game changes, which
 ``gdscript`` catches, and its own files, which ``gdscript`` excludes with the rest
-of ``test/``, so a ``benchmark`` filter adds those. Nothing may wait on that job,
-and it must stay read-only.
+of ``test/``, so a ``benchmark`` filter adds those. It also tracks the ``.pck``
+size (#649), so a ``game_assets`` filter runs it for art, sound and video
+changes, leaving out ``files/docs/``. Nothing may wait on that job, and it must
+stay read-only.
 """
 
 import pathlib
@@ -47,7 +49,7 @@ GAME_PATTERNS = {"**/*.gd", "**/*.tscn", "**/*.tres", "project.godot"}
 GODOT_TESTS_TRIGGER = "needs.detect-changes.outputs.godot_tests == 'true'"
 """The exact clause that must enable the unit-test jobs for test-only PRs."""
 
-FILTERS_WITH_EXCLUDES = ["gdscript", "python_tests"]
+FILTERS_WITH_EXCLUDES = ["game_assets", "gdscript", "python_tests"]
 """The only filters allowed to carry ``!`` patterns (sorted)."""
 
 BENCHMARK_PATTERNS = {
@@ -57,6 +59,9 @@ BENCHMARK_PATTERNS = {
 }
 """The benchmark's own files, which must run it even with no game change."""
 
+GAME_ASSET_PATTERNS = {"assets/**", "files/**", "!files/docs/**"}
+"""The art, sound and video folders, which must run the benchmark (#649)."""
+
 WEB_SHELL_PATTERNS = {"*.html", "export_presets.cfg"}
 """The web pages and presets that must run the browser tests on their own (#1189)."""
 
@@ -65,7 +70,8 @@ BROWSER_TRIGGERS = ["gdscript", "python_tests", "browser_workflow", "web_shell"]
 
 BENCHMARK_CONDITION = (
     "${{ always() && ( needs.detect-changes.outputs.gdscript == 'true' || "
-    "needs.detect-changes.outputs.benchmark == 'true' ) && "
+    "needs.detect-changes.outputs.benchmark == 'true' || "
+    "needs.detect-changes.outputs.game_assets == 'true' ) && "
     "needs.gdlint.result != 'failure' && "
     "needs.readmelint.result != 'failure' && "
     "needs.yamllint.result != 'failure' && "
@@ -216,9 +222,10 @@ def test_only_expected_filters_use_exclude_patterns(filters):
     """
     No other filter may carry a ``!`` pattern by accident.
 
-    ``some-with-excludes`` applies to every filter in the step. Only ``gdscript``
-    and ``python_tests`` need an exclusion; a new ``!`` pattern elsewhere should
-    be a deliberate change that updates ``FILTERS_WITH_EXCLUDES``.
+    ``some-with-excludes`` applies to every filter in the step. Only
+    ``game_assets``, ``gdscript`` and ``python_tests`` need an exclusion; a new
+    ``!`` pattern elsewhere should be a deliberate change that updates
+    ``FILTERS_WITH_EXCLUDES``.
     """
     with_excludes = sorted(
         name
@@ -282,9 +289,12 @@ def _benchmark_runs(filters, path):
         path: The changed file's path.
 
     Returns:
-        bool: True if either filter the job's condition reads matches.
+        bool: True if any filter the job's condition reads matches.
     """
-    return _matches(filters["gdscript"], path) or _matches(filters["benchmark"], path)
+    return any(
+        _matches(filters[name], path)
+        for name in ("gdscript", "benchmark", "game_assets")
+    )
 
 
 @pytest.mark.parametrize(
@@ -300,10 +310,14 @@ def _benchmark_runs(filters, path):
         "test/benchmark/compare.py",
         ".github/workflows/benchmark.yml",
         "export_presets.cfg",
+        "assets/explosion.png",
+        "files/sounds/sfx/explosion.wav",
+        "files/video/intro.ogv",
+        "files/sprite/enemy.png",
     ],
 )
 def test_game_and_benchmark_changes_run_the_benchmark(filters, path):
-    """Game code, resources and the benchmark's own files run both jobs."""
+    """Game code, resources, assets and the benchmark's own files run both jobs."""
     assert _benchmark_runs(filters, path), f"{path} must run the benchmark"
 
 
@@ -312,6 +326,8 @@ def test_game_and_benchmark_changes_run_the_benchmark(filters, path):
     [
         "README.md",
         "files/docs/Performance_Benchmark_Guide.md",
+        "files/docs/milestones/27.5/note.md",
+        "files/docs/images/diagram.png",
         ".github/workflows/yamllint.yml",
         ".github/workflows/lint_test_on_pull.yml",
         "tests/ci/test_pr_path_filters.py",
@@ -341,9 +357,32 @@ def test_detect_changes_exports_benchmark(workflow):
     assert outputs.get("benchmark") == "${{ steps.filter.outputs.benchmark }}"
 
 
+def test_asset_filter_has_exactly_its_patterns(filters):
+    """
+    The asset filter must list the asset folders and leave ``files/docs/`` out.
+
+    A wider pattern here would run the benchmark for changes that are not packed.
+    """
+    assert set(filters.get("game_assets", [])) == GAME_ASSET_PATTERNS
+
+
+def test_detect_changes_exports_game_assets(workflow):
+    """``detect-changes`` must expose ``game_assets`` to the job that reads it."""
+    outputs = workflow["jobs"]["detect-changes"]["outputs"]
+    assert outputs.get("game_assets") == "${{ steps.filter.outputs.game_assets }}"
+
+
+@pytest.mark.parametrize(
+    "job_id", ["gdlint", "gdunit4_tests", "gut_tests", "browser_tests"]
+)
+def test_only_the_benchmark_reads_the_asset_filter(workflow, job_id):
+    """An asset change alone must not start the lint, unit or browser jobs."""
+    assert "game_assets" not in _job_if(workflow, job_id)
+
+
 def test_benchmark_job_calls_the_workflow_on_either_filter(workflow):
     """
-    The job must call ``benchmark.yml`` when either filter matches.
+    The job must call ``benchmark.yml`` when any of its filters matches.
 
     Compares the whole condition: an ``&&`` between the filters would skip game-only
     and benchmark-only PRs, and an ``always()`` outside the check on them would run

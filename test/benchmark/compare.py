@@ -13,6 +13,8 @@ metric across the runs and compares it with the baseline file:
 - Timing metrics (frame times) are noisy on shared CI runners. Getting
   clearly worse is only a WARNING. They are compared with the median of the
   passing runs in the file's history, as are the warn-only counts.
+- The web .pck size is judged like a timing metric: growing by more than 1 MB
+  is only a WARNING (#649).
 
 Usage:
 
@@ -95,7 +97,7 @@ class CountRule:
 
 @dataclass(frozen=True)
 class TimingRule:
-    """A noisy metric: worse by more than `ratio` and `min_abs` is a warning."""
+    """A warn-only metric: worse by more than `ratio` and `min_abs` warns."""
 
     key: str
     label: str
@@ -141,6 +143,8 @@ TIMING_RULES = [
     TimingRule("proc_worst_avg_ms", "Process, worst/s avg (ms)", 1.5, 0.5),
     TimingRule("phys_worst_avg_ms", "Physics, worst/s avg (ms)", 1.5, 0.5),
     TimingRule("mem_static_growth", "MEMORY_STATIC growth (bytes)", 1.5, 100_000),
+    # Web only: run_web.py adds the column. Ratio 1.0 leaves the 1 MB step to decide.
+    TimingRule("pck_bytes", "Web .pck size (bytes)", 1.0, 1_000_000),
 ]
 
 OK, BETTER, WARN, FAIL, NEW = "ok", "better", "warn", "fail", "new"

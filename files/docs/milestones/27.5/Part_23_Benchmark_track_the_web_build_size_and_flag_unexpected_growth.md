@@ -1,0 +1,65 @@
+<!-- markdownlint-disable MD001 MD036 MD013 MD033 table-column-style -->
+# Benchmark: track the web build size and flag unexpected growth
+
+## PR Summary
+
+**Title:** Benchmark track the web build size and flag unexpected growth  
+**PR:** not opened yet  
+**Branch:** `benchmark-track-the-web-build-size-and-flag-unexpected-growth` → `main`  
+**Author:** @ikostan  
+**Resolves:**
+
+- [#649 – [TASK] Benchmark: track the web build size and flag unexpected growth](https://github.com/ikostan/SkyLockAssault/issues/649)
+
+**Milestone:** Milestone 27.5: Separate test-only web code from production builds  
+**Labels:** `web`, `performance`, `CI/CD`
+
+### Purpose
+
+Players download the whole web build before they can play, and nothing tracked its size. The CI benchmark now records the size of `index.pck` and warns when it jumps by more than 1 MB. It never fails a job. It also runs on PRs that only change game assets.
+
+---
+
+## Key Changes
+
+- **`test/benchmark/run_web.py`:** adds `pck_bytes` to every valid run, with and without `--no-export`. A build folder without `index.pck` stops with the "No web build" message.
+- **`test/benchmark/compare.py`:** new warn-only rule `pck_bytes` in `TIMING_RULES`.
+- **`.github/workflows/lint_test_on_pull.yml`:** new `game_assets` path filter (`assets/**`, `files/**`, not `files/docs/**`), read only by the `benchmark` job.
+- **`.github/workflows/benchmark.yml`:** header comment only.
+- **`files/docs/Performance_Benchmark_Guide.md`:** describes the size metric and when asset changes run the benchmark.
+
+### Tests
+
+- **New `tests/ci/test_benchmark_pck_size.py`:** the 1 MB limit in both directions, results without the column, the first recorded run, the size written with and without `--no-export`, and a build with no `.pck`.
+- **`tests/ci/test_pr_path_filters.py`:** asset changes run the benchmark, `files/docs/` changes don't, and no other job reads the asset filter. No case removed.
+
+---
+
+## Design Decisions
+
+- **Warning only.** itch.io's limits are far above today's build, so what matters is download time and files added by mistake.
+- **Compared with the median of the last 5 `main` runs**, so only jumps warn.
+- **`.pck` only.** The `.wasm` changes only with the Godot version or export template.
+
+---
+
+## Verification
+
+| State | Result |
+|---|---|
+| Local, `tests/ci` subset (benchmark, path filters, docstrings, runner pinning, gdUnit4 workflow) | 749 passed (726 before the change) |
+| GUT, gdUnit4, Playwright | Not run: no game code changed |
+| Web export | Not run locally |
+
+**Still to do by hand** (#649): after one `main` run has recorded the size, open a throwaway PR that adds an image growing the `.pck` by more than 1 MB. The benchmark should run, show ⚠️ for the size and stay green.
+
+---
+
+## Contributors
+
+### Human contribution (@ikostan)
+
+- **Planning:** rewrote #649 from a feature request into this task, with its scope, decisions, out-of-scope list, test list and acceptance criteria.
+- **Coordination:** placed it in Milestone 27.5 and created the branch.
+
+### Bots / AI contributions

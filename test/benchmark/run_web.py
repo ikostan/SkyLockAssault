@@ -12,6 +12,8 @@ One command does everything:
 4. Collects the "BENCH,..." console lines, writes the same CSV files as the
    desktop runner and the same runs.csv and medians.md.
 
+The size of the build's index.pck goes into runs.csv as pck_bytes (#649).
+
 Usage (from the project folder, with the project .venv active):
 
     python test/benchmark/run_web.py --godot <path to Godot console exe>
@@ -57,6 +59,7 @@ from run_desktop import (  # noqa: E402  (sibling script, not a package)
 )
 
 PRESET = "Web_benchmark"
+BUILD_FILES = ("index.html", "index.pck")
 DEFAULT_BUILD_DIR = PROJECT_ROOT / "export" / "web_benchmark"
 EXPORT_TIMEOUT_S = 600
 RUN_TIMEOUT_S = 300
@@ -279,6 +282,14 @@ def run_once(browser: Browser, url: str, run_dir: Path) -> tuple[bool, str]:
     return True, "valid"
 
 
+def add_pck_size(
+    results: list[dict[str, float | str]], build_dir: Path
+) -> list[dict[str, float | str]]:
+    """Return the runs with the size of the build's index.pck as pck_bytes."""
+    size = float((build_dir / "index.pck").stat().st_size)
+    return [{**row, "pck_bytes": size} for row in results]
+
+
 def main() -> int:
     """Export, serve and run the web benchmark N times, then write reports."""
     args = parse_args()
@@ -300,7 +311,7 @@ def main() -> int:
         print(f"Exporting {PRESET} (debug)...", flush=True)
         if not export_build(godot, build_dir, out):
             return 1
-    if not (build_dir / "index.html").is_file():
+    if not all((build_dir / name).is_file() for name in BUILD_FILES):
         print(f"No web build in {build_dir}; run without --no-export first.")
         return 1
 
@@ -333,7 +344,13 @@ def main() -> int:
         print("No valid runs; nothing to report.")
         return 1
     start = "fresh browser context (no saved settings) for every run"
-    write_reports(out, results, invalid, start, title=f"web, {mode}")
+    write_reports(
+        out,
+        add_pck_size(results, build_dir),
+        invalid,
+        start,
+        title=f"web, {mode}",
+    )
     print(f"Wrote {out / 'runs.csv'} and {out / 'medians.md'}")
     if invalid:
         print("At least one run was invalid; do not use these numbers as the baseline.")
