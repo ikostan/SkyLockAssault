@@ -13,7 +13,7 @@ MarkupSafe==3.0.4
 packaging==26.4
 playwright==1.66.1
 pluggy==1.7.0
-pyee==16.1.0
+pyee==16.1.1
 Pygments==2.21.0
 pytest==9.2.0
 pytest-asyncio==1.5.0
