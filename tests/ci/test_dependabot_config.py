@@ -23,6 +23,7 @@ def _config() -> dict[str, Any]:
 
 
 def _dependency_is_used(ecosystem: str, dependency_name: str) -> bool:
+    """Check whether a dependency is directly used in its ecosystem."""
     if ecosystem == "github-actions":
         pattern = re.compile(rf"\buses:\s*{re.escape(dependency_name)}@")
         return any(
