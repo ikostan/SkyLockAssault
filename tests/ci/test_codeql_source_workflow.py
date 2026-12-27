@@ -56,6 +56,7 @@ def test_codeql_source_scans_python():
 
 
 def test_codeql_source_config_paths():
+    """Verify the configured CodeQL scan paths and exclusion."""
     config = load(CONFIG)
     assert set(config["paths"]) == {
         ".github/scripts",
