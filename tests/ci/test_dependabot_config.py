@@ -103,9 +103,12 @@ def test_ubuntu_stays_on_24_04() -> None:
         for entry in _config()["updates"]
         if entry["package-ecosystem"] == "docker"
     )
-    ubuntu_ignore = next(
-        item for item in docker["ignore"] if item["dependency-name"] == "ubuntu"
-    )
+    try:
+        ubuntu_ignore = next(
+            item for item in docker["ignore"] if item["dependency-name"] == "ubuntu"
+        )
+    except StopIteration as exc:
+        raise AssertionError("Ubuntu ignore rule is missing") from exc
     assert set(ubuntu_ignore["update-types"]) == {
         "version-update:semver-major",
         "version-update:semver-minor",
