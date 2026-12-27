@@ -19,6 +19,7 @@ def load(path):
 
 
 def test_codeql_source_triggers():
+    """Verify the CodeQL workflow triggers on main branches and a schedule."""
     workflow = load(WORKFLOW)
     triggers = workflow.get("on", workflow.get(True))
     assert set(triggers) == {"push", "pull_request", "schedule"}
