@@ -90,6 +90,7 @@ REPORT_METRICS = [
     ("saves", "Settings saves in 60 s"),
     ("reload_orphans_max", "Reload loop: orphans max"),
     ("reload_object_growth", "Reload loop: OBJECT_COUNT growth over 10 cycles"),
+    ("pck_bytes", "Web .pck size (bytes)"),  # Web runs only (run_web.py).
     ("fuel_end", "Fuel left (validity)"),
     ("ammo_end", "Ammo left (validity)"),
 ]
