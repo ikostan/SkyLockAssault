@@ -292,6 +292,7 @@ def test_partial_run_reports_size_for_valid_rows_only(web, monkeypatch, tmp_path
     outcomes = iter([(True, "valid"), (False, "invalid"), (True, "valid")])
 
     def fake_run_once(*_args):
+        """Return the next simulated benchmark outcome."""
         try:
             return next(outcomes)
         except StopIteration:
