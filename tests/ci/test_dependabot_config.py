@@ -3,10 +3,13 @@
 
 """Regression tests for the repository's Dependabot configuration."""
 
+import codecs
 import pathlib
 import re
+from collections import Counter
 from typing import Any
 
+import pytest
 import yaml
 
 CONFIG = pathlib.Path(".github/dependabot.yml")
@@ -97,6 +100,36 @@ def test_every_ecosystem_has_a_cooldown() -> None:
         assert entry["cooldown"]["default-days"] >= 7
 
 
+def test_each_dependabot_target_is_configured_once() -> None:
+    """Catch duplicate entries that the ecosystem coverage sets would hide."""
+    target_counts = Counter(
+        (entry["package-ecosystem"], entry["directory"])
+        for entry in _config()["updates"]
+        if entry["package-ecosystem"] in {"github-actions", "pip", "docker"}
+    )
+    duplicates = {target: count for target, count in target_counts.items() if count > 1}
+    assert not duplicates, f"Duplicate Dependabot targets: {duplicates}"
+
+
+@pytest.mark.parametrize("directory", ("/", "/.github/scripts"))
+def test_pip_groups_apply_to_version_updates(directory: str) -> None:
+    """Keep routine pip updates grouped separately from security updates."""
+    (entry,) = (
+        entry
+        for entry in _config()["updates"]
+        if entry["package-ecosystem"] == "pip" and entry["directory"] == directory
+    )
+    group = entry["groups"]["pip-minor-patch"]
+    assert group.get("applies-to", "version-updates") == "version-updates"
+
+
+def test_root_requirements_has_no_encoding_markers() -> None:
+    """Keep the root manifest free of a BOM and UTF-16 NUL bytes."""
+    manifest = REQUIREMENTS_FILES[0].read_bytes()
+    assert not manifest.startswith(codecs.BOM_UTF8), "Unexpected UTF-8 BOM"
+    assert b"\x00" not in manifest, "Unexpected NUL byte in the requirements manifest"
+
+
 def test_ubuntu_stays_on_24_04() -> None:
     """Ignore Ubuntu major/minor updates and pin the current image by digest."""
     try:
@@ -109,14 +142,12 @@ def test_ubuntu_stays_on_24_04() -> None:
         raise AssertionError(
             "Docker ecosystem is missing from Dependabot configuration"
         ) from exc
-    try:
-        ubuntu_ignore = next(
-            item
-            for item in docker.get("ignore", [])
-            if item["dependency-name"] == "ubuntu"
-        )
-    except StopIteration as exc:
-        raise AssertionError("Ubuntu ignore rule is missing") from exc
+    ubuntu_ignores = [
+        item for item in docker.get("ignore", []) if item["dependency-name"] == "ubuntu"
+    ]
+    assert len(ubuntu_ignores) == 1, "Expected one Ubuntu ignore rule"
+    (ubuntu_ignore,) = ubuntu_ignores
+    assert "versions" not in ubuntu_ignore, "Ubuntu digest refreshes must stay eligible"
     assert set(ubuntu_ignore["update-types"]) == {
         "version-update:semver-major",
         "version-update:semver-minor",
