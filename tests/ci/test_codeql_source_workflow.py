@@ -18,6 +18,16 @@ def load(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def find_step(steps, action):
+    """Return the first step that uses the given action, or fail the test."""
+    try:
+        return next(
+            step for step in steps if step.get("uses", "").startswith(f"{action}@")
+        )
+    except StopIteration as exc:
+        raise AssertionError(f"Missing {action} step") from exc
+
+
 def test_codeql_source_triggers():
     """Verify the CodeQL workflow triggers on main branches and a schedule."""
     workflow = load(WORKFLOW)
@@ -37,22 +47,8 @@ def test_codeql_source_scans_python():
         "build-mode": ["none"],
     }
     steps = job["steps"]
-    try:
-        init = next(
-            step
-            for step in steps
-            if step.get("uses", "").startswith("github/codeql-action/init@")
-        )
-    except StopIteration as exc:
-        raise AssertionError("CodeQL initialization step is missing") from exc
-    try:
-        analyze = next(
-            step
-            for step in steps
-            if step.get("uses", "").startswith("github/codeql-action/analyze@")
-        )
-    except StopIteration as exc:
-        raise AssertionError("CodeQL analyze step is missing") from exc
+    init = find_step(steps, "github/codeql-action/init")
+    analyze = find_step(steps, "github/codeql-action/analyze")
     assert steps.index(init) < steps.index(analyze)
     assert init["with"] == {
         "languages": "${{ matrix.language }}",
@@ -72,7 +68,7 @@ def test_codeql_source_config_paths():
         "test/benchmark",
         "workspace",
     }
-    assert "obsolete" in config["paths-ignore"]
+    assert config["paths-ignore"] == ["obsolete"]
 
 
 def test_codeql_source_is_pinned_and_least_privilege():
@@ -92,12 +88,5 @@ def test_codeql_source_is_pinned_and_least_privilege():
         for step in steps
         if "uses" in step
     )
-    try:
-        checkout = next(
-            step
-            for step in steps
-            if step.get("uses", "").startswith("actions/checkout@")
-        )
-    except StopIteration as exc:
-        raise AssertionError("Missing checkout step") from exc
+    checkout = find_step(steps, "actions/checkout")
     assert checkout["with"] == {"persist-credentials": False}
