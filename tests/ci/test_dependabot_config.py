@@ -29,7 +29,10 @@ def _config() -> dict[str, Any]:
 def _dependency_is_used(ecosystem: str, dependency_name: str) -> bool:
     """Check whether a dependency is directly used in its ecosystem."""
     if ecosystem == "github-actions":
-        pattern = re.compile(rf"\buses:\s*{re.escape(dependency_name)}@")
+        pattern = re.compile(
+            rf"""^[\s-]*uses:\s*["']?{re.escape(dependency_name)}(?:/[^@\s"']+)?@""",
+            re.MULTILINE,
+        )
         return any(
             pattern.search(path.read_text(encoding="utf-8"))
             for path in WORKFLOW_DIR.glob("*.yml")
