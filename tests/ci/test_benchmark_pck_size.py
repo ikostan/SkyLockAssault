@@ -178,9 +178,7 @@ def test_pck_warning_uses_recent_history_median(compare, tmp_path, capsys):
         ),
         encoding="utf-8",
     )
-    results = _write_runs(
-        tmp_path / "runs.csv", {**COUNTS, "pck_bytes": 32_000_001}
-    )
+    results = _write_runs(tmp_path / "runs.csv", {**COUNTS, "pck_bytes": 32_000_001})
 
     argv = ["--results", str(results), "--baseline", str(baseline), "--profile", "web"]
     assert compare.main(argv) == 0
@@ -277,7 +275,9 @@ def test_incomplete_build_is_rejected_before_serving(
         (build_dir / filename).mkdir()
     argv = ["run_web.py", "--no-export", "--build", str(build_dir)]
     monkeypatch.setattr(sys, "argv", [*argv, "--out", str(tmp_path / "out")])
-    monkeypatch.setattr(web, "serve", lambda _: pytest.fail("incomplete build was served"))
+    monkeypatch.setattr(
+        web, "serve", lambda _: pytest.fail("incomplete build was served")
+    )
 
     assert web.main() == 1
     assert "No web build" in capsys.readouterr().out
