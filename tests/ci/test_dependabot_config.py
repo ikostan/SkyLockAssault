@@ -88,8 +88,7 @@ def test_dependabot_covers_all_ecosystems() -> None:
         path.read_text(encoding="utf-8")
 
     for entry in entries:
-        if entry["package-ecosystem"] in ("pip", "docker"):
-            assert entry["schedule"]["interval"] == "weekly"
+        assert entry["schedule"]["interval"] == "weekly"
         if entry["package-ecosystem"] == "pip":
             assert entry["groups"]["pip-minor-patch"]["update-types"] == [
                 "minor",
