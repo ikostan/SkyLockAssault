@@ -555,3 +555,9 @@ def test_pr_docs_check_passes_with_no_changes(pr_repo, pr_docs_job, tmp_path):
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
     assert "No changed GDScript files in the documented subtrees." in output
+
+
+def test_generator_step_stays_on_the_v1beta_gemini_api(steps):
+    """google-genai 3.x defaults to v1, so the generator step must ask for v1beta."""
+    env = steps["Generate & Inject GDScript Docstrings"]["env"]
+    assert env["GOOGLE_GENAI_API_VERSION"] == "v1beta"
