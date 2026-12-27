@@ -290,7 +290,14 @@ def test_partial_run_reports_size_for_valid_rows_only(web, monkeypatch, tmp_path
     (build_dir / "index.wasm").write_bytes(b"x" * 128)
     _fake_run(web, monkeypatch)
     outcomes = iter([(True, "valid"), (False, "invalid"), (True, "valid")])
-    monkeypatch.setattr(web, "run_once", lambda *_args: next(outcomes))
+
+    def fake_run_once(*_args):
+        try:
+            return next(outcomes)
+        except StopIteration:
+            pytest.fail("benchmark ran more than three times")
+
+    monkeypatch.setattr(web, "run_once", fake_run_once)
     monkeypatch.setattr(
         web, "collect_metrics", lambda run_dir: {"run": run_dir.name, "saves": 1.0}
     )
