@@ -98,7 +98,9 @@ def test_every_ecosystem_has_a_cooldown() -> None:
 def test_ubuntu_stays_on_24_04() -> None:
     """Ignore Ubuntu major/minor updates and pin the current image by digest."""
     docker = next(
-        entry for entry in _config()["updates"] if entry["package-ecosystem"] == "docker"
+        entry
+        for entry in _config()["updates"]
+        if entry["package-ecosystem"] == "docker"
     )
     ubuntu_ignore = next(
         item for item in docker["ignore"] if item["dependency-name"] == "ubuntu"
@@ -125,6 +127,6 @@ def test_no_stale_ignores() -> None:
         ecosystem = entry["package-ecosystem"]
         for ignored in entry.get("ignore", []):
             name = ignored["dependency-name"]
-            assert _dependency_is_used(ecosystem, name), (
-                f"Ignore rule for unused {ecosystem} dependency {name!r}"
-            )
+            assert _dependency_is_used(
+                ecosystem, name
+            ), f"Ignore rule for unused {ecosystem} dependency {name!r}"
