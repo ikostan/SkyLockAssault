@@ -548,11 +548,12 @@ benchmark 3 times.
   jobs.
 - **Pull requests** (`lint_test_on_pull.yml`): runs when a PR changes game code
   (`.gd`, `.tscn` or `.tres` files outside `test/`, or `project.godot`), game
-  assets (anything under `assets/` or `files/`, except `files/docs/`),
-  anything under `test/benchmark/`, `benchmark.yml` or `export_presets.cfg`. It
-  compares with the same baselines but only reports: a worse count shows ❌ in
-  the table without failing the PR. It uploads its results artifacts but does not
-  update `benchmark-baselines`. A PR job still fails if it could not measure or
+  assets (anything under `assets/` or `files/`, except `files/docs/`, and the
+  project icon `icon.svg` or its `.import` file), anything under
+  `test/benchmark/`, `benchmark.yml` or `export_presets.cfg`. It compares with
+  the same baselines but only reports: a worse count shows ❌ in the table
+  without failing the PR. It uploads its results artifacts but does not update
+  `benchmark-baselines`. A PR job still fails if it could not measure or
   compare.
 
 The web job installs only the web export templates (checked against the

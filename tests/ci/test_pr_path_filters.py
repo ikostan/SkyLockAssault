@@ -26,9 +26,9 @@ The same mechanism keeps CI infrastructure tests out of the browser suite:
 The benchmark runs on PRs too, report-only (#1112). It needs game changes, which
 ``gdscript`` catches, and its own files, which ``gdscript`` excludes with the rest
 of ``test/``, so a ``benchmark`` filter adds those. It also tracks the ``.pck``
-size (#649), so a ``game_assets`` filter runs it for art, sound and video
-changes, leaving out ``files/docs/``. Nothing may wait on that job, and it must
-stay read-only.
+size (#649), so a ``game_assets`` filter runs it for art, sound, video and
+project icon changes, leaving out ``files/docs/``. Nothing may wait on that job,
+and it must stay read-only.
 """
 
 import pathlib
@@ -59,8 +59,8 @@ BENCHMARK_PATTERNS = {
 }
 """The benchmark's own files, which must run it even with no game change."""
 
-GAME_ASSET_PATTERNS = {"assets/**", "files/**", "!files/docs/**"}
-"""The art, sound and video folders, which must run the benchmark (#649)."""
+GAME_ASSET_PATTERNS = {"assets/**", "files/**", "!files/docs/**", "icon.svg*"}
+"""The asset folders and the root-level icon, which must run the benchmark (#649)."""
 
 WEB_SHELL_PATTERNS = {"*.html", "export_presets.cfg"}
 """The web pages and presets that must run the browser tests on their own (#1189)."""
@@ -314,6 +314,8 @@ def _benchmark_runs(filters, path):
         "files/sounds/sfx/explosion.wav",
         "files/video/intro.ogv",
         "files/sprite/enemy.png",
+        "icon.svg",
+        "icon.svg.import",
     ],
 )
 def test_game_and_benchmark_changes_run_the_benchmark(filters, path):
@@ -359,7 +361,7 @@ def test_detect_changes_exports_benchmark(workflow):
 
 def test_asset_filter_has_exactly_its_patterns(filters):
     """
-    The asset filter must list the asset folders and leave ``files/docs/`` out.
+    The asset filter must list the asset folders and icon, without ``files/docs/``.
 
     A wider pattern here would run the benchmark for changes that are not packed.
     """

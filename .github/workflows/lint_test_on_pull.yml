@@ -43,7 +43,7 @@ jobs:
       web_shell: "${{ steps.filter.outputs.web_shell }}"
       # The benchmark's own files. gdscript excludes test/**, so it can't see them.
       benchmark: "${{ steps.filter.outputs.benchmark }}"
-      # Art, sound and video. Only the benchmark reads it, for the .pck size (#649).
+      # Art, sound, video and the icon. Only the benchmark reads it (#649).
       game_assets: "${{ steps.filter.outputs.game_assets }}"
     steps:
       - name: "Checkout Code"
@@ -116,6 +116,7 @@ jobs:
               - 'assets/**'
               - 'files/**'
               - '!files/docs/**'
+              - 'icon.svg*'         # Project icon and its import settings
 
   # Docs contract on the PR that changes the file (#1286). Before this, only the docs bot
   # ran the validator, so a broken docstring reached main and waited for the bot to
