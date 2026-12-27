@@ -108,7 +108,6 @@ def test_each_dependabot_target_is_configured_once() -> None:
     target_counts = Counter(
         (entry["package-ecosystem"], entry["directory"])
         for entry in _config()["updates"]
-        if entry["package-ecosystem"] in {"github-actions", "pip", "docker"}
     )
     duplicates = {target: count for target, count in target_counts.items() if count > 1}
     assert not duplicates, f"Duplicate Dependabot targets: {duplicates}"
