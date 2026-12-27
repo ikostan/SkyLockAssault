@@ -152,18 +152,38 @@ def test_gdtoolkit_version_updates_are_ignored(directory: str) -> None:
     }
 
 
+def _gdtoolkit_pins(text: str) -> list[str]:
+    """Return each complete gdtoolkit version pinned outside a comment."""
+    return re.findall(r"""^[^#\n]*\bgdtoolkit==([^\s"';#]+)""", text, re.MULTILINE)
+
+
+def _pins_agree(texts: list[str]) -> bool:
+    """Check that every text pins gdtoolkit once, all on the same version."""
+    pins = [_gdtoolkit_pins(text) for text in texts]
+    return all(len(found) == 1 for found in pins) and (
+        len({found[0] for found in pins}) == 1
+    )
+
+
 def test_gdtoolkit_pins_match() -> None:
     """Keep gdtoolkit on one version everywhere it is pinned."""
-    pins = {
-        str(path): re.findall(
-            r"^[^#\n]*\bgdtoolkit==([0-9][0-9.]*)",
-            path.read_text(encoding="utf-8"),
-            re.MULTILINE,
-        )
+    texts = {
+        str(path): path.read_text(encoding="utf-8")
         for path in (*REQUIREMENTS_FILES, WORKFLOW_DIR / "gdlint.yml")
     }
-    assert all(len(found) == 1 for found in pins.values()), pins
-    assert len({found[0] for found in pins.values()}) == 1, pins
+    assert _pins_agree(list(texts.values())), {
+        path: _gdtoolkit_pins(text) for path, text in texts.items()
+    }
+
+
+@pytest.mark.parametrize("suffix", ("rc1", "a1", ".post1", ".dev1", "+local.1"))
+def test_gdtoolkit_pin_check_sees_version_suffixes(suffix: str) -> None:
+    """A suffix on one of the three pins counts as a mismatch."""
+    plain = "gdtoolkit==4.5.0\n"
+    workflow = f'          pip install "gdtoolkit==4.5.0{suffix}"\n'
+    assert _pins_agree([plain, plain, plain])
+    assert _gdtoolkit_pins(workflow) == [f"4.5.0{suffix}"]
+    assert not _pins_agree([plain, plain, workflow])
 
 
 def test_ubuntu_stays_on_24_04() -> None:
