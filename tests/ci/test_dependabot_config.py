@@ -98,11 +98,16 @@ def test_every_ecosystem_has_a_cooldown() -> None:
 
 def test_ubuntu_stays_on_24_04() -> None:
     """Ignore Ubuntu major/minor updates and pin the current image by digest."""
-    docker = next(
-        entry
-        for entry in _config()["updates"]
-        if entry["package-ecosystem"] == "docker"
-    )
+    try:
+        docker = next(
+            entry
+            for entry in _config()["updates"]
+            if entry["package-ecosystem"] == "docker"
+        )
+    except StopIteration as exc:
+        raise AssertionError(
+            "Docker ecosystem is missing from Dependabot configuration"
+        ) from exc
     ubuntu_ignore = next(
         item for item in docker["ignore"] if item["dependency-name"] == "ubuntu"
     )
