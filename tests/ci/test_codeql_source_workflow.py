@@ -89,7 +89,9 @@ def test_codeql_source_is_pinned_and_least_privilege():
     )
     try:
         checkout = next(
-            step for step in steps if step.get("uses", "").startswith("actions/checkout@")
+            step
+            for step in steps
+            if step.get("uses", "").startswith("actions/checkout@")
         )
     except StopIteration as exc:
         raise AssertionError("Missing checkout step") from exc
