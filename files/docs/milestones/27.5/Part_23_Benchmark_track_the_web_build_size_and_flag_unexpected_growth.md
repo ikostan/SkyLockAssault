@@ -4,7 +4,7 @@
 ## PR Summary
 
 **Title:** Benchmark track the web build size and flag unexpected growth  
-**PR:** [#1581](https://github.com/ikostan/SkyLockAssault/pull/1581) (open)  
+**PR:** [#1581](https://github.com/ikostan/SkyLockAssault/pull/1581) (open, head `5c7d2da`)  
 **Branch:** `benchmark-track-the-web-build-size-and-flag-unexpected-growth` → `main`  
 **Author:** @ikostan  
 **Resolves:**
@@ -30,8 +30,8 @@ Players download the whole web build before they can play, and nothing tracked i
 
 ### Tests
 
-- **New `tests/ci/test_benchmark_pck_size.py`:** the 1 MB limit in both directions, results without the column, the first recorded run, the size written with and without `--no-export`, and a build with no `.pck`.
-- **`tests/ci/test_pr_path_filters.py`:** asset and icon changes run the benchmark, `files/docs/` changes don't, and no other job reads the asset filter. No case removed.
+- **New `tests/ci/test_benchmark_pck_size.py`:** the 1 MB limit in both directions, results without the column, the first recorded run, the size written with and without `--no-export`, the baseline taken from the last 5 runs, incomplete builds rejected before serving, and a partly failed run keeping the size on its valid rows.
+- **`tests/ci/test_pr_path_filters.py`:** asset and icon changes run the benchmark, `files/docs/` changes don't (folders that only share the prefix still do), and no other job reads the asset filter. No case removed.
 
 ---
 
@@ -47,7 +47,7 @@ Players download the whole web build before they can play, and nothing tracked i
 
 | State | Result |
 |---|---|
-| Local, `tests/ci` subset (benchmark, path filters, docstrings, runner pinning, gdUnit4 workflow) | 751 passed (726 before the change) |
+| Local, `tests/ci` subset (benchmark, path filters, docstrings, runner pinning, gdUnit4 workflow) | 759 passed at `5c7d2da` (726 before the change) |
 | GUT, gdUnit4, Playwright | Not run: no game code changed |
 | Web export | Not run locally |
 
@@ -59,8 +59,11 @@ Players download the whole web build before they can play, and nothing tracked i
 
 | Reviewer | Finding | Outcome |
 |---|---|---|
-| CodeRabbit | Pre-merge check: the description did not follow the PR template | Description to be completed from the template. |
+| CodeRabbit | Pre-merge check: the description did not follow the PR template | A description following the template was drafted. |
 | Qodo | Medium: a change to only the root `icon.svg` did not run the benchmark | Added `icon.svg*` to `game_assets`, with two new test cases. |
+| Sourcery | Critical: the benchmark condition omits the `gdscript` filter | False positive: the clause is on the line above the two commented lines. No change. |
+| CodeRabbit | Unit-test generation (`d71329f`) | Reviewed and kept. The old missing-`.pck` test is now one case of the incomplete-build test. |
+| DeepSource | Black formatting | Autofixed (`7f3c54d`). |
 
 ---
 
@@ -70,14 +73,24 @@ Players download the whole web build before they can play, and nothing tracked i
 
 - **Planning:** rewrote #649 from a feature request into this task, with its scope, decisions, out-of-scope list, test list and acceptance criteria.
 - **Implementation:** applied and committed the changes, and opened #1581.
-- **Review triage:** brought the CodeRabbit and Qodo findings to be resolved.
+- **Review triage:** brought the CodeRabbit, Qodo and Sourcery findings to be checked, and had CodeRabbit's new tests reviewed.
+- **Testing:** committed three follow-up fixes to the new tests, co-authored with @copilot (`c5c9dc2`, `cacd107`, `5c7d2da`).
 - **Coordination:** placed #649 in Milestone 27.5 and created the branch.
 
 ### Bots / AI contributions
 
 - **@claude (Sonnet 5.6)**
   - Tests, guide update and this note, and the `icon.svg` fix.
+  - Reviewed CodeRabbit's tests and checked the Sourcery finding.
 - **@coderabbitai**
   - Pre-merge check flagged the incomplete description.
+  - Generated tests (`d71329f`): the history window, incomplete builds, a partly failed run and more path-filter cases.
 - **@qodo-code-review**
   - Found that icon-only changes missed the benchmark.
+- **@sourcery-ai**
+  - Reviewed the PR. Its critical finding was a false positive.
+- **@copilot**
+  - Co-authored the test helper fixes: a clear failure after more than three runs (`c5c9dc2`), its docstring (`cacd107`) and consistent returns (`5c7d2da`).
+- **@deepsource-io**
+  - Autofix formatted the new test file with Black and isort (`7f3c54d`).
+  
