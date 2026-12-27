@@ -54,6 +54,8 @@ jobs:
       - name: "Generate & Inject GDScript Docstrings"
         env:
           GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"
+          # google-genai 3.x defaults to v1; keep the API the generator was built on
+          GOOGLE_GENAI_API_VERSION: "v1beta"
         run: |
           set -euo pipefail
           python -u .github/scripts/update_gdscript_docs.py --write
