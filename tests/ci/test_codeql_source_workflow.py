@@ -29,6 +29,7 @@ def test_codeql_source_triggers():
 
 
 def test_codeql_source_scans_python():
+    """Verify CodeQL scans Python with the configured analysis settings."""
     job = load(WORKFLOW)["jobs"]["analyze"]
     assert job["strategy"]["matrix"] == {
         "language": ["python"],
