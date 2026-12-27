@@ -36,11 +36,13 @@ def test_codeql_source_scans_python():
     }
     steps = job["steps"]
     init = next(
-        step for step in steps
+        step
+        for step in steps
         if step.get("uses", "").startswith("github/codeql-action/init@")
     )
     analyze = next(
-        step for step in steps
+        step
+        for step in steps
         if step.get("uses", "").startswith("github/codeql-action/analyze@")
     )
     assert steps.index(init) < steps.index(analyze)
@@ -56,7 +58,10 @@ def test_codeql_source_scans_python():
 def test_codeql_source_config_paths():
     config = load(CONFIG)
     assert set(config["paths"]) == {
-        ".github/scripts", "tests", "test/benchmark", "workspace"
+        ".github/scripts",
+        "tests",
+        "test/benchmark",
+        "workspace",
     }
     assert "obsolete" in config["paths-ignore"]
 
@@ -78,7 +83,6 @@ def test_codeql_source_is_pinned_and_least_privilege():
         if "uses" in step
     )
     checkout = next(
-        step for step in steps
-        if step.get("uses", "").startswith("actions/checkout@")
+        step for step in steps if step.get("uses", "").startswith("actions/checkout@")
     )
     assert checkout["with"] == {"persist-credentials": False}
