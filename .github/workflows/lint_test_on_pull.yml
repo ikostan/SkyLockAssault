@@ -99,6 +99,8 @@ jobs:
               - 'workspace/**/*.sh' # Added bash workspace scripts
               - 'workspace/**/*.py' # Added workspace python scripts
               - 'infra/**'          # Added docker and nginx configuration
+              - 'requirements.txt'  # Pins checked by tests/ci (Dependabot)
+              - 'Dockerfile'        # Base image checked by tests/ci
             gdunit4_workflow:
               - '.github/workflows/gdunit4_tests.yml'
             gut_workflow:

@@ -218,6 +218,12 @@ def test_ci_filter_still_covers_ci_tests(filters):
     assert "tests/ci/**" in filters["ci"]
 
 
+@pytest.mark.parametrize("path", ["requirements.txt", "Dockerfile"])
+def test_dependabot_only_changes_run_ci_tests(filters, path):
+    """A PR that changes only a file Dependabot updates must run the CI tests."""
+    assert _matches(filters["ci"], path), f"{path} must run the CI tests"
+
+
 def test_only_expected_filters_use_exclude_patterns(filters):
     """
     No other filter may carry a ``!`` pattern by accident.
