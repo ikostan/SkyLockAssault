@@ -152,7 +152,17 @@ def test_gdtoolkit_version_updates_are_ignored(directory: str) -> None:
 
 def _gdtoolkit_pins(text: str) -> list[str]:
     """Return each complete gdtoolkit version pinned outside a comment."""
-    return re.findall(r"""^[^#\n]*\bgdtoolkit==([^\s"';#]+)""", text, re.MULTILINE)
+    pins: list[str] = []
+    for line in text.splitlines():
+        code = line.split("#", 1)[0]
+        pins += re.findall(r"""\bgdtoolkit==([^\s"';#]+)""", code)
+    return pins
+
+
+def test_gdtoolkit_pin_check_sees_every_pin_on_a_line():
+    """Both pins on one line are returned, and a commented one is not."""
+    text = 'pip install "gdtoolkit==4.6.0 gdtoolkit==4.5.0"  # gdtoolkit==1.0'
+    assert _gdtoolkit_pins(text) == ["4.6.0", "4.5.0"]
 
 
 def _pins_agree(texts: list[str]) -> bool:

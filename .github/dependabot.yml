@@ -27,7 +27,8 @@ updates:
           - "patch"
     ignore:
       # gdlint.yml pins gdtoolkit too, where Dependabot can't update it.
-      # Upgrade all three pins by hand; security updates still open.
+      # Upgrade all three pins by hand. Security updates still open: in those
+      # PRs, edit the other pins by hand too, or the pin test fails.
       - dependency-name: "gdtoolkit"
         update-types:
           - "version-update:semver-major"
@@ -47,7 +48,8 @@ updates:
           - "patch"
     ignore:
       # gdlint.yml pins gdtoolkit too, where Dependabot can't update it.
-      # Upgrade all three pins by hand; security updates still open.
+      # Upgrade all three pins by hand. Security updates still open: in those
+      # PRs, edit the other pins by hand too, or the pin test fails.
       - dependency-name: "gdtoolkit"
         update-types:
           - "version-update:semver-major"
