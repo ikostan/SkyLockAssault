@@ -15,10 +15,11 @@ import yaml
 CONFIG = pathlib.Path(".github/dependabot.yml")
 DOCKERFILE = pathlib.Path("Dockerfile")
 WORKFLOW_DIR = pathlib.Path(".github/workflows")
-REQUIREMENTS_FILES = (
-    pathlib.Path("requirements.txt"),
-    pathlib.Path(".github/scripts/requirements-docs.txt"),
-)
+PIP_MANIFESTS = {
+    "/": pathlib.Path("requirements.txt"),
+    "/.github/scripts": pathlib.Path(".github/scripts/requirements-docs.txt"),
+}
+REQUIREMENTS_FILES = tuple(PIP_MANIFESTS.values())
 
 
 def _config() -> dict[str, Any]:
@@ -26,8 +27,8 @@ def _config() -> dict[str, Any]:
     return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 
 
-def _dependency_is_used(ecosystem: str, dependency_name: str) -> bool:
-    """Check whether a dependency is directly used in its ecosystem."""
+def _dependency_is_used(ecosystem: str, dependency_name: str, directory: str) -> bool:
+    """Check whether a dependency is directly used by its Dependabot entry."""
     if ecosystem == "github-actions":
         pattern = re.compile(
             rf"""^[\s-]*uses:\s*["']?{re.escape(dependency_name)}(?:/[^@\s"']+)?@""",
@@ -40,15 +41,14 @@ def _dependency_is_used(ecosystem: str, dependency_name: str) -> bool:
 
     if ecosystem == "pip":
         normalized_name = re.sub(r"[-_.]+", "-", dependency_name).lower()
-        for path in REQUIREMENTS_FILES:
-            for line in path.read_text(encoding="utf-8").splitlines():
-                match = re.match(r"\s*([A-Za-z0-9_.-]+)", line)
-                if (
-                    match
-                    and re.sub(r"[-_.]+", "-", match.group(1)).lower()
-                    == normalized_name
-                ):
-                    return True
+        manifest = PIP_MANIFESTS[directory].read_text(encoding="utf-8")
+        for line in manifest.splitlines():
+            match = re.match(r"\s*([A-Za-z0-9_.-]+)", line)
+            if (
+                match
+                and re.sub(r"[-_.]+", "-", match.group(1)).lower() == normalized_name
+            ):
+                return True
         return False
 
     if ecosystem == "docker":
@@ -219,12 +219,30 @@ def test_ubuntu_stays_on_24_04() -> None:
     )
 
 
+def test_pip_ignore_is_checked_only_in_its_own_directory(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A package listed only in the other pip directory doesn't count."""
+    root = tmp_path / "requirements.txt"
+    docs = tmp_path / "requirements-docs.txt"
+    root.write_text("root-only==1.0\n", encoding="utf-8")
+    docs.write_text("docs-only==1.0\n", encoding="utf-8")
+    monkeypatch.setitem(PIP_MANIFESTS, "/", root)
+    monkeypatch.setitem(PIP_MANIFESTS, "/.github/scripts", docs)
+
+    assert _dependency_is_used("pip", "root-only", "/")
+    assert not _dependency_is_used("pip", "docs-only", "/")
+    assert _dependency_is_used("pip", "docs-only", "/.github/scripts")
+    assert not _dependency_is_used("pip", "root-only", "/.github/scripts")
+
+
 def test_no_stale_ignores() -> None:
     """Every ignored dependency must still be directly used in its ecosystem."""
     for entry in _config()["updates"]:
         ecosystem = entry["package-ecosystem"]
+        directory = entry["directory"]
         for ignored in entry.get("ignore", []):
             name = ignored["dependency-name"]
             assert _dependency_is_used(
-                ecosystem, name
-            ), f"Ignore rule for unused {ecosystem} dependency {name!r}"
+                ecosystem, name, directory
+            ), f"Ignore rule for unused {ecosystem} dependency {name!r} in {directory}"
