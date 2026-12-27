@@ -133,6 +133,39 @@ def test_root_requirements_has_no_encoding_markers() -> None:
     assert b"\x00" not in manifest, "Unexpected NUL byte in the requirements manifest"
 
 
+@pytest.mark.parametrize("directory", ("/", "/.github/scripts"))
+def test_gdtoolkit_version_updates_are_ignored(directory: str) -> None:
+    """Leave gdtoolkit upgrades to a person, but keep security updates."""
+    (entry,) = (
+        entry
+        for entry in _config()["updates"]
+        if entry["package-ecosystem"] == "pip" and entry["directory"] == directory
+    )
+    (rule,) = (
+        item for item in entry["ignore"] if item["dependency-name"] == "gdtoolkit"
+    )
+    assert "versions" not in rule, "A versions rule would block security updates"
+    assert set(rule["update-types"]) == {
+        "version-update:semver-major",
+        "version-update:semver-minor",
+        "version-update:semver-patch",
+    }
+
+
+def test_gdtoolkit_pins_match() -> None:
+    """Keep gdtoolkit on one version everywhere it is pinned."""
+    pins = {
+        str(path): re.findall(
+            r"^[^#\n]*\bgdtoolkit==([0-9][0-9.]*)",
+            path.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        for path in (*REQUIREMENTS_FILES, WORKFLOW_DIR / "gdlint.yml")
+    }
+    assert all(len(found) == 1 for found in pins.values()), pins
+    assert len({found[0] for found in pins.values()}) == 1, pins
+
+
 def test_ubuntu_stays_on_24_04() -> None:
     """Ignore Ubuntu major/minor updates and pin the current image by digest."""
     try:

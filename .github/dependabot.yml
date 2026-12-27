@@ -25,6 +25,14 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # gdlint.yml pins gdtoolkit too, where Dependabot can't update it.
+      # Upgrade all three pins by hand; security updates still open.
+      - dependency-name: "gdtoolkit"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
   - package-ecosystem: "pip"
     directory: "/.github/scripts"
     cooldown:
@@ -37,6 +45,14 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # gdlint.yml pins gdtoolkit too, where Dependabot can't update it.
+      # Upgrade all three pins by hand; security updates still open.
+      - dependency-name: "gdtoolkit"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
   - package-ecosystem: "docker"
     directory: "/"
     cooldown:
