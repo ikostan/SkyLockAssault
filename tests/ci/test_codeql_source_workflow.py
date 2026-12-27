@@ -19,6 +19,7 @@ def load(path):
 
 
 def test_codeql_source_triggers():
+    """Verify the CodeQL workflow triggers on main branches and a schedule."""
     workflow = load(WORKFLOW)
     triggers = workflow.get("on", workflow.get(True))
     assert set(triggers) == {"push", "pull_request", "schedule"}
@@ -29,6 +30,7 @@ def test_codeql_source_triggers():
 
 
 def test_codeql_source_scans_python():
+    """Verify CodeQL scans Python with the configured analysis settings."""
     job = load(WORKFLOW)["jobs"]["analyze"]
     assert job["strategy"]["matrix"] == {
         "language": ["python"],
@@ -43,11 +45,14 @@ def test_codeql_source_scans_python():
         )
     except StopIteration as exc:
         raise AssertionError("CodeQL initialization step is missing") from exc
-    analyze = next(
-        step
-        for step in steps
-        if step.get("uses", "").startswith("github/codeql-action/analyze@")
-    )
+    try:
+        analyze = next(
+            step
+            for step in steps
+            if step.get("uses", "").startswith("github/codeql-action/analyze@")
+        )
+    except StopIteration as exc:
+        raise AssertionError("CodeQL analyze step is missing") from exc
     assert steps.index(init) < steps.index(analyze)
     assert init["with"] == {
         "languages": "${{ matrix.language }}",
@@ -89,7 +94,9 @@ def test_codeql_source_is_pinned_and_least_privilege():
     )
     try:
         checkout = next(
-            step for step in steps if step.get("uses", "").startswith("actions/checkout@")
+            step
+            for step in steps
+            if step.get("uses", "").startswith("actions/checkout@")
         )
     except StopIteration as exc:
         raise AssertionError("Missing checkout step") from exc
