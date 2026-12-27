@@ -3,6 +3,8 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    cooldown:
+      default-days: 7
     schedule:
       interval: "weekly"
       # Optional: Timezone and day for PR creation (e.g., Monday at 9 AM UTC)
@@ -11,7 +13,38 @@ updates:
     # Optional: Open PRs only for major/minor versions, ignore patches
     open-pull-requests-limit: 5
     rebase-strategy: "auto"
-    # Optional: Ignore specific updates if needed (e.g., if @master is unstable)
+  - package-ecosystem: "pip"
+    directory: "/"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "weekly"
+    groups:
+      pip-minor-patch:
+        applies-to: "version-updates"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "pip"
+    directory: "/.github/scripts"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "weekly"
+    groups:
+      pip-minor-patch:
+        applies-to: "version-updates"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker"
+    directory: "/"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "weekly"
     ignore:
-      - dependency-name: "josephbmanley/butler-publish-itchio-action"
-        update-types: ["version-update:semver-major"]
+      - dependency-name: "ubuntu"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"

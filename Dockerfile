@@ -1,7 +1,7 @@
 # Copyright (C) 2025 Egor Kostan
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Use Ubuntu 24.04 as base (matches GitHub Actions runner)
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 # Install base dependencies (added nodejs, npm, libglib2.0-bin, kio, gvfs, xvfb, aria2)
 RUN apt-get update && apt-get install -y --no-install-recommends \
