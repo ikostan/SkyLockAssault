@@ -111,7 +111,9 @@ def test_ubuntu_stays_on_24_04() -> None:
         ) from exc
     try:
         ubuntu_ignore = next(
-            item for item in docker["ignore"] if item["dependency-name"] == "ubuntu"
+            item
+            for item in docker.get("ignore", [])
+            if item["dependency-name"] == "ubuntu"
         )
     except StopIteration as exc:
         raise AssertionError("Ubuntu ignore rule is missing") from exc
