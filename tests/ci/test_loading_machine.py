@@ -267,7 +267,7 @@ def test_a_broken_page_stops_every_write(tmp_path: Path) -> None:
 
 
 GEAR_DURATION = re.compile(
-    r"((?:\.g[1-5]\s*,?\s*)+)\{\s*animation-duration:\s*([\d.]+)s\s*;"
+    r"((?:\.g[1-5]\s*(?:,\s*)?)+)\{\s*animation-duration:\s*([\d.]+)s\s*;"
 )
 """A gear rule that sets ``animation-duration``: its selector list and seconds."""
 

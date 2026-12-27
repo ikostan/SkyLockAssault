@@ -1,0 +1,8 @@
+---
+paths:
+  - ".github/scripts"
+  - "tests"
+  - "test/benchmark"
+  - "workspace"
+paths-ignore:
+  - "obsolete"
