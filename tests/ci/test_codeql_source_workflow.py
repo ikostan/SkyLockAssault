@@ -67,6 +67,7 @@ def test_codeql_source_config_paths():
 
 
 def test_codeql_source_is_pinned_and_least_privilege():
+    """Verify pinned actions and least-privilege workflow permissions."""
     workflow = load(WORKFLOW)
     assert workflow["permissions"] == {"contents": "read"}
     assert set(workflow["jobs"]) == {"analyze"}
