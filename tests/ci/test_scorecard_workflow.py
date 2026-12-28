@@ -6,6 +6,7 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/scorecard.yml"
@@ -29,7 +30,12 @@ def test_scorecard_triggers():
     assert set(triggers) == {"push", "schedule"}
     assert triggers["push"] == {"branches": ["main"]}
     assert len(triggers["schedule"]) == 1
-    assert re.fullmatch(r"\d+ \d+ \* \* [0-6]", triggers["schedule"][0]["cron"])
+    cron = triggers["schedule"][0]["cron"]
+    match = re.fullmatch(r"([0-9]{1,2}) ([0-9]{1,2}) \* \* [0-6]", cron)
+    assert match is not None, f"Expected a weekly cron schedule, got {cron!r}"
+    minute, hour = map(int, match.groups())
+    assert 0 <= minute <= 59, f"Invalid minute in {cron!r}"
+    assert 0 <= hour <= 23, f"Invalid hour in {cron!r}"
 
 
 def test_scorecard_uses_only_approved_actions():
@@ -50,6 +56,34 @@ def test_scorecard_uses_only_approved_actions():
     }
     assert steps[2]["with"]["path"] == steps[1]["with"]["results_file"]
     assert steps[3]["with"]["sarif_file"] == steps[1]["with"]["results_file"]
+
+
+def test_scorecard_checks_out_the_triggering_commit():
+    """Checkout must use the event's repository and ref."""
+    checkout = load_workflow()["jobs"]["scorecard"]["steps"][0]
+    assert {"repository", "ref"}.isdisjoint(checkout["with"])
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        pytest.param("actions/upload-artifact", id="artifact"),
+        pytest.param("github/codeql-action/upload-sarif", id="code-scanning"),
+    ],
+)
+def test_sarif_upload_requires_a_report_and_no_cancellation(action):
+    """Allow uploads after scan failures if a report exists, unless cancelled."""
+    steps = load_workflow()["jobs"]["scorecard"]["steps"]
+    upload = next(step for step in steps if step["uses"].startswith(f"{action}@"))
+    report = steps[1]["with"]["results_file"]
+    assert upload["if"] == "${{ !cancelled() && hashFiles('" + report + "') != '' }}"
+
+
+def test_sarif_artifact_is_short_lived():
+    """Keep the downloadable report under its expected name for five days."""
+    artifact = load_workflow()["jobs"]["scorecard"]["steps"][2]
+    assert artifact["with"]["name"] == "scorecard-results"
+    assert artifact["with"]["retention-days"] == 5
 
 
 def test_scorecard_permissions():
