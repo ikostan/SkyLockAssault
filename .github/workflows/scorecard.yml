@@ -1,0 +1,58 @@
+---
+name: "OpenSSF Scorecard"
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches: ["main"]
+  schedule:
+    - cron: "37 5 * * 1"
+
+permissions:
+  contents: "read"
+
+# One scan at a time, so an older run cannot upload after a newer one.
+concurrency:
+  group: "scorecard"
+  cancel-in-progress: false
+
+jobs:
+  scorecard:
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 30
+    permissions:
+      contents: "read"
+      issues: "read"
+      pull-requests: "read"
+      checks: "read"
+      security-events: "write"
+      id-token: "write"
+    steps:
+      - name: "Checkout repository"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Run Scorecard"
+        uses: "ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5"  # v2.6.0
+        with:
+          results_file: "results.sarif"
+          results_format: "sarif"
+          publish_results: true
+
+      - name: "Upload SARIF artifact"
+        if: "${{ !cancelled() && hashFiles('results.sarif') != '' }}"
+        # A stalled upload fails here instead of using up the job timeout.
+        timeout-minutes: 5
+        # v7.0.2
+        uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+        with:
+          name: "scorecard-results"
+          path: "results.sarif"
+          retention-days: 5
+
+      - name: "Upload SARIF to code scanning"
+        if: "${{ !cancelled() && hashFiles('results.sarif') != '' }}"
+        # v4.39.7
+        uses: "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
+        with:
+          sarif_file: "results.sarif"
