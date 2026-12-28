@@ -41,6 +41,8 @@ jobs:
 
       - name: "Upload SARIF artifact"
         if: "${{ !cancelled() && hashFiles('results.sarif') != '' }}"
+        # A stalled upload fails here instead of using up the job timeout.
+        timeout-minutes: 5
         # v7.0.2
         uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
         with:

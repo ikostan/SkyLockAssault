@@ -97,6 +97,13 @@ def test_scorecard_runs_one_at_a_time():
     }
 
 
+def test_sarif_artifact_upload_cannot_use_up_the_job_timeout():
+    """A stalled artifact upload must leave time for the code-scanning upload."""
+    job = load_workflow()["jobs"]["scorecard"]
+    artifact = job["steps"][2]
+    assert 0 < artifact["timeout-minutes"] < job["timeout-minutes"]
+
+
 def test_scorecard_permissions():
     """Only the Scorecard job receives its explicitly scoped permissions."""
     workflow = load_workflow()
