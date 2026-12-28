@@ -74,7 +74,10 @@ def test_scorecard_checks_out_the_triggering_commit():
 def test_sarif_upload_requires_a_report_and_no_cancellation(action):
     """Allow uploads after scan failures if a report exists, unless cancelled."""
     steps = load_workflow()["jobs"]["scorecard"]["steps"]
-    upload = next(step for step in steps if step["uses"].startswith(f"{action}@"))
+    try:
+        upload = next(step for step in steps if step["uses"].startswith(f"{action}@"))
+    except StopIteration:
+        pytest.fail(f"Missing upload action: {action}", pytrace=False)
     report = steps[1]["with"]["results_file"]
     assert upload["if"] == "${{ !cancelled() && hashFiles('" + report + "') != '' }}"
 
