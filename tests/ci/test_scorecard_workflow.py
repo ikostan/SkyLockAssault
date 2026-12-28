@@ -89,6 +89,14 @@ def test_sarif_artifact_is_short_lived():
     assert artifact["with"]["retention-days"] == 5
 
 
+def test_scorecard_runs_one_at_a_time():
+    """Queue scans so an older run cannot replace newer findings."""
+    assert load_workflow()["concurrency"] == {
+        "group": "scorecard",
+        "cancel-in-progress": False,
+    }
+
+
 def test_scorecard_permissions():
     """Only the Scorecard job receives its explicitly scoped permissions."""
     workflow = load_workflow()

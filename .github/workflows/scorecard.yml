@@ -10,6 +10,11 @@ on:  # yamllint disable-line rule:truthy
 permissions:
   contents: "read"
 
+# One scan at a time, so an older run cannot upload after a newer one.
+concurrency:
+  group: "scorecard"
+  cancel-in-progress: false
+
 jobs:
   scorecard:
     runs-on: "ubuntu-24.04"
