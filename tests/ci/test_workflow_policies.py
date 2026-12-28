@@ -34,6 +34,7 @@ WORKFLOWS = [
         "trivy.yml",
         "deploy_to_itch.yml",
         "codeql_source.yml",
+        "scorecard.yml",
     )
 ]
 """Workflows under policy. Add files here as they get step timeouts."""
