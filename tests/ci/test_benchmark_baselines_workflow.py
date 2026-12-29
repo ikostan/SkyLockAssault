@@ -84,11 +84,11 @@ def needs(job: dict) -> list[str]:
 # Workflow files
 
 
-def test_baselines_workflow_has_one_job_and_no_workflow_permissions():
+def test_baselines_workflow_has_one_job_and_read_only_default():
     """Write access lives in one job, not at workflow level."""
     workflow = load(BASELINES_WORKFLOW)
     assert list(workflow["jobs"]) == ["baselines"]
-    assert "permissions" not in workflow
+    assert workflow["permissions"] == {"contents": "read"}
 
 
 def test_only_the_baselines_job_requests_contents_write():
@@ -99,7 +99,7 @@ def test_only_the_baselines_job_requests_contents_write():
         "actions": "read",
     }
     benchmark = load("benchmark.yml")
-    assert "permissions" not in benchmark
+    assert benchmark["permissions"] == {"contents": "read"}
     assert sorted(benchmark["jobs"]) == ["desktop", "web"]
     for job in benchmark["jobs"].values():
         assert job["permissions"] == {"contents": "read"}

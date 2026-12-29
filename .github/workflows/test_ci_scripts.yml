@@ -13,6 +13,10 @@ on:  # yamllint disable-line rule:truthy
         type: "string"
         required: true
 
+# Read-only unless a job asks for more.
+permissions:
+  contents: "read"
+
 jobs:
   test-python:
     name: "Run CI Injection Tests"
