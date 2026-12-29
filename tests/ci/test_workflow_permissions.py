@@ -86,3 +86,22 @@ def test_no_blanket_permissions():
         for where, perms in blocks:
             if perms is not None:
                 assert isinstance(perms, dict), f"{path.name}:{where}"
+
+
+# Not read-only yet. Remove each name when its task lands.
+NOT_YET_READ_ONLY = {
+    "bi_weekly_gd_docstrings.yml",  # #1360
+    "snyk.yml",  # #1235
+}
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted(p for p in WORKFLOWS.glob("*.y*ml") if p.name not in NOT_YET_READ_ONLY),
+    ids=lambda p: p.name,
+)
+def test_every_workflow_has_read_only_default(path):
+    """The workflow-level permissions block exists and grants no write access."""
+    perms = yaml.safe_load(path.read_text(encoding="utf-8")).get("permissions")
+    assert isinstance(perms, dict), f"{path.name} has no workflow-level permissions"
+    assert "write" not in perms.values(), f"{path.name} grants write access"

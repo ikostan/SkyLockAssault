@@ -6,6 +6,10 @@ on:  # yamllint disable-line rule:truthy
     - cron: "0 0 * * *"  # Runs daily at midnight UTC
   workflow_dispatch:  # yamllint disable-line rule:empty-values
 
+# Read-only unless a job asks for more.
+permissions:
+  contents: "read"
+
 jobs:
   stale:
     runs-on: "ubuntu-24.04"

@@ -28,6 +28,10 @@ env:
   # yamllint disable-line rule:line-length
   RUNNER_SUFFIX: "${{ inputs.runner != 'ubuntu-24.04' && format('-{0}', inputs.runner) || '' }}"
 
+# Read-only unless a job asks for more.
+permissions:
+  contents: "read"
+
 jobs:
   build-web:
     name: "Build Web Artifact"

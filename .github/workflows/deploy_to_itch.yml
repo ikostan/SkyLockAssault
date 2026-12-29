@@ -38,6 +38,10 @@ env:
   BUTLER_SHA256: "b9f0d6eef33036031cafaf59939d9f3bc724e2b674c510d4a9cf8a9f1008e299"
   GODOT_VERSION: "4.7.1-stable"
 
+# Read-only unless a job asks for more.
+permissions:
+  contents: "read"
+
 jobs:
   export-and-deploy:
     environment: "${{ inputs.environment }}"
