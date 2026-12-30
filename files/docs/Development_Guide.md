@@ -223,6 +223,29 @@ including viewport size, SharedArrayBuffer support, fullscreen, mobile, and
 scrollbar settings. In particular, SharedArrayBuffer support must match the
 threaded Web export.
 
+### Deployment secrets
+
+`ITCHIO_API_KEY` and `PRODUCTION_SALT` are Environment secrets, not
+repository secrets. `itch-production` and `itch-staging` each have their
+own values. Don't add repository-level copies, because any workflow on any
+branch of this repository could read them.
+
+`itch-production` allows deployments from `main` only: under Settings →
+Environments → `itch-production`, **Deployment branches and tags** is set
+to **Selected branches and tags**, with `main` as the only rule. It has no
+required reviewer.
+
+To replace an itch.io API key:
+
+1. Generate a new key on the
+   [itch.io API keys page](https://itch.io/user/settings/api-keys).
+2. Put it in the Environment's `ITCHIO_API_KEY` secret.
+3. Run a deploy to that Environment and check that it succeeds.
+4. Revoke the old key on the same itch.io page.
+
+Before changing `PRODUCTION_SALT`, read the
+[Salt Rotation Rule](Production_Salt_Injection_&_Security_Guard_Architecture.md#6-salt-rotation-rule).
+
 ## 6. Best Practices and Tips
 
 - **Godot Signals**: Prefer over polling for events (e.g., button presses).

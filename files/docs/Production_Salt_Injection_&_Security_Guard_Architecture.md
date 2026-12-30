@@ -50,8 +50,11 @@ failure.
 The script `inject_salt.sh` processes the engine singleton using a
 precise, non-greedy stream editing sequence:
 
-1. **Environment Secret Extraction:** The pipeline retrieves the raw
-   `PRODUCTION_SALT` secret from the secure GitHub environment.
+1. **Environment Secret Extraction:** The deploy job reads the raw
+   `PRODUCTION_SALT` secret from the GitHub Environment it runs in:
+   `itch-production` for `main`, `itch-staging` for staging. There is no
+   repository-level copy. See
+   [Deployment secrets](Development_Guide.md#deployment-secrets).
 2. **Newline & CR Stripping:** All carriage returns and newlines are
    stripped (`tr -d '\r\n'`) to ensure whitespace formatting
    variations do not truncate or corrupt the string literal parsing
@@ -153,3 +156,10 @@ A rotation needs a migration first, for example:
 Neither the migration nor restoring settings from a `.corrupt` file is
 implemented yet. The "Inject Production Salt into GDScript" step in
 `deploy_to_itch.yml` links to this section.
+
+The production salt was replaced once, on 2026-12-29
+([#1231](https://github.com/ikostan/SkyLockAssault/issues/1231)), when it
+moved to the `itch-production` Environment. The game had not been
+released yet, so no migration was done, and settings saved with the old
+salt reset once. The rule above applies from now on. Keep a copy of the
+value outside GitHub, because GitHub never shows a secret again.
