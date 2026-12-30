@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-30T01:51:22Z",
-  "commit": "a343ed0783ab84335a271c2cdf992763cda54d3a",
-  "runner": "GitHub Actions 1000051218",
+  "created": "2026-12-30T02:39:29Z",
+  "commit": "ef17d2874d90bb19f8ae580c5d67721282ac14cf",
+  "runner": "GitHub Actions 1000051257",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -15,25 +15,6 @@
     "reload_object_growth": 2.0
   },
   "history": [
-    {
-      "run_id": "52144972815",
-      "commit": "5af50356903faff4b0d1aebfe0c2227b7e78e476",
-      "date": "2026-12-27T17:51:14Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2500.383333333333,
-        "nodes_avg": 507.0,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -7.0,
-        "frame_p95_ms": 17.024,
-        "frames_over_33.4ms": 0.0,
-        "proc_worst_avg_ms": 0.1534,
-        "phys_worst_avg_ms": 0.2736,
-        "mem_static_growth": 184340.0
-      }
-    },
     {
       "run_id": "52184030178",
       "commit": "342dfe3d74006048e0b792a21a05fb8fafc4c594",
@@ -108,6 +89,25 @@
         "proc_worst_avg_ms": 0.1812,
         "phys_worst_avg_ms": 0.271,
         "mem_static_growth": 148196.0
+      }
+    },
+    {
+      "run_id": "52661888287",
+      "commit": "ef17d2874d90bb19f8ae580c5d67721282ac14cf",
+      "date": "2026-12-30T02:39:29Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2494.6,
+        "nodes_avg": 502.0,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -7.0,
+        "frame_p95_ms": 17.149,
+        "frames_over_33.4ms": 0.0,
+        "proc_worst_avg_ms": 0.2154,
+        "phys_worst_avg_ms": 0.3527,
+        "mem_static_growth": 187784.0
       }
     }
   ],
@@ -191,7 +191,8 @@
     "52184030178",
     "52230200980",
     "52444288520",
-    "52655081620"
+    "52655081620",
+    "52661888287"
   ],
   "profile": "desktop"
 }

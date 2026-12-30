@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-30T01:51:22Z",
-  "commit": "a343ed0783ab84335a271c2cdf992763cda54d3a",
-  "runner": "GitHub Actions 1000051218",
+  "created": "2026-12-30T02:39:29Z",
+  "commit": "ef17d2874d90bb19f8ae580c5d67721282ac14cf",
+  "runner": "GitHub Actions 1000051257",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -13,26 +13,6 @@
     "reload_object_growth": -3.0
   },
   "history": [
-    {
-      "run_id": "52144972815",
-      "commit": "5af50356903faff4b0d1aebfe0c2227b7e78e476",
-      "date": "2026-12-27T17:51:14Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2155.5,
-        "nodes_avg": 451.5833333333333,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -3.0,
-        "frame_p95_ms": 36.8,
-        "frames_over_33.4ms": 899.0,
-        "proc_worst_avg_ms": 6.2433,
-        "phys_worst_avg_ms": 0.815,
-        "mem_static_growth": 719600.0,
-        "pck_bytes": 31731888.0
-      }
-    },
     {
       "run_id": "52184030178",
       "commit": "342dfe3d74006048e0b792a21a05fb8fafc4c594",
@@ -110,6 +90,26 @@
         "proc_worst_avg_ms": 5.9517,
         "phys_worst_avg_ms": 0.7317,
         "mem_static_growth": 629408.0,
+        "pck_bytes": 31731888.0
+      }
+    },
+    {
+      "run_id": "52661888287",
+      "commit": "ef17d2874d90bb19f8ae580c5d67721282ac14cf",
+      "date": "2026-12-30T02:39:29Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2213.7,
+        "nodes_avg": 498.8333333333333,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -4.0,
+        "frame_p95_ms": 45.5,
+        "frames_over_33.4ms": 1421.0,
+        "proc_worst_avg_ms": 6.7383,
+        "phys_worst_avg_ms": 1.0,
+        "mem_static_growth": 623980.0,
         "pck_bytes": 31731888.0
       }
     }
@@ -194,7 +194,8 @@
     "52184030178",
     "52230200980",
     "52444288520",
-    "52655081620"
+    "52655081620",
+    "52661888287"
   ],
   "profile": "web"
 }
