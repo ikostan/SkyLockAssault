@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2026-12-29T04:13:27Z",
-  "commit": "76fb34d702c5997e54bf42ce2cd8010357bb1b59",
-  "runner": "GitHub Actions 1000051157",
+  "created": "2026-12-30T01:51:22Z",
+  "commit": "a343ed0783ab84335a271c2cdf992763cda54d3a",
+  "runner": "GitHub Actions 1000051218",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -15,25 +15,6 @@
     "reload_object_growth": 2.0
   },
   "history": [
-    {
-      "run_id": "52059942568",
-      "commit": "da77486f7f1b4f2efddca7845d158cae2a985d7a",
-      "date": "2026-12-27T05:21:46Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2494.5666666666666,
-        "nodes_avg": 502.0,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -6.0,
-        "frame_p95_ms": 16.973,
-        "frames_over_33.4ms": 0.0,
-        "proc_worst_avg_ms": 0.1051,
-        "phys_worst_avg_ms": 0.2251,
-        "mem_static_growth": 149028.0
-      }
-    },
     {
       "run_id": "52144972815",
       "commit": "5af50356903faff4b0d1aebfe0c2227b7e78e476",
@@ -108,6 +89,25 @@
         "proc_worst_avg_ms": 0.2028,
         "phys_worst_avg_ms": 0.3133,
         "mem_static_growth": 184272.0
+      }
+    },
+    {
+      "run_id": "52655081620",
+      "commit": "a343ed0783ab84335a271c2cdf992763cda54d3a",
+      "date": "2026-12-30T01:51:22Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2494.7833333333333,
+        "nodes_avg": 502.0,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -6.0,
+        "frame_p95_ms": 17.103,
+        "frames_over_33.4ms": 0.0,
+        "proc_worst_avg_ms": 0.1812,
+        "phys_worst_avg_ms": 0.271,
+        "mem_static_growth": 148196.0
       }
     }
   ],
@@ -190,7 +190,8 @@
     "52144972815",
     "52184030178",
     "52230200980",
-    "52444288520"
+    "52444288520",
+    "52655081620"
   ],
   "profile": "desktop"
 }
