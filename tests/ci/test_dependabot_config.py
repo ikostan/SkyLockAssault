@@ -55,6 +55,10 @@ def _dependency_is_used(ecosystem: str, dependency_name: str, directory: str) ->
                 return True
         return False
 
+    if ecosystem == "npm":
+        manifest = json.loads(NPM_MANIFEST.read_text(encoding="utf-8"))
+        return dependency_name in _npm_direct_dependencies(manifest)
+
     if ecosystem == "docker":
         image_name = dependency_name.removeprefix("library/")
         pattern = re.compile(
@@ -308,3 +312,21 @@ def test_every_npm_install_uses_npm_ci() -> None:
     assert not offenders, offenders
     for path in (DOCKERFILE, WORKFLOW_DIR / "browser_test.yml"):
         assert "npm ci --prefix" in path.read_text(encoding="utf-8"), path
+
+
+def test_markdownlint_version_updates_are_ignored() -> None:
+    """Leave markdownlint-cli2 upgrades to a person, but keep security updates."""
+    (entry,) = (
+        entry for entry in _config()["updates"] if entry["package-ecosystem"] == "npm"
+    )
+    (rule,) = (
+        item
+        for item in entry["ignore"]
+        if item["dependency-name"] == "markdownlint-cli2"
+    )
+    assert "versions" not in rule, "A versions rule would block security updates"
+    assert set(rule["update-types"]) == {
+        "version-update:semver-major",
+        "version-update:semver-minor",
+        "version-update:semver-patch",
+    }
