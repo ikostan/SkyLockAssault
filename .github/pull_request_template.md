@@ -31,6 +31,8 @@ left out of scope, with the follow-up issue. -->
 - [ ] Manual check:
   <!-- Godot version, OS, build (editor / desktop / itch.io web),
   what you played through -->
+- [ ] Played on staging, or not needed
+  <!-- See "When to use staging" in files/docs/Development_Guide.md -->
 - [ ] Screenshots/GIFs attached (if UI-related)
 
 ## Reviewer's Guide
