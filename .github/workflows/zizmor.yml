@@ -1,0 +1,38 @@
+---
+name: "zizmor Workflow Scan"
+
+# Report-only: findings go to the Security tab and never fail the run (#1240).
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  # Online audits can report something new without any change in the repo.
+  schedule:
+    - cron: "51 4 * * 1"
+
+permissions: {}
+
+jobs:
+  zizmor:
+    name: "Scan workflows with zizmor"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 10
+    permissions:
+      actions: "read"
+      contents: "read"
+      security-events: "write"
+    steps:
+      - name: "Checkout code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Run zizmor"
+        # yamllint disable-line rule:line-length
+        uses: "zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd"  # v0.8.1
+        timeout-minutes: 5
+        with:
+          version: "1.32.0"
+          online-audits: true
+          advanced-security: true
