@@ -216,8 +216,10 @@ Dispatch the staging workflow from the branch you want to test:
 gh workflow run deploy_staging.yml --ref <branch>
 ```
 
-Approve the run when GitHub requests approval for the `itch-staging`
-environment. The workflow deploys to the separate draft project
+GitHub asks for approval twice: for `build-staging` before the build, then
+for `itch-staging` before the push. Approve only a branch whose code you
+trust, because the build runs that branch with the staging salt. The workflow
+deploys to the separate draft project
 `sky-lock-assault-staging`; verify changes there before merging.
 
 Keep the staging project's HTML5 embed settings in sync with production,
@@ -245,7 +247,8 @@ Production and staging have their own values.
 `build-production` and `itch-production` allow deployments from `main` only:
 under Settings → Environments → the Environment, **Deployment branches and
 tags** is set to **Selected branches and tags**, with `main` as the only rule.
-They have no required reviewer, and neither does `build-staging`.
+They have no required reviewer. `build-staging` and `itch-staging` accept any
+branch, so both have a required reviewer.
 
 To replace an itch.io API key:
 
