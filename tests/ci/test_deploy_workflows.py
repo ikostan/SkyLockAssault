@@ -180,10 +180,7 @@ def test_deploy_actions_are_sha_pinned() -> None:
     """Every deploy action is pinned to a full commit SHA."""
     jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
     uses = [
-        step["uses"]
-        for job in jobs.values()
-        for step in job["steps"]
-        if "uses" in step
+        step["uses"] for job in jobs.values() for step in job["steps"] if "uses" in step
     ]
     assert uses
     for ref in uses:
@@ -313,9 +310,7 @@ def test_push_verifies_artifact_hash(tmp_path: Path) -> None:
     build = _deploy_job("build")
     steps = _deploy_job("push")["steps"]
 
-    assert build["outputs"]["zip_sha256"] == (
-        "${{ steps.package.outputs.zip_sha256 }}"
-    )
+    assert build["outputs"]["zip_sha256"] == ("${{ steps.package.outputs.zip_sha256 }}")
     assert package["id"] == "package"
     assert verify["env"]["ZIP_SHA256"] == "${{ needs.build.outputs.zip_sha256 }}"
     assert "if" not in verify
