@@ -97,8 +97,9 @@ var os_wrapper: OSWrapper = OSWrapper.new()
 # --- TASK #529: Encryption Key Management ---
 ## Centralized key for securing local configuration files.
 ## This ensures consistent encryption/decryption across different game systems.
-## Define the variable by pulling from ProjectSettings.
-## If the setting doesn't exist, it falls back to a non-secure string.
+## Built by [method _get_encryption_key] from the device ID and the salt that CI injects.
+## It is not a secret from players. Before storing data with it, read "What the Salt Protects,
+## and What It Doesn't" in files/docs/Production_Salt_Injection_&_Security_Guard_Architecture.md
 var save_encryption_pass: String = _get_encryption_key()
 
 # Add the resource reference here
@@ -630,8 +631,9 @@ func ensure_encryption_key() -> String:
 
 ## Generates a unique, deterministic encryption key for local save files.
 ##
-## This function combines the device's hardware ID (`OS.get_unique_id()`) with a
-## project-specific salt retrieved from `ProjectSettings`, returning a SHA-256 hash.
+## This function combines the device's hardware ID (`OS.get_unique_id()`, or the fixed string
+## "web_fallback" on web) with a project-specific salt that CI writes into this function at
+## build time, returning a SHA-256 hash.
 ##
 ## Security Guard:
 ## In production builds (when neither 'editor' nor 'debug' features are present),

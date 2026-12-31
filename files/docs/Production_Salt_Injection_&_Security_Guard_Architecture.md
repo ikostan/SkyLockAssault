@@ -20,7 +20,9 @@ automated release pipeline hosted on GitHub Actions.
 To ensure the system fails safe, the codebase contains a runtime
 **Security Guard**. If a production build executes without a
 successfully provisioned secret, the engine triggers an immediate,
-explicit crash to protect player data from weak encryption fallbacks.
+explicit crash, so that players never get a build that uses the public
+placeholder as its salt. The guard does not make saved data secret. See
+[What the Salt Protects, and What It Doesn't](#7-what-the-salt-protects-and-what-it-doesnt).
 
 ---
 
@@ -164,3 +166,39 @@ moved to the `itch-production` Environment (it now lives in
 done, and settings saved with the old salt reset once. The rule above applies
 from now on. Keep a copy of the value outside GitHub, because GitHub never
 shows a secret again.
+
+---
+
+## 7. What the Salt Protects, and What It Doesn't
+
+The salt keeps honest mistakes and casual edits out. It does not keep
+anything secret from a player.
+
+**It protects:**
+
+* **The repository:** the production value is never committed.
+* **The encrypted file:** `settings.cfg` can't be read or changed in a
+  text editor. A damaged or altered encrypted file fails to load and is
+  moved to `settings.cfg.corrupt`.
+* **Releases:** the Security Guard crashes a production build that has
+  no injected salt.
+
+**It doesn't protect:**
+
+* **The salt itself:** it ships inside every player's `.pck`. The presets
+  use `encrypt_pck=false`, and `script_export_mode=2` only compresses
+  scripts, so a decompiler recovers it.
+* **Web saves:** every web player's `settings.cfg` uses the same key
+  (see section 6). Anyone with the salt can decrypt, change and
+  re-encrypt it.
+* **Against a plaintext file:** `Globals.safe_load_config()` still loads
+  an unencrypted `settings.cfg` as a legacy save and encrypts it again.
+  A player who replaces the file with plain text needs no salt at all.
+
+**Rule:** never store credentials, tokens or personal data in
+`settings.cfg`, or in anything else encrypted with
+`save_encryption_pass`. Login and API features must not rely on this
+encryption.
+
+This is acceptable today because `settings.cfg` holds only game
+preferences, such as gameplay settings, key bindings and audio volumes.
