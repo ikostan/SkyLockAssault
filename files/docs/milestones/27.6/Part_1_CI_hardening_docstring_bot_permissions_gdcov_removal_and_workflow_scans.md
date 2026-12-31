@@ -44,7 +44,8 @@ Three small hardening tasks in one PR: give the docstring bot only the permissio
 | --- | --- | --- |
 | Qodo | No milestone note | This file |
 | Qodo | Workflow scan goes red on fork and Dependabot PRs | Fork case handled. Dependabot needs no change: the `permissions` key raises its token. |
-| Qodo | `./gdcov` could be committed | Ignored, with a test |
+| Qodo, CodeRabbit | `./gdcov` could be committed | Ignored, with a test |
+| CodeRabbit | A program with no suffix passes the test | The test now reads each tracked file's first bytes |
 | Sourcery | Not reviewed: monthly free limit reached | – |
 
 ## Follow-ups
@@ -63,5 +64,5 @@ Three small hardening tasks in one PR: give the docstring bot only the permissio
 
 - `@claude` (Sonnet 5.6): implementation, tests and this note.
 - `@qodo-code-review`: review findings.
-- `@coderabbitai`: review.
+- `@coderabbitai`: review findings.
 - `@deepsource-io`: static analysis.

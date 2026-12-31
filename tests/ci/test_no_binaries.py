@@ -10,6 +10,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY_SUFFIXES = (".exe", ".dll", ".so")
+# First bytes of ELF, Windows (PE) and macOS (Mach-O) programs.
+PROGRAM_MAGIC = (
+    b"\x7fELF",
+    b"MZ",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+    b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe",
+)
 
 
 def tracked_files():
@@ -30,6 +40,16 @@ def test_git_tracks_no_compiled_programs():
     files = tracked_files()
     assert files, "git returned no tracked files"
     assert [f for f in files if f.lower().endswith(BINARY_SUFFIXES)] == []
+    # A Linux or macOS program often has no suffix, so read the files too.
+    assert [f for f in files if is_program(ROOT / f)] == []
+
+
+def is_program(path):
+    """Return True when the file starts like a compiled program."""
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        return handle.read(4).startswith(PROGRAM_MAGIC)
 
 
 def is_ignored(path):
