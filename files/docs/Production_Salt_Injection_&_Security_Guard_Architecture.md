@@ -178,10 +178,13 @@ anything secret from a player.
 
 * **The repository:** the production value is never committed.
 * **The encrypted file:** `settings.cfg` can't be read or changed in a
-  text editor. A damaged or altered encrypted file fails to load and is
-  moved to `settings.cfg.corrupt`.
-* **Releases:** the Security Guard crashes a production build that has
-  no injected salt.
+  text editor. A file that fails decryption is moved to
+  `settings.cfg.corrupt`. After other load errors, such as a parse error,
+  the file stays where it is.
+* **Releases:** the Security Guard crashes a production build whose salt
+  is still the placeholder. It doesn't crash on an empty salt:
+  `inject_salt.sh` rejects that at build time. A build made without the
+  script, with an empty salt, saves settings in plain text.
 
 **It doesn't protect:**
 
