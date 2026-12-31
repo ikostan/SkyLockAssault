@@ -49,7 +49,8 @@ what's mechanical. -->
 - [ ] JS/web bridge code stays test-only and isn't added to the production
   build
 - [ ] If export presets changed: the `Web` preset still has thread support on
-- [ ] Milestone note added under `files/docs/milestones/<milestone>/`
+- [ ] Milestone note added under `files/docs/milestones/<milestone>/`, or not
+  needed: no change to game code (only docs, tests, CI or comments)
 
 ## Contributors
 
