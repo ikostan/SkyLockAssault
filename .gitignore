@@ -50,3 +50,6 @@ production_code_bundle.txt
 
 bench_results/
 pytest-ci.txt
+
+# Local tools such as gdcov stay on your machine, never in git (#1597)
+/bin/
