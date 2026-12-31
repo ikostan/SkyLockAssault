@@ -29,5 +29,8 @@ extends Resource
 ## [code](1 - spawn_y_fraction) * height[/code], minus the sprite margin.
 @export_range(0.0, 1.0, 0.001) var spawn_y_fraction: float = 5.0 / 6.0
 
-## Forward speed when the plane spawns, before [SpeedResource] clamps it to its speed limits.
+## Forward speed when the plane spawns, before [code]SpeedResource[/code] clamps it.
+##
+## Forward speed when the plane spawns, before [code]SpeedResource[/code] clamps it to its
+## speed limits.
 @export var starting_speed: float = 250.0

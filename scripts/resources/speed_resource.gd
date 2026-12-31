@@ -51,6 +51,7 @@ signal speed_maxed
 	get:
 		return _min_speed
 
+## Represents the active speed value clamped between minimum and maximum limits.
 @export var current_speed: float = 250.0:
 	set(value):
 		var old_speed: float = current_speed
@@ -71,18 +72,31 @@ signal speed_maxed
 
 # --- Tuning Properties ---
 
+## Defines the rate of change in speed.
+##
+## Clamped to a minimum value of [code]0.0[/code] upon assignment.
 @export var acceleration: float = 200.0:
 	set(value):
 		acceleration = max(0.0, value)
 
+## Defines the rate at which speed decreases when stopping.
+##
+## Clamped to a minimum value of [code]0.0[/code] through the setter.
 @export var deceleration: float = 100.0:
 	set(value):
 		deceleration = max(0.0, value)
 
+## Defines the lateral speed of movement.
+##
+## Clamped to a minimum value of 0.0.
 @export var lateral_speed: float = 250.0:
 	set(value):
 		lateral_speed = max(0.0, value)
 
+## Defines the high yellow speed fraction threshold.
+##
+## Clamped between [code]0.0[/code] and [code]1.0[/code]. Automatically adjusts [member
+## low_yellow_fraction] if it exceeds this value.
 @export var high_yellow_fraction: float = 0.80:
 	set(value):
 		var new_val: float = clamp(value, 0.0, 1.0)
@@ -94,6 +108,10 @@ signal speed_maxed
 		if low_yellow_fraction > high_yellow_fraction:
 			self.low_yellow_fraction = high_yellow_fraction
 
+## Defines the lower threshold fraction for yellow speed.
+##
+## Clamped between [code]0.0[/code] and [member high_yellow_fraction]. Emits [signal
+## thresholds_changed] when changed.
 @export var low_yellow_fraction: float = 0.10:
 	set(value):
 		var new_val: float = clamp(value, 0.0, high_yellow_fraction)

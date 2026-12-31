@@ -24,6 +24,9 @@ const MIN_THRESHOLD_GAP: float = 1.0
 
 # --- State Properties ---
 
+## Defines the maximum fuel capacity.
+##
+## Clamped to a minimum of 1.0. Updates current fuel if it exceeds the new maximum.
 @export var max_fuel: float = 100.0:
 	set(value):
 		var new_max: float = max(1.0, value)
@@ -36,6 +39,10 @@ const MIN_THRESHOLD_GAP: float = 1.0
 		if current_fuel > max_fuel:
 			self.current_fuel = max_fuel
 
+## Stores the current amount of fuel available.
+##
+## Clamped between [code]0.0[/code] and [member max_fuel]. Emits [signal fuel_changed] when
+## updated and [signal fuel_depleted] when reaching zero.
 @export var current_fuel: float = 100.0:
 	set(value):
 		var old_fuel: float = current_fuel
@@ -50,6 +57,7 @@ const MIN_THRESHOLD_GAP: float = 1.0
 		if old_fuel > 0.0 and current_fuel == 0.0:
 			fuel_depleted.emit()
 
+## Defines the base rate of fuel consumption.
 @export var base_consumption_rate: float = 1.0
 
 # --- Threshold Properties ---

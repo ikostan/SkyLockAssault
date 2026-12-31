@@ -47,9 +47,9 @@ signal setting_changed(setting_name: String, new_value: Variant)
 
 @export_group("Fuel System")
 
-## Maximum fuel capacity, copied into the player's [FuelResource] at spawn.
+## Maximum fuel capacity, copied into the player's [code]FuelResource[/code] at spawn.
 ##
-## Live fuel is runtime state and lives only on [FuelResource] (#1143).
+## Live fuel is runtime state and lives only on [code]FuelResource[/code] (#1143).
 @export var max_fuel: float = 100.0:
 	set(value):
 		# NEW: Enforce a logical minimum capacity of 1.0. This prevents a misconfigured
@@ -82,6 +82,9 @@ signal setting_changed(setting_name: String, new_value: Variant)
 
 @export_group("Logging")
 # Current log level: 0=DEBUG, 1=INFO, 2=WARNING, 3=ERROR, 4=NONE
+## Represents the active logging detail level.
+##
+## Clamped between 0 and 4 inclusive. Emits [signal setting_changed] upon modification.
 @export_range(0, 4, 1) var current_log_level: int = 1:
 	set(value):
 		var new_value: int = clampi(value, 0, 4)
@@ -92,6 +95,9 @@ signal setting_changed(setting_name: String, new_value: Variant)
 	get:
 		return _current_log_level
 
+## Toggle debug logging output in the game.
+##
+## Emits [signal setting_changed] when the value changes.
 @export var enable_debug_logging: bool = false:
 	set(value):
 		var new_value: bool = bool(value)
@@ -103,14 +109,14 @@ signal setting_changed(setting_name: String, new_value: Variant)
 		return _enable_debug_logging
 
 @export_group("Gameplay")
+## Difficulty multiplier, clamped to 0.5-2.0.
+##
 ## Difficulty multiplier, clamped to 0.5-2.0: 1.0 is Normal, below 1 is Easier, above 1 is
-## Harder. Higher difficulty scales three things up by this factor:
-## [br]- the fire cooldown, so weapons fire more slowly ([code]bullet.gd[/code] multiplies
-## [member BulletResource.fire_rate] by it);
-## [br]- fuel burn, so the tank empties faster ([code]player.gd[/code] multiplies each fuel
-## tick's consumption by it);
-## [br]- background scroll speed ([code]parallax_manager.gd[/code] multiplies the scroll step
-## by it).
+## Harder. Higher difficulty scales three things up by this factor: the fire cooldown, so
+## weapons fire more slowly ([code]bullet.gd[/code] multiplies [member
+## BulletResource.fire_rate] by it); fuel burn, so the tank empties faster
+## ([code]player.gd[/code] multiplies each fuel tick's consumption by it); background scroll
+## speed ([code]parallax_manager.gd[/code] multiplies the scroll step by it).
 @export var difficulty: float = 1.0:
 	set(value):
 		var new_val: float = clamp(value, 0.5, 2.0)
@@ -122,12 +128,17 @@ signal setting_changed(setting_name: String, new_value: Variant)
 		return _difficulty
 
 @export_group("UI & Scenes")
+## Prompt text displayed when remapping a keyboard input.
 @export var remap_prompt_keyboard: String = "Press a key (Esc to cancel)"
+## Stores the prompt text displayed during gamepad input remapping.
 @export var remap_prompt_gamepad: String = "Press a gamepad button/axis..."
 
 # Use type-hinting without forced preloading to break circular dependencies
+## Holds the PackedScene used to instantiate key mapping UI elements.
 @export var key_mapping_scene: PackedScene
+## Stores the PackedScene used to instantiate the options menu.
 @export var options_scene: PackedScene
+## Toggles the visibility of the frame rate counter.
 @export var show_fps: bool = false:
 	set(value):
 		var new_val: bool = bool(value)
