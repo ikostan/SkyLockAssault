@@ -8,8 +8,12 @@ on:  # yamllint disable-line rule:truthy
         description: "The version to inject (e.g., v0.6.1)"
         type: "string"
         required: true
-      environment:
-        description: "The GitHub Environment providing deployment secrets"
+      build_environment:
+        description: "The GitHub Environment providing PRODUCTION_SALT"
+        type: "string"
+        required: true
+      push_environment:
+        description: "The GitHub Environment providing ITCHIO_API_KEY"
         type: "string"
         required: true
       itch_target:
@@ -23,14 +27,13 @@ on:  # yamllint disable-line rule:truthy
     # Never `inherit`. Both callers pass these two by name: GitHub leaves a
     # reusable workflow's secret empty unless the caller passes it, even when
     # it lives in an Environment. The job's Environment secret of the same
-    # name (itch-staging / itch-production) takes precedence over the value
-    # passed from the repository.
+    # name takes precedence over the value passed from the repository.
     secrets:
       ITCHIO_API_KEY:
-        description: "itch.io API key (read from the job's environment)"
+        description: "itch.io API key (read only by the push job)"
         required: false
       PRODUCTION_SALT:
-        description: "Save-file salt (read from the job's environment)"
+        description: "Save-file salt (read only by the build job)"
         required: false
 
 env:
@@ -42,13 +45,18 @@ env:
 permissions:
   contents: "read"
 
+# Two jobs, so the itch.io key is never on the runner that runs third-party
+# actions, the Godot editor or repository code. Each job has its own
+# Environment holding only the one secret it needs.
 jobs:
-  export-and-deploy:
-    environment: "${{ inputs.environment }}"
+  build:
+    environment: "${{ inputs.build_environment }}"
     permissions:
       contents: "read"
     runs-on: "ubuntu-24.04"
     timeout-minutes: 10
+    outputs:
+      zip_sha256: "${{ steps.package.outputs.zip_sha256 }}"
     steps:
       - name: "Checkout code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
@@ -206,21 +214,74 @@ jobs:
 
           echo "✅ Final export archive verified successfully."
 
-      - name: "Cache Butler"
-        id: "cache-butler"
-        uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"  # v6.1.0
-        with:
-          path: "butler.zip"
-          key: "Linux-butler-${{ env.BUTLER_VERSION }}-v2"
+      - name: "Package Web Export"
+        id: "package"
+        env:
+          ARCHIVE_FILE: "${{ steps.export.outputs.archive_directory }}/Web.zip"
+          VERSION: "${{ inputs.version }}"
+        run: |
+          set -euo pipefail
+          mkdir web-export
+          cp "$ARCHIVE_FILE" web-export/Web.zip
+          printf '%s\n' "$VERSION" > web-export/version.txt
+          ZIP_SHA256=$(sha256sum web-export/Web.zip | cut -d ' ' -f 1)
+          echo "zip_sha256=$ZIP_SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: "Download Butler (On Cache Miss)"
-        if: "steps.cache-butler.outputs.cache-hit != 'true'"
+      - name: "Upload Web Export"
+        uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"  # v7.0.1
         timeout-minutes: 2
+        with:
+          name: "web-export"
+          path: "web-export/"
+          if-no-files-found: "error"
+          retention-days: 1
+          overwrite: true
+
+  # No checkout and no third-party actions: only the built zip and butler.
+  push:
+    needs:
+      - "build"
+    environment: "${{ inputs.push_environment }}"
+    permissions: {}
+    runs-on: "ubuntu-24.04"
+    # Above the sum of the step limits (2 + 3 + 5), so a step limit fails first.
+    timeout-minutes: 12
+    steps:
+      - name: "Download Web Export"
+        # yamllint disable-line rule:line-length
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"  # v8.0.2
+        timeout-minutes: 2
+        with:
+          name: "web-export"
+          path: "web-export"
+
+      - name: "Verify Web Export checksum"
+        env:
+          ZIP_SHA256: "${{ needs.build.outputs.zip_sha256 }}"
+        run: |
+          set -euo pipefail
+          echo "${ZIP_SHA256}  web-export/Web.zip" | sha256sum -c -
+
+      - name: "Validate version file"
+        run: |
+          set -euo pipefail
+          VERSION_PATTERN='^(v[0-9]+\.[0-9]+\.[0-9]+|staging-[0-9a-f]{7,40})$'
+          VERSION=$(cat web-export/version.txt)
+          # cmp checks the raw bytes: $(...) drops NULs and trailing newlines.
+          if [[ ! "$VERSION" =~ $VERSION_PATTERN ]] ||
+             ! printf '%s\n' "$VERSION" | cmp -s - web-export/version.txt; then
+            echo "❌ Invalid deployment version file."
+            exit 1
+          fi
+
+      - name: "Download Butler"
+        timeout-minutes: 3
         run: |
           set -euo pipefail
           URL="https://broth.itch.zone/butler/linux-amd64"
-          curl -fL --show-error -o butler.zip \
-            "${URL}/${BUTLER_VERSION}/archive/default"
+          curl -fL --show-error --retry 3 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 30 --speed-time 30 --speed-limit 1024 \
+            -o butler.zip "${URL}/${BUTLER_VERSION}/archive/default"
 
       - name: "Verify Butler checksum"
         run: |
@@ -241,6 +302,7 @@ jobs:
           echo "$(pwd)/butler" >> "$GITHUB_PATH"
 
       - name: "Deploy to itch.io with Butler"
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           # Fail fast: an empty key means neither the job's GitHub Environment
@@ -250,12 +312,10 @@ jobs:
             exit 1
           fi
           butler push \
-            "$ARCHIVE_DIR/Web.zip" \
+            web-export/Web.zip \
             "$ITCH_TARGET" \
-            --userversion "$VERSION"
+            --userversion-file web-export/version.txt
         env:
           BUTLER_API_KEY: "${{ secrets.ITCHIO_API_KEY }}"
           ITCH_TARGET: "${{ inputs.itch_target }}"
-          VERSION: "${{ inputs.version }}"
-          ARCHIVE_DIR: "${{ steps.export.outputs.archive_directory }}"
-          DEPLOY_ENV: "${{ inputs.environment }}"
+          DEPLOY_ENV: "${{ inputs.push_environment }}"

@@ -202,8 +202,10 @@ Best Practice: Test web exports locally with Docker before pushing.
 ## 5. Deployment
 
 - Export: Project > Export > Web preset to export/web.
-- CI: `deploy_to_itch.yml` uses Butler to deploy to itch.io with
-  `ITCHIO_API_KEY` and `PRODUCTION_SALT`.
+- CI: `deploy_to_itch.yml` deploys to itch.io in two jobs. `build` injects
+  `PRODUCTION_SALT`, exports the game and uploads it as the `web-export`
+  artifact (kept for one day). `push` checks the artifact's SHA256 and sends
+  it with Butler, using `ITCHIO_API_KEY`. `push` runs no repository code.
 - Tip: Align paths (e.g., build/html5) across workflows.
 
 ### Deploying to staging
@@ -214,9 +216,14 @@ Dispatch the staging workflow from the branch you want to test:
 gh workflow run deploy_staging.yml --ref <branch>
 ```
 
-Approve the run when GitHub requests approval for the `itch-staging`
-environment. The workflow deploys to the separate draft project
+GitHub asks for approval twice: for `build-staging` before the build, then
+for `itch-staging` before the push. Approve only a branch whose code you
+trust, because the build runs that branch with the staging salt. The workflow
+deploys to the separate draft project
 `sky-lock-assault-staging`; verify changes there before merging.
+
+The built game is kept for one day. If you approve the push later than that,
+choose **Re-run all jobs**, which builds it again.
 
 Keep the staging project's HTML5 embed settings in sync with production,
 including viewport size, SharedArrayBuffer support, fullscreen, mobile, and
@@ -226,14 +233,25 @@ threaded Web export.
 ### Deployment secrets
 
 `ITCHIO_API_KEY` and `PRODUCTION_SALT` are Environment secrets, not
-repository secrets. `itch-production` and `itch-staging` each have their
-own values. Don't add repository-level copies, because any workflow on any
-branch of this repository could read them.
+repository secrets. Don't add repository-level copies, because any workflow
+on any branch of this repository could read them.
 
-`itch-production` allows deployments from `main` only: under Settings →
-Environments → `itch-production`, **Deployment branches and tags** is set
-to **Selected branches and tags**, with `main` as the only rule. It has no
-required reviewer.
+Each deploy uses two Environments, one per job, and each holds one secret:
+
+<!-- markdownlint-disable line-length table-column-style -->
+| Deploy     | `build` job: `PRODUCTION_SALT` | `push` job: `ITCHIO_API_KEY` |
+|:-----------|:-------------------------------|:-----------------------------|
+| Production | `build-production`             | `itch-production`            |
+| Staging    | `build-staging`                | `itch-staging`               |
+<!-- markdownlint-enable line-length table-column-style -->
+
+Production and staging have their own values.
+
+`build-production` and `itch-production` allow deployments from `main` only:
+under Settings → Environments → the Environment, **Deployment branches and
+tags** is set to **Selected branches and tags**, with `main` as the only rule.
+They have no required reviewer. `build-staging` and `itch-staging` accept any
+branch, so both have a required reviewer.
 
 To replace an itch.io API key:
 
