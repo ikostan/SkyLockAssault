@@ -33,6 +33,31 @@ def _triggers(workflow: dict[str, Any]) -> dict[str, Any]:
     return workflow.get("on", workflow.get(True)) or {}
 
 
+def _deploy_job(job_id: str) -> dict[str, Any]:
+    """Return one job of the reusable deploy workflow."""
+    return _load_workflow("deploy_to_itch.yml")["jobs"][job_id]
+
+
+def _named_step(job_id: str, name: str) -> dict[str, Any]:
+    """Return the only step with this name in a deploy job."""
+    matches = [
+        step for step in _deploy_job(job_id)["steps"] if step.get("name") == name
+    ]
+    assert len(matches) == 1, f"expected exactly one '{name}' step in {job_id}"
+    return matches[0]
+
+
+def _run_step(run: str, cwd: Path, **env: str) -> int:
+    """Run a step's script in bash and return its exit code."""
+    return subprocess.run(
+        ["bash", "-c", run],
+        cwd=cwd,
+        env={**os.environ, **env},
+        capture_output=True,
+        check=False,
+    ).returncode
+
+
 def _step_index(
     steps: list[dict[str, Any]], matches: Callable[[dict[str, Any]], bool], error: str
 ) -> int:
@@ -73,7 +98,8 @@ def test_staging_deploy_targets_staging() -> None:
     workflow = _load_workflow("deploy_staging.yml")
     deploy = workflow["jobs"]["deploy"]
 
-    assert deploy["with"]["environment"] == "itch-staging"
+    assert deploy["with"]["build_environment"] == "build-staging"
+    assert deploy["with"]["push_environment"] == "itch-staging"
     assert deploy["with"]["itch_target"].endswith("sky-lock-assault-staging:web")
     assert deploy["with"]["version"] == (
         "staging-${{ needs.prepare.outputs.short_sha }}"
@@ -87,26 +113,27 @@ def test_production_deploy_targets_production() -> None:
     workflow = _load_workflow("lint_test_deploy.yml")
     deploy = workflow["jobs"]["deploy-itch"]
 
-    assert deploy["with"]["environment"] == "itch-production"
+    assert deploy["with"]["build_environment"] == "build-production"
+    assert deploy["with"]["push_environment"] == "itch-production"
     assert deploy["with"]["itch_target"] == "ikostan/sky-lock-assault:main"
     assert deploy["secrets"] == DEPLOY_SECRETS, "production passes only the two named"
 
 
 def test_deploy_job_uses_inputs() -> None:
-    """The reusable deploy takes its environment and target from inputs."""
+    """The reusable deploy takes its environments and target from inputs."""
     workflow = _load_workflow("deploy_to_itch.yml")
-    deploy = workflow["jobs"]["export-and-deploy"]
+    jobs = workflow["jobs"]
     triggers = _triggers(workflow)
-    steps = deploy["steps"]
-    matches = [
-        step for step in steps if step.get("name") == "Deploy to itch.io with Butler"
-    ]
-    assert len(matches) == 1, "expected exactly one Butler deploy step"
-    deploy_step = matches[0]
+    deploy_step = _named_step("push", "Deploy to itch.io with Butler")
 
-    assert deploy["environment"] == "${{ inputs.environment }}"
+    assert jobs["build"]["environment"] == "${{ inputs.build_environment }}"
+    assert jobs["push"]["environment"] == "${{ inputs.push_environment }}"
     assert deploy_step["env"]["ITCH_TARGET"] == "${{ inputs.itch_target }}"
-    assert all("ikostan/" not in step.get("run", "") for step in steps)
+    assert all(
+        "ikostan/" not in step.get("run", "")
+        for job in jobs.values()
+        for step in job["steps"]
+    )
     declared = triggers["workflow_call"]["secrets"]
     assert sorted(declared) == sorted(DEPLOY_SECRETS)
     assert all(secret["required"] is False for secret in declared.values())
@@ -140,25 +167,24 @@ def test_no_caller_passes_extra_secrets_to_deploy() -> None:
 
 def test_butler_step_rejects_missing_api_key() -> None:
     """The Butler push fails fast when the environment has no ITCHIO_API_KEY."""
-    workflow = _load_workflow("deploy_to_itch.yml")
-    steps = workflow["jobs"]["export-and-deploy"]["steps"]
-    matches = [
-        step for step in steps if step.get("name") == "Deploy to itch.io with Butler"
-    ]
-    assert len(matches) == 1, "expected exactly one Butler deploy step"
-    deploy_step = matches[0]
+    deploy_step = _named_step("push", "Deploy to itch.io with Butler")
     run = deploy_step["run"]
 
     assert deploy_step["env"]["BUTLER_API_KEY"] == "${{ secrets.ITCHIO_API_KEY }}"
-    assert deploy_step["env"]["DEPLOY_ENV"] == "${{ inputs.environment }}"
+    assert deploy_step["env"]["DEPLOY_ENV"] == "${{ inputs.push_environment }}"
     assert '[ -z "${BUTLER_API_KEY:-}" ]' in run
     assert run.index("exit 1") < run.index("butler push")
 
 
 def test_deploy_actions_are_sha_pinned() -> None:
     """Every deploy action is pinned to a full commit SHA."""
-    steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    uses = [step["uses"] for step in steps if "uses" in step]
+    jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
+    uses = [
+        step["uses"]
+        for job in jobs.values()
+        for step in job["steps"]
+        if "uses" in step
+    ]
     assert uses
     for ref in uses:
         assert re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", ref), ref
@@ -166,32 +192,29 @@ def test_deploy_actions_are_sha_pinned() -> None:
 
 def test_deploy_values_reach_shell_through_env_only() -> None:
     """Expressions cannot be interpreted as shell source."""
-    steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    for step in steps:
-        assert "${{" not in step.get("run", ""), step.get("name")
+    for job in _load_workflow("deploy_to_itch.yml")["jobs"].values():
+        for step in job["steps"]:
+            assert "${{" not in step.get("run", ""), step.get("name")
 
 
 def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
-    """Both cache hits and misses verify the zip before extraction or execution."""
-    steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
-    cache = steps[
-        _step_index(
-            steps,
-            lambda step: step.get("id") == "cache-butler",
-            "expected a Butler cache step",
-        )
-    ]
-    assert cache["with"]["path"] == "butler.zip"
-    assert cache["with"]["key"].endswith("-v2")
+    """Every push downloads Butler and verifies it before extraction or use."""
+    steps = _deploy_job("push")["steps"]
+    assert not any("actions/cache" in step.get("uses", "") for step in steps)
+    download_index = _step_index(
+        steps,
+        lambda step: "-o butler.zip" in step.get("run", ""),
+        "expected a Butler download step",
+    )
+    assert "if" not in steps[download_index]
     verify_index = _step_index(
         steps,
-        lambda step: "sha256sum -c" in step.get("run", ""),
+        lambda step: 'butler.zip" | sha256sum -c' in step.get("run", ""),
         "expected a Butler checksum verification step",
     )
     verify = steps[verify_index]
     assert "if" not in verify
     assert "BUTLER_SHA256" in verify["run"]
-    assert "butler.zip" in verify["run"]
     unzip_index = _step_index(
         steps,
         lambda step: "unzip butler.zip" in step.get("run", ""),
@@ -202,20 +225,13 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
         lambda step: "./butler/butler" in step.get("run", ""),
         "expected a Butler execution step",
     )
-    assert verify_index < unzip_index < execute_index
+    assert download_index < verify_index < unzip_index < execute_index
 
     data = b"test archive"
     (tmp_path / "butler.zip").write_bytes(data)
     digest = hashlib.sha256(data).hexdigest()
     for checksum, expected in ((digest, 0), ("0" * 64, 1)):
-        result = subprocess.run(
-            ["bash", "-c", verify["run"]],
-            cwd=tmp_path,
-            env={**os.environ, "BUTLER_SHA256": checksum},
-            capture_output=True,
-            check=False,
-        )
-        assert result.returncode == expected
+        assert _run_step(verify["run"], tmp_path, BUTLER_SHA256=checksum) == expected
 
 
 @pytest.mark.parametrize(
@@ -233,7 +249,7 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
 )
 def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
     """Only accepted version formats can reach project.godot injection."""
-    steps = _load_workflow("deploy_to_itch.yml")["jobs"]["export-and-deploy"]["steps"]
+    steps = _deploy_job("build")["steps"]
     check_index = _step_index(
         steps,
         lambda step: step.get("name") == "Validate Version",
@@ -256,3 +272,119 @@ def test_version_is_checked_before_injection(version: str, valid: bool) -> None:
         check=False,
     )
     assert (result.returncode == 0) is valid
+
+
+def test_push_needs_build() -> None:
+    """The deploy is split, and nothing is pushed before the build succeeds."""
+    jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
+
+    assert sorted(jobs) == ["build", "push"]
+    assert jobs["push"]["needs"] == ["build"]
+    assert "if" not in jobs["push"]
+
+
+def test_push_job_runs_no_repo_code() -> None:
+    """The job holding the key checks nothing out and uses one GitHub action."""
+    push = _deploy_job("push")
+    uses = [step["uses"] for step in push["steps"] if "uses" in step]
+
+    assert push["permissions"] == {}
+    assert [ref.split("@")[0] for ref in uses] == ["actions/download-artifact"]
+    assert all(".github/" not in step.get("run", "") for step in push["steps"])
+
+
+@pytest.mark.parametrize(
+    ("secret", "job_id"), [("ITCHIO_API_KEY", "push"), ("PRODUCTION_SALT", "build")]
+)
+def test_secrets_stay_in_their_job(secret: str, job_id: str) -> None:
+    """Each secret is referenced by one job only."""
+    jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
+    users = [
+        name for name, job in jobs.items() if f"secrets.{secret}" in yaml.dump(job)
+    ]
+
+    assert users == [job_id]
+
+
+def test_push_verifies_artifact_hash(tmp_path: Path) -> None:
+    """The zip must match the build job's checksum before Butler runs."""
+    package = _named_step("build", "Package Web Export")
+    verify = _named_step("push", "Verify Web Export checksum")
+    build = _deploy_job("build")
+    steps = _deploy_job("push")["steps"]
+
+    assert build["outputs"]["zip_sha256"] == (
+        "${{ steps.package.outputs.zip_sha256 }}"
+    )
+    assert package["id"] == "package"
+    assert verify["env"]["ZIP_SHA256"] == "${{ needs.build.outputs.zip_sha256 }}"
+    assert "if" not in verify
+    assert steps.index(verify) < steps.index(
+        _named_step("push", "Deploy to itch.io with Butler")
+    )
+
+    source = tmp_path / "source.zip"
+    source.write_bytes(b"built game")
+    output = tmp_path / "output.txt"
+    assert (
+        _run_step(
+            package["run"],
+            tmp_path,
+            ARCHIVE_FILE=str(source),
+            VERSION="v1.2.3",
+            GITHUB_OUTPUT=str(output),
+        )
+        == 0
+    )
+    digest = hashlib.sha256(b"built game").hexdigest()
+    assert output.read_text(encoding="utf-8") == f"zip_sha256={digest}\n"
+
+    for checksum, expected in ((digest, 0), ("0" * 64, 1), ("", 1)):
+        assert _run_step(verify["run"], tmp_path, ZIP_SHA256=checksum) == expected
+
+
+def test_push_uses_version_file() -> None:
+    """The version travels in the artifact; the push job never reads the input."""
+    package = _named_step("build", "Package Web Export")
+    upload = _named_step("build", "Upload Web Export")
+    download = _named_step("push", "Download Web Export")
+    run = _named_step("push", "Deploy to itch.io with Butler")["run"]
+    push = _deploy_job("push")
+
+    assert package["env"]["VERSION"] == "${{ inputs.version }}"
+    assert "web-export/version.txt" in package["run"]
+    assert upload["with"]["name"] == download["with"]["name"] == "web-export"
+    assert upload["with"]["path"] == "web-export/"
+    assert download["with"]["path"] == "web-export"
+    assert upload["with"]["retention-days"] == 1
+    assert "--userversion-file web-export/version.txt" in run
+    assert "--userversion " not in run
+    assert "inputs.version" not in yaml.dump(push)
+
+
+@pytest.mark.parametrize(
+    ("content", "valid"),
+    [
+        (b"v1.2.3\n", True),
+        (b"staging-abcdef0\n", True),
+        (b"v1.2.3", False),
+        (b"v1.2.3\n\n", False),
+        (b"v1.2.3\nextra\n", False),
+        (b"v1.2.3\r\n", False),
+        (b"\xef\xbb\xbfv1.2.3\n", False),
+        (b'v1.0"; echo x\n', False),
+    ],
+)
+def test_version_file_is_checked_before_push(
+    tmp_path: Path, content: bytes, valid: bool
+) -> None:
+    """Only one well-formed version line reaches Butler."""
+    check = _named_step("push", "Validate version file")
+    steps = _deploy_job("push")["steps"]
+    (tmp_path / "web-export").mkdir()
+    (tmp_path / "web-export" / "version.txt").write_bytes(content)
+
+    assert steps.index(check) < steps.index(
+        _named_step("push", "Deploy to itch.io with Butler")
+    )
+    assert (_run_step(check["run"], tmp_path) == 0) is valid

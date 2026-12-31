@@ -13,6 +13,8 @@ WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows
 MAIN = "lint_test_deploy.yml"
 
 READ = {"contents": "read"}
+# Jobs that check nothing out and call no GitHub API, so they get no token scope.
+NO_TOKEN_JOBS = {("deploy_to_itch.yml", "push")}
 SARIF = {"actions": "read", "contents": "read", "security-events": "write"}
 
 EXPECTED_JOB_GRANTS = {
@@ -56,9 +58,10 @@ def test_main_pipeline_job_grants():
     "name", ["gdlint.yml", "lint_readme.yml", "deploy_to_itch.yml"]
 )
 def test_called_workflows_default_to_read(name):
-    """Every job in these called workflows is granted exactly contents: read."""
+    """Every job in these called workflows gets contents: read, or nothing."""
     for job_name, job in _load(name)["jobs"].items():
-        assert job.get("permissions") == READ, f"{name}:{job_name}"
+        expected = {} if (name, job_name) in NO_TOKEN_JOBS else READ
+        assert job.get("permissions") == expected, f"{name}:{job_name}"
 
 
 def test_staging_deploy_is_read_only():
