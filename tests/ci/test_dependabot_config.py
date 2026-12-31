@@ -24,6 +24,7 @@ REQUIREMENTS_FILES = tuple(PIP_MANIFESTS.values())
 NPM_DIRECTORY = "/.github/scripts/npm"
 NPM_MANIFEST = pathlib.Path(".github/scripts/npm/package.json")
 NPM_LOCK = pathlib.Path(".github/scripts/npm/package-lock.json")
+NPM_MANIFESTS = {NPM_DIRECTORY: NPM_MANIFEST}
 
 
 def _config() -> dict[str, Any]:
@@ -56,7 +57,7 @@ def _dependency_is_used(ecosystem: str, dependency_name: str, directory: str) ->
         return False
 
     if ecosystem == "npm":
-        manifest = json.loads(NPM_MANIFEST.read_text(encoding="utf-8"))
+        manifest = json.loads(NPM_MANIFESTS[directory].read_text(encoding="utf-8"))
         return dependency_name in _npm_direct_dependencies(manifest)
 
     if ecosystem == "docker":
@@ -254,6 +255,20 @@ def test_pip_ignore_is_checked_only_in_its_own_directory(
     assert not _dependency_is_used("pip", "root-only", "/.github/scripts")
 
 
+def test_npm_ignore_is_checked_only_in_its_own_directory(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tool listed only in another npm directory doesn't count."""
+    other = tmp_path / "package.json"
+    other.write_text('{"dependencies": {"other-only": "1.0.0"}}', encoding="utf-8")
+    monkeypatch.setitem(NPM_MANIFESTS, "/other", other)
+
+    assert _dependency_is_used("npm", "other-only", "/other")
+    assert not _dependency_is_used("npm", "nyc", "/other")
+    assert _dependency_is_used("npm", "nyc", NPM_DIRECTORY)
+    assert not _dependency_is_used("npm", "other-only", NPM_DIRECTORY)
+
+
 def test_no_stale_ignores() -> None:
     """Every ignored dependency must still be directly used in its ecosystem."""
     for entry in _config()["updates"]:
@@ -316,14 +331,17 @@ def test_every_npm_install_uses_npm_ci() -> None:
 
 def test_markdownlint_version_updates_are_ignored() -> None:
     """Leave markdownlint-cli2 upgrades to a person, but keep security updates."""
-    (entry,) = (
+    entries = [
         entry for entry in _config()["updates"] if entry["package-ecosystem"] == "npm"
-    )
-    (rule,) = (
+    ]
+    assert len(entries) == 1, "Expected one npm entry"
+    rules = [
         item
-        for item in entry["ignore"]
+        for item in entries[0].get("ignore", [])
         if item["dependency-name"] == "markdownlint-cli2"
-    )
+    ]
+    assert len(rules) == 1, "Expected one markdownlint-cli2 ignore rule"
+    (rule,) = rules
     assert "versions" not in rule, "A versions rule would block security updates"
     assert set(rule["update-types"]) == {
         "version-update:semver-major",
