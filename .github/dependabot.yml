@@ -55,6 +55,12 @@ updates:
           - "version-update:semver-major"
           - "version-update:semver-minor"
           - "version-update:semver-patch"
+  - package-ecosystem: "npm"
+    directory: "/.github/scripts/npm"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/"
     cooldown:
