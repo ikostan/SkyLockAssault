@@ -259,7 +259,9 @@ threaded Web export.
 
 1. Deploy `main` to staging and change a setting.
 2. Deploy your branch.
-3. Check that the setting survived.
+3. Reload the staging page. Open **Options** and check that the version is
+   now your branch's.
+4. Check that the setting survived.
 
 ### Deployment secrets
 
