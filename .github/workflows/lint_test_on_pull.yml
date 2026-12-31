@@ -107,6 +107,7 @@ jobs:
               - '.github/workflows/gut_tests.yml'
             browser_workflow:
               - '.github/workflows/browser_test.yml'
+              - '.github/scripts/npm/**'  # Coverage tools it installs (#1596)
             web_shell:              # What the browser tests load besides game code
               - '*.html'            # custom_shell.html, test_shell.html
               - 'export_presets.cfg'  # Web_thread_off / Web_test presets

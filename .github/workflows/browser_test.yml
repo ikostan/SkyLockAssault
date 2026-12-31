@@ -313,13 +313,14 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 5
         run: |
-          npm install v8-to-istanbul nyc
+          npm ci --prefix .github/scripts/npm
 
       # yamllint disable rule:line-length
       - name: "Convert V8 to LCOV"
         if: "!cancelled()"
         run: |
           mkdir -p .nyc_output coverage/lcov
+          export NODE_PATH="$PWD/.github/scripts/npm/node_modules"
           for file in artifacts/v8_coverage_*.json; do
             [ -e "$file" ] || continue
             node -e "
@@ -350,7 +351,7 @@ jobs:
             })();
             "
           done
-          npx nyc report --reporter=lcov --report-dir coverage/lcov --all --include="$EXPORT_DIR/*.js"
+          .github/scripts/npm/node_modules/.bin/nyc report --reporter=lcov --report-dir coverage/lcov --all --include="$EXPORT_DIR/*.js"
       # yamllint enable rule:line-length
 
       - name: "Upload LCOV Artifact"

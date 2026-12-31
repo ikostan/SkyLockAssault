@@ -210,17 +210,42 @@ Best Practice: Test web exports locally with Docker before pushing.
 
 ### Deploying to staging
 
-Dispatch the staging workflow from the branch you want to test:
+Merging to `main` publishes to the live game page. Staging lets you play a
+branch before that, on the separate draft project
+`sky-lock-assault-staging`.
 
-```bash
-gh workflow run deploy_staging.yml --ref <branch>
-```
+#### When to use staging
 
-GitHub asks for approval twice: for `build-staging` before the build, then
-for `itch-staging` before the push. Approve only a branch whose code you
-trust, because the build runs that branch with the staging salt. The workflow
-deploys to the separate draft project
-`sky-lock-assault-staging`; verify changes there before merging.
+| The PR changes                                                   | Staging? |
+|:-----------------------------------------------------------------|:---------|
+| Saves or settings                                                | Yes      |
+| Export settings, the Godot version, web loading or deployment    | Yes      |
+| Sound, controls, screen size or fullscreen                       | Yes      |
+| New gameplay or visual effects                                   | Yes      |
+| Only docs, tests or CI checks                                    | No       |
+
+#### How to test a branch
+
+1. Push the commits you want to test. If the branch was created before the
+   latest deploy changes on `main`, update it from `main` first.
+2. Dispatch the staging workflow from that branch. On GitHub, open
+   **Actions**, then **Deploy to itch.io Staging**, choose **Run workflow**
+   and pick the branch. Or run:
+
+   ```bash
+   gh workflow run deploy_staging.yml --ref <branch>
+   ```
+
+3. Approve twice: for `build-staging` before the build, then for
+   `itch-staging` before the push. Approve only a branch whose code you
+   trust, because the build runs that branch with the staging salt.
+4. Open the staging page and then **Options**. The version must be
+   `staging-` followed by the first 7 characters of the branch's last commit.
+5. Play it. Check that the game loads, has sound, the controls work, and a
+   changed setting is still there after a reload.
+
+Staging does not update by itself: run it again after new commits. There is
+one staging page, so each run replaces the previous build.
 
 The built game is kept for one day. If you approve the push later than that,
 choose **Re-run all jobs**, which builds it again.
@@ -229,6 +254,14 @@ Keep the staging project's HTML5 embed settings in sync with production,
 including viewport size, SharedArrayBuffer support, fullscreen, mobile, and
 scrollbar settings. In particular, SharedArrayBuffer support must match the
 threaded Web export.
+
+#### Checking a save or settings change
+
+1. Deploy `main` to staging and change a setting.
+2. Deploy your branch.
+3. Reload the staging page. Open **Options** and check that the version is
+   now your branch's.
+4. Check that the setting survived.
 
 ### Deployment secrets
 

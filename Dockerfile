@@ -27,8 +27,11 @@ ENV PATH="/opt/venv/bin:$PATH"
 # Upgrade pip, setuptools, and wheel in venv
 RUN pip install --upgrade pip setuptools wheel
 
-# Install markdownlint-cli2 via npm (Node.js tool)
-RUN npm install -g markdownlint-cli2@0.12.1
+# Install markdownlint-cli2 from a lock file that records exact versions and
+# hashes (#1596). --omit=dev leaves out the coverage tools, which only CI uses.
+COPY .github/scripts/npm/package.json .github/scripts/npm/package-lock.json /opt/npm-tools/
+RUN npm ci --prefix /opt/npm-tools --omit=dev
+ENV PATH="/opt/npm-tools/node_modules/.bin:$PATH"
 
 # Download and verify Godot v4.7.1 binary using the official GitHub SHA512-SUMS file
 RUN aria2c -x 16 -s 16 https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable/SHA512-SUMS.txt \

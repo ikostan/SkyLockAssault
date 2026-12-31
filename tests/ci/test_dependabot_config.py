@@ -4,6 +4,7 @@
 """Regression tests for the repository's Dependabot configuration."""
 
 import codecs
+import json
 import pathlib
 import re
 from collections import Counter
@@ -20,6 +21,9 @@ PIP_MANIFESTS = {
     "/.github/scripts": pathlib.Path(".github/scripts/requirements-docs.txt"),
 }
 REQUIREMENTS_FILES = tuple(PIP_MANIFESTS.values())
+NPM_DIRECTORY = "/.github/scripts/npm"
+NPM_MANIFEST = pathlib.Path(".github/scripts/npm/package.json")
+NPM_LOCK = pathlib.Path(".github/scripts/npm/package-lock.json")
 
 
 def _config() -> dict[str, Any]:
@@ -67,7 +71,7 @@ def _dependency_is_used(ecosystem: str, dependency_name: str, directory: str) ->
 
 
 def test_dependabot_covers_all_ecosystems() -> None:
-    """Cover Actions, both pip requirement directories, and the root Dockerfile."""
+    """Cover Actions, both pip directories, the npm tools and the root Dockerfile."""
     entries = _config()["updates"]
     directories = {
         ecosystem: {
@@ -75,12 +79,13 @@ def test_dependabot_covers_all_ecosystems() -> None:
             for entry in entries
             if entry["package-ecosystem"] == ecosystem
         }
-        for ecosystem in ("github-actions", "pip", "docker")
+        for ecosystem in ("github-actions", "pip", "npm", "docker")
     }
 
     assert directories == {
         "github-actions": {"/"},
         "pip": {"/", "/.github/scripts"},
+        "npm": {NPM_DIRECTORY},
         "docker": {"/"},
     }
     for path in REQUIREMENTS_FILES:
@@ -255,3 +260,51 @@ def test_no_stale_ignores() -> None:
             assert _dependency_is_used(
                 ecosystem, name, directory
             ), f"Ignore rule for unused {ecosystem} dependency {name!r} in {directory}"
+
+
+def _npm_direct_dependencies(data: dict[str, Any]) -> dict[str, str]:
+    """Return the runtime and development dependencies of an npm manifest."""
+    return {**data.get("dependencies", {}), **data.get("devDependencies", {})}
+
+
+def test_npm_tools_are_pinned_to_exact_versions() -> None:
+    """No ranges or tags: each tool names one version."""
+    manifest = json.loads(NPM_MANIFEST.read_text(encoding="utf-8"))
+    tools = _npm_direct_dependencies(manifest)
+    assert set(tools) == {"markdownlint-cli2", "nyc", "v8-to-istanbul"}
+    for name, version in tools.items():
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version), f"{name}: {version!r}"
+
+
+def test_npm_lock_matches_the_manifest() -> None:
+    """``npm ci`` fails when the lock file and the manifest disagree."""
+    manifest = json.loads(NPM_MANIFEST.read_text(encoding="utf-8"))
+    packages = json.loads(NPM_LOCK.read_text(encoding="utf-8"))["packages"]
+    for key in ("dependencies", "devDependencies"):
+        assert packages[""][key] == manifest[key]
+    for name, version in _npm_direct_dependencies(manifest).items():
+        assert packages[f"node_modules/{name}"]["version"] == version
+
+
+def test_npm_lock_records_a_hash_for_every_package() -> None:
+    """Every locked download comes from the npm registry and carries a hash."""
+    packages = json.loads(NPM_LOCK.read_text(encoding="utf-8"))["packages"]
+    locked = {path: entry for path, entry in packages.items() if path}
+    assert locked, "The lock file lists no packages"
+    for path, entry in locked.items():
+        assert entry.get("integrity", "").startswith("sha512-"), path
+        assert entry.get("resolved", "").startswith("https://registry.npmjs.org/"), path
+
+
+def test_every_npm_install_uses_npm_ci() -> None:
+    """``npm install`` can pick up versions that nobody reviewed."""
+    files = [DOCKERFILE, *WORKFLOW_DIR.glob("*.yml")]
+    offenders: list[str] = []
+    for path in files:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            code = line.split("#", 1)[0]
+            if re.search(r"\bnpm\s+(?:install|i|add)\b", code):
+                offenders.append(f"{path}: {line.strip()}")
+    assert not offenders, offenders
+    for path in (DOCKERFILE, WORKFLOW_DIR / "browser_test.yml"):
+        assert "npm ci --prefix" in path.read_text(encoding="utf-8"), path

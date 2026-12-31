@@ -39,6 +39,8 @@ reports/
 # Test & Coverage Artifacts
 artifacts/
 v8_coverage_*.json
+# Installed from .github/scripts/npm/package-lock.json (#1596)
+.github/scripts/npm/node_modules/
 **/__pycache__/
 report.xml
 report.html
