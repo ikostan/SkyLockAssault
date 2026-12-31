@@ -204,6 +204,8 @@ def test_butler_checksum_runs_on_every_run(tmp_path: Path) -> None:
         "expected a Butler download step",
     )
     assert "if" not in steps[download_index]
+    assert "--retry 3 " in steps[download_index]["run"]
+    assert "--retry-all-errors" in steps[download_index]["run"]
     verify_index = _step_index(
         steps,
         lambda step: 'butler.zip" | sha256sum -c' in step.get("run", ""),
@@ -368,6 +370,8 @@ def test_push_uses_version_file() -> None:
         (b"v1.2.3\r\n", False),
         (b"\xef\xbb\xbfv1.2.3\n", False),
         (b'v1.0"; echo x\n', False),
+        (b"v1.2\x00.3\n", False),
+        (b"v1.2.3\x00\n", False),
     ],
 )
 def test_version_file_is_checked_before_push(
@@ -383,3 +387,11 @@ def test_version_file_is_checked_before_push(
         _named_step("push", "Deploy to itch.io with Butler")
     )
     assert (_run_step(check["run"], tmp_path) == 0) is valid
+
+
+def test_push_step_limits_fit_inside_the_job_limit() -> None:
+    """A slow step fails on its own limit, not on the job's."""
+    push = _deploy_job("push")
+    step_limits = [step.get("timeout-minutes", 0) for step in push["steps"]]
+
+    assert sum(step_limits) < push["timeout-minutes"]

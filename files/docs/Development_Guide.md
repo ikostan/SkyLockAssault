@@ -222,6 +222,9 @@ trust, because the build runs that branch with the staging salt. The workflow
 deploys to the separate draft project
 `sky-lock-assault-staging`; verify changes there before merging.
 
+The built game is kept for one day. If you approve the push later than that,
+choose **Re-run all jobs**, which builds it again.
+
 Keep the staging project's HTML5 embed settings in sync with production,
 including viewport size, SharedArrayBuffer support, fullscreen, mobile, and
 scrollbar settings. In particular, SharedArrayBuffer support must match the

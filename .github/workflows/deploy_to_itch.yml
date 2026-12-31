@@ -244,7 +244,8 @@ jobs:
     environment: "${{ inputs.push_environment }}"
     permissions: {}
     runs-on: "ubuntu-24.04"
-    timeout-minutes: 5
+    # Above the sum of the step limits (2 + 3 + 5), so a step limit fails first.
+    timeout-minutes: 12
     steps:
       - name: "Download Web Export"
         # yamllint disable-line rule:line-length
@@ -265,20 +266,22 @@ jobs:
         run: |
           set -euo pipefail
           VERSION_PATTERN='^(v[0-9]+\.[0-9]+\.[0-9]+|staging-[0-9a-f]{7,40})$'
-          LINE_COUNT=$(wc -l < web-export/version.txt)
           VERSION=$(cat web-export/version.txt)
-          if [ "$LINE_COUNT" -ne 1 ] || [[ ! "$VERSION" =~ $VERSION_PATTERN ]]; then
+          # cmp checks the raw bytes: $(...) drops NULs and trailing newlines.
+          if [[ ! "$VERSION" =~ $VERSION_PATTERN ]] ||
+             ! printf '%s\n' "$VERSION" | cmp -s - web-export/version.txt; then
             echo "❌ Invalid deployment version file."
             exit 1
           fi
 
       - name: "Download Butler"
-        timeout-minutes: 2
+        timeout-minutes: 3
         run: |
           set -euo pipefail
           URL="https://broth.itch.zone/butler/linux-amd64"
-          curl -fL --show-error -o butler.zip \
-            "${URL}/${BUTLER_VERSION}/archive/default"
+          curl -fL --show-error --retry 3 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 30 --speed-time 30 --speed-limit 1024 \
+            -o butler.zip "${URL}/${BUTLER_VERSION}/archive/default"
 
       - name: "Verify Butler checksum"
         run: |
@@ -299,7 +302,7 @@ jobs:
           echo "$(pwd)/butler" >> "$GITHUB_PATH"
 
       - name: "Deploy to itch.io with Butler"
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           # Fail fast: an empty key means neither the job's GitHub Environment
