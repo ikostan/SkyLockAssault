@@ -93,7 +93,6 @@ def test_no_blanket_permissions():
 
 # Not read-only yet. Remove each name when its task lands.
 NOT_YET_READ_ONLY = {
-    "bi_weekly_gd_docstrings.yml",  # #1360
     "snyk.yml",  # #1235
 }
 
