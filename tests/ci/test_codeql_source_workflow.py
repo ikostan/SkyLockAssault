@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Egor Kostan
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # tests/ci/test_codeql_source_workflow.py
-"""Regression tests for the Python source CodeQL workflow."""
+"""Regression tests for the source CodeQL workflow (Python and Actions)."""
 
 import re
 from pathlib import Path
@@ -28,6 +28,14 @@ def find_step(steps, action):
         raise AssertionError(f"Missing {action} step") from exc
 
 
+def matrix_entry(language):
+    """Return the analyze job's matrix entry for one language."""
+    entries = load(WORKFLOW)["jobs"]["analyze"]["strategy"]["matrix"]["include"]
+    matches = [entry for entry in entries if entry["language"] == language]
+    assert len(matches) == 1, f"expected one matrix entry for {language}"
+    return matches[0]
+
+
 def test_codeql_source_triggers():
     """Verify the CodeQL workflow triggers on main branches and a schedule."""
     workflow = load(WORKFLOW)
@@ -42,9 +50,10 @@ def test_codeql_source_triggers():
 def test_codeql_source_scans_python():
     """Verify CodeQL scans Python with the configured analysis settings."""
     job = load(WORKFLOW)["jobs"]["analyze"]
-    assert job["strategy"]["matrix"] == {
-        "language": ["python"],
-        "build-mode": ["none"],
+    assert matrix_entry("python") == {
+        "language": "python",
+        "build-mode": "none",
+        "config-file": ".github/codeql-source-config.yml",
     }
     steps = job["steps"]
     init = find_step(steps, "github/codeql-action/init")
@@ -54,9 +63,22 @@ def test_codeql_source_scans_python():
         "languages": "${{ matrix.language }}",
         "build-mode": "${{ matrix.build-mode }}",
         "queries": "security-extended",
-        "config-file": ".github/codeql-source-config.yml",
+        "config-file": "${{ matrix.config-file }}",
     }
     assert analyze["with"]["category"] == "/language:${{ matrix.language }}"
+
+
+def test_codeql_source_scans_actions():
+    """Verify CodeQL also scans the workflows, without the Python paths filter."""
+    strategy = load(WORKFLOW)["jobs"]["analyze"]["strategy"]
+    entries = strategy["matrix"]["include"]
+    assert [entry["language"] for entry in entries] == ["python", "actions"]
+    assert strategy["fail-fast"] is False
+    assert matrix_entry("actions") == {
+        "language": "actions",
+        "build-mode": "none",
+        "config-file": "",
+    }
 
 
 def test_codeql_source_config_paths():

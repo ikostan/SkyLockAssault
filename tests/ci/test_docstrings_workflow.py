@@ -171,6 +171,15 @@ def test_sync_serializes_runs_and_bounds_execution(workflow):
     assert workflow["jobs"]["sync-docstrings"]["timeout-minutes"] == 30
 
 
+def test_write_permissions_are_job_level_only(workflow):
+    """Only the sync job may write; a new job starts with no access (#1360)."""
+    assert workflow["permissions"] == {}
+    assert workflow["jobs"]["sync-docstrings"]["permissions"] == {
+        "contents": "write",
+        "pull-requests": "write",
+    }
+
+
 def test_optional_app_authentication_has_fallback_and_limited_permissions(steps):
     """The App token is optional, narrowly scoped, and falls back to GITHUB_TOKEN."""
     token_step = steps["Generate GitHub App Token"]

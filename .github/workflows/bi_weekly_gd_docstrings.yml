@@ -9,9 +9,8 @@ on:  # yamllint disable-line rule:truthy
   #   - cron: "0 0 * * 0,3"
   workflow_dispatch:  # yamllint disable-line rule:empty-values
 
-permissions:
-  contents: "write"
-  pull-requests: "write"
+# No default scope: each job asks for what it needs.
+permissions: {}
 
 # A manual run overlapping a scheduled one must not push to the automation branch
 # at the same time (#1005). Queue instead of cancel so no generated work is lost.
@@ -24,6 +23,10 @@ jobs:
     runs-on: "ubuntu-24.04"
     # Caps a stalled Gemini API call well below the 6-hour default (#1005)
     timeout-minutes: 30
+    # Write access is for the GITHUB_TOKEN fallback when no GitHub App is set up.
+    permissions:
+      contents: "write"
+      pull-requests: "write"
 
     steps:
 

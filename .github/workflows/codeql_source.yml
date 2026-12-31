@@ -1,5 +1,5 @@
 ---
-name: "CodeQL Python Source"
+name: "CodeQL Source"
 
 on:  # yamllint disable-line rule:truthy
   push:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   analyze:
-    name: "Analyze Python"
+    name: "Analyze ${{ matrix.language }}"
     runs-on: "ubuntu-24.04"
     timeout-minutes: 30
     permissions:
@@ -22,9 +22,16 @@ jobs:
       contents: "read"
       security-events: "write"
     strategy:
+      fail-fast: false
       matrix:
-        language: ["python"]
-        build-mode: ["none"]
+        include:
+          - language: "python"
+            build-mode: "none"
+            config-file: ".github/codeql-source-config.yml"
+          # No config: its `paths` filter would hide .github/workflows.
+          - language: "actions"
+            build-mode: "none"
+            config-file: ""
     steps:
       - name: "Checkout code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
@@ -38,7 +45,7 @@ jobs:
           languages: "${{ matrix.language }}"
           build-mode: "${{ matrix.build-mode }}"
           queries: "security-extended"
-          config-file: ".github/codeql-source-config.yml"
+          config-file: "${{ matrix.config-file }}"
 
       - name: "Analyze"
         # v4.39.7
