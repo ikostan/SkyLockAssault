@@ -53,3 +53,6 @@ pytest-ci.txt
 
 # Local tools such as gdcov stay on your machine, never in git (#1597)
 /bin/
+# The coverage runner path set in override.cfg
+/gdcov
+/gdcov.exe

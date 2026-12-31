@@ -19,6 +19,16 @@ CONFIG_PATHS = (
 )
 
 
+FORK = (
+    "github.event_name == 'pull_request' && "
+    "github.event.pull_request.head.repo.full_name != github.repository"
+)
+NOT_A_FORK = (
+    "github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == github.repository"
+)
+
+
 def load():
     """Parse the zizmor workflow."""
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
@@ -58,7 +68,7 @@ def test_zizmor_runs_online_audits():
     """Online audits stay on, results are uploaded, and no token is inlined."""
     inputs = scan_step()["with"]
     assert inputs.get("online-audits", True) is True
-    assert inputs.get("advanced-security", True) is True
+    assert inputs["advanced-security"] == f"${{{{ {NOT_A_FORK} }}}}"
     assert "token" not in inputs
     assert all("run" not in step for step in load()["jobs"]["zizmor"]["steps"])
 
@@ -86,3 +96,8 @@ def test_zizmor_ignores_nothing():
     assert "config" not in scan_step()["with"]
     for path in sorted((ROOT / ".github").rglob("*.y*ml")):
         assert "zizmor: ignore" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_zizmor_stays_report_only_on_fork_pull_requests():
+    """A fork cannot upload, so its findings must not turn the run red."""
+    assert scan_step()["continue-on-error"] == f"${{{{ {FORK} }}}}"
