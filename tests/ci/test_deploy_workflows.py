@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # tests/ci/test_deploy_workflows.py
 
-"""Structural tests for the itch.io production and staging deploy workflows."""
+"""Tests for the itch.io production and staging deploy workflows."""
 
 import hashlib
 import os
@@ -305,22 +305,18 @@ def test_secrets_stay_in_their_job(secret: str, job_id: str) -> None:
     assert users == [job_id]
 
 
-def test_push_verifies_artifact_hash(tmp_path: Path) -> None:
-    """The zip must match the build job's checksum before Butler runs."""
+@pytest.mark.parametrize("version", ["v1.2.3", "staging-abcdef0"])
+def test_push_verifies_artifact_hash(tmp_path: Path, version: str) -> None:
+    """The packaged files preserve the build output and detect archive changes."""
     package = _named_step("build", "Package Web Export")
     verify = _named_step("push", "Verify Web Export checksum")
     build = _deploy_job("build")
-    steps = _deploy_job("push")["steps"]
 
     assert build["outputs"]["zip_sha256"] == ("${{ steps.package.outputs.zip_sha256 }}")
     assert package["id"] == "package"
     assert verify["env"]["ZIP_SHA256"] == "${{ needs.build.outputs.zip_sha256 }}"
-    assert "if" not in verify
-    assert steps.index(verify) < steps.index(
-        _named_step("push", "Deploy to itch.io with Butler")
-    )
 
-    source = tmp_path / "source.zip"
+    source = tmp_path / "export with spaces.zip"
     source.write_bytes(b"built game")
     output = tmp_path / "output.txt"
     assert (
@@ -328,16 +324,44 @@ def test_push_verifies_artifact_hash(tmp_path: Path) -> None:
             package["run"],
             tmp_path,
             ARCHIVE_FILE=str(source),
-            VERSION="v1.2.3",
+            VERSION=version,
             GITHUB_OUTPUT=str(output),
         )
         == 0
     )
     digest = hashlib.sha256(b"built game").hexdigest()
     assert output.read_text(encoding="utf-8") == f"zip_sha256={digest}\n"
+    artifact = tmp_path / "web-export"
+    archive = artifact / "Web.zip"
+    assert archive.read_bytes() == source.read_bytes()
+    assert (artifact / "version.txt").read_bytes() == f"{version}\n".encode("utf-8")
 
     for checksum, expected in ((digest, 0), ("0" * 64, 1), ("", 1)):
         assert _run_step(verify["run"], tmp_path, ZIP_SHA256=checksum) == expected
+
+    archive.write_bytes(b"other game")
+    assert _run_step(verify["run"], tmp_path, ZIP_SHA256=digest) != 0
+    archive.unlink()
+    assert _run_step(verify["run"], tmp_path, ZIP_SHA256=digest) != 0
+
+
+def test_package_missing_archive_does_not_publish_checksum(tmp_path: Path) -> None:
+    """A missing export fails the build handoff before emitting a checksum."""
+    package = _named_step("build", "Package Web Export")
+    output = tmp_path / "output.txt"
+    output.touch()
+
+    assert (
+        _run_step(
+            package["run"],
+            tmp_path,
+            ARCHIVE_FILE=str(tmp_path / "missing.zip"),
+            VERSION="v1.2.3",
+            GITHUB_OUTPUT=str(output),
+        )
+        != 0
+    )
+    assert output.read_bytes() == b""
 
 
 def test_push_uses_version_file() -> None:
@@ -347,13 +371,17 @@ def test_push_uses_version_file() -> None:
     download = _named_step("push", "Download Web Export")
     run = _named_step("push", "Deploy to itch.io with Butler")["run"]
     push = _deploy_job("push")
+    build_steps = _deploy_job("build")["steps"]
 
+    assert build_steps.index(package) < build_steps.index(upload)
+    assert upload["uses"].split("@")[0] == "actions/upload-artifact"
     assert package["env"]["VERSION"] == "${{ inputs.version }}"
     assert "web-export/version.txt" in package["run"]
     assert upload["with"]["name"] == download["with"]["name"] == "web-export"
     assert upload["with"]["path"] == "web-export/"
     assert download["with"]["path"] == "web-export"
     assert upload["with"]["retention-days"] == 1
+    assert upload["with"]["if-no-files-found"] == "error"
     assert "--userversion-file web-export/version.txt" in run
     assert "--userversion " not in run
     assert "inputs.version" not in yaml.dump(push)
@@ -364,6 +392,10 @@ def test_push_uses_version_file() -> None:
     [
         (b"v1.2.3\n", True),
         (b"staging-abcdef0\n", True),
+        (b"staging-" + b"a" * 40 + b"\n", True),
+        (b"staging-" + b"a" * 41 + b"\n", False),
+        (None, False),
+        (b"", False),
         (b"v1.2.3", False),
         (b"v1.2.3\n\n", False),
         (b"v1.2.3\nextra\n", False),
@@ -375,18 +407,75 @@ def test_push_uses_version_file() -> None:
     ],
 )
 def test_version_file_is_checked_before_push(
-    tmp_path: Path, content: bytes, valid: bool
+    tmp_path: Path, content: bytes | None, valid: bool
 ) -> None:
-    """Only one well-formed version line reaches Butler."""
+    """The downloaded version file must contain one well-formed line."""
     check = _named_step("push", "Validate version file")
-    steps = _deploy_job("push")["steps"]
     (tmp_path / "web-export").mkdir()
-    (tmp_path / "web-export" / "version.txt").write_bytes(content)
+    if content is not None:
+        (tmp_path / "web-export" / "version.txt").write_bytes(content)
 
-    assert steps.index(check) < steps.index(
-        _named_step("push", "Deploy to itch.io with Butler")
-    )
     assert (_run_step(check["run"], tmp_path) == 0) is valid
+
+
+def test_push_requires_artifact_checks_before_running_butler() -> None:
+    """Both checks must succeed after download and before Butler can run."""
+    steps = _deploy_job("push")["steps"]
+    download = _named_step("push", "Download Web Export")
+    checksum = _named_step("push", "Verify Web Export checksum")
+    version = _named_step("push", "Validate version file")
+    setup = _named_step("push", "Setup Butler Execution Environment")
+    deploy = _named_step("push", "Deploy to itch.io with Butler")
+
+    for check in (checksum, version):
+        assert steps.index(download) < steps.index(check) < steps.index(setup)
+    assert steps.index(setup) < steps.index(deploy)
+    for step in (download, checksum, version, deploy):
+        assert "if" not in step
+        assert step.get("continue-on-error", False) is False
+
+
+@pytest.mark.parametrize(
+    ("key", "butler_status", "expected_status"),
+    [("test-key", 0, 0), ("test-key", 7, 7), ("", 0, 1)],
+    ids=["push-succeeds", "push-fails", "key-is-empty"],
+)
+def test_butler_push_uses_artifact_files(
+    tmp_path: Path, key: str, butler_status: int, expected_status: int
+) -> None:
+    """Exercise the push command with a local stand-in for Butler."""
+    deploy = _named_step("push", "Deploy to itch.io with Butler")
+    arguments = tmp_path / "butler-arguments"
+    target = "test-account/test-game:web"
+    fake_butler = """
+butler() {
+    printf '%s\\n' "$@" > "$BUTLER_ARGUMENTS"
+    return "$BUTLER_STATUS"
+}
+"""
+
+    assert (
+        _run_step(
+            fake_butler + deploy["run"],
+            tmp_path,
+            BUTLER_API_KEY=key,
+            BUTLER_ARGUMENTS=str(arguments),
+            BUTLER_STATUS=str(butler_status),
+            DEPLOY_ENV="itch-staging",
+            ITCH_TARGET=target,
+        )
+        == expected_status
+    )
+    if key:
+        assert arguments.read_text(encoding="utf-8").splitlines() == [
+            "push",
+            "web-export/Web.zip",
+            target,
+            "--userversion-file",
+            "web-export/version.txt",
+        ]
+    else:
+        assert not arguments.exists()
 
 
 def test_push_step_limits_fit_inside_the_job_limit() -> None:
