@@ -137,6 +137,7 @@ def test_lock_matches_its_input_file(lock: str) -> None:
     """A version changed by hand in the .in file needs a regenerated lock."""
 
     def pins(path: Path) -> dict[str, str]:
+        """Return normalized package names and pinned versions from a file."""
         found = map(PIN.match, path.read_text(encoding="utf-8").splitlines())
         return {
             re.sub(r"[-_.]+", "-", m.group(1)).lower(): m.group(2) for m in found if m
