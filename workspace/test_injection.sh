@@ -98,7 +98,7 @@ if [ ! -f "export/web/index.pck" ]; then
 fi
 
 if [ -f "./.github/scripts/patch_index_js.sh" ]; then
-    bash ./.github/scripts/patch_index_js.sh "export/web" || {
+    bash ./.github/scripts/patch_index_js.sh "export/web" threaded || {
         echo "❌ ERROR: patch_index_js.sh failed."
         exit 1
     }

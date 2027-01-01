@@ -501,12 +501,12 @@ def test_ci_builds_both_test_presets(workflow: dict[str, Any]) -> None:
 
     assert export["with"]["presets_to_export"] == "Web_thread_off,Web_test"
     assert export["with"]["use_preset_export_path"] is True
-    for export_dir, preset in (
-        ("export/web_thread_off", "Web_thread_off"),
-        ("export/web_test", "Web_test"),
+    for export_dir, preset, thread_mode in (
+        ("export/web_thread_off", "Web_thread_off", "nothreads"),
+        ("export/web_test", "Web_test", "threaded"),
     ):
         assert f'flatten_export.sh "{export_dir}" "{preset}"' in flatten
-        assert f'patch_index_js.sh "{export_dir}"' in patch
+        assert f'patch_index_js.sh "{export_dir}" {thread_mode}' in patch
 
 
 @pytest.mark.parametrize("suite", sorted(EXPECTED_BUILDS))

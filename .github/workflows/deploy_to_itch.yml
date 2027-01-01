@@ -185,7 +185,7 @@ jobs:
         run: |
           set -euo pipefail
           bash ./.github/scripts/patch_index_js.sh \
-            "$ARCHIVE_DIR/patched_build"
+            "$ARCHIVE_DIR/patched_build" threaded
 
       - name: "Re-zip Flattened Export"
         env:
