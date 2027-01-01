@@ -17,8 +17,8 @@ scripts that run the checks are in `workspace/`.
 | gdUnit4                      | 6.2.0                                             | baked into `/project/addons/gdUnit4` |
 | GUT                          | 9.7.1                                             | baked into `/project/addons/gut`     |
 | pytest, Playwright, plugins  | pinned in `requirements.txt`                      | Chromium only                        |
-| gdtoolkit (gdformat, gdlint) | 4.5.0 (CI: latest 4.*)                            | Python venv in `/opt/venv`           |
-| yamllint                     | 1.38.0                                            | Python venv in `/opt/venv`           |
+| gdtoolkit (gdformat, gdlint) | 4.5.0 (same locked list as CI)                    | `requirements-lint.txt`              |
+| yamllint                     | 1.38.0 (same locked list as CI)                   | `requirements-lint.txt`              |
 | markdownlint-cli2            | 0.12.1                                            | npm (CI uses v0.24.0)                |
 
 The container runs as the non-root user `godotuser`, with `/project` as its
@@ -45,8 +45,9 @@ gdUnit4 and GUT installed there (see [Prerequisites](#prerequisites)).
 docker build -t sky-lock-assault-pipeline:latest .
 ```
 
-Rebuild after a change to the `Dockerfile`, `requirements.txt` or
-`.github/scripts/requirements-docs.txt`. To check the image's `HEALTHCHECK`,
+Rebuild after a change to the `Dockerfile`, `requirements.txt`,
+`.github/scripts/requirements-docs.txt` or
+`.github/scripts/requirements-lint.txt`. To check the image's `HEALTHCHECK`,
 see [Local CI/CD Container Health Validation](Local_CI_CD_Container_Health_Validation.md).
 
 ## Step 2: Run a Script

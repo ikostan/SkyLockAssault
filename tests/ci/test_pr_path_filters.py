@@ -200,6 +200,15 @@ def test_export_and_lint_jobs_ignore_godot_tests(workflow, job_id):
     assert "godot_tests" not in _job_if(workflow, job_id)
 
 
+@pytest.mark.parametrize("job_id", ["gdlint", "yamllint"])
+def test_a_new_lint_lock_reruns_the_lint_jobs(workflow, filters, job_id):
+    """A change to the locked linters alone must still run both linters (#1595)."""
+    path = ".github/scripts/requirements-lint.txt"
+    assert _matches(filters["lint_tools"], path)
+    trigger = "needs.detect-changes.outputs.lint_tools == 'true'"
+    assert f"|| {trigger}" in " ".join(_job_if(workflow, job_id).split())
+
+
 def test_python_tests_excludes_ci_tests(filters):
     """
     ``python_tests`` must exclude ``tests/ci/**`` but keep matching other tests.
@@ -218,7 +227,7 @@ def test_ci_filter_still_covers_ci_tests(filters):
     assert "tests/ci/**" in filters["ci"]
 
 
-@pytest.mark.parametrize("path", ["requirements.txt", "Dockerfile"])
+@pytest.mark.parametrize("path", ["requirements.txt", "requirements.in", "Dockerfile"])
 def test_dependabot_only_changes_run_ci_tests(filters, path):
     """A PR that changes only a file Dependabot updates must run the CI tests."""
     assert _matches(filters["ci"], path), f"{path} must run the CI tests"

@@ -24,9 +24,6 @@ ENV GODOT_VERSION="4.7.1.stable" \
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Upgrade pip, setuptools, and wheel in venv
-RUN pip install --upgrade pip setuptools wheel
-
 # Install markdownlint-cli2 from a lock file that records exact versions and
 # hashes (#1596). --omit=dev leaves out the coverage tools, which only CI uses.
 COPY .github/scripts/npm/package.json .github/scripts/npm/package-lock.json /opt/npm-tools/
@@ -75,17 +72,18 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY requirements.txt /tmp/requirements.txt
 
 # Install all locked Python packages and download the browser just ONCE as root
-RUN pip install -r /tmp/requirements.txt \
+RUN pip install --require-hashes -r /tmp/requirements.txt \
     && playwright install --with-deps chromium \
     && chmod -R 755 /ms-playwright
 
 # Docs generator deps (google-genai, pydantic, gdtoolkit) for tests/ci (#1055)
 COPY .github/scripts/requirements-docs.txt /tmp/requirements-docs.txt
-RUN pip install -r /tmp/requirements-docs.txt
+RUN pip install --require-hashes -r /tmp/requirements-docs.txt
 
 # Lint tools used by workspace/run_pipeline.sh and run_yaml_lint.sh
-# (CI installs yamllint separately in .github/workflows/yamllint.yml)
-RUN pip install yamllint==1.38.0
+# (gdlint.yml and yamllint.yml install the same list in CI)
+COPY .github/scripts/requirements-lint.txt /tmp/requirements-lint.txt
+RUN pip install --require-hashes -r /tmp/requirements-lint.txt
 
 # A functional health check tailored to the active service within the container. \
 # DO NOT REMOVE: addresses DS026, though LOW severity.

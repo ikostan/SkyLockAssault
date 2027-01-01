@@ -301,7 +301,7 @@ The web presets (#1189):
 First time only, in the project `.venv`:
 
 ```powershell
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 python -m playwright install chromium
 ```
 
