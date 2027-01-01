@@ -35,7 +35,7 @@ SUITE = "test_suite.yml"
 MAIN = "lint_test_deploy.yml"
 PR = "lint_test_on_pull.yml"
 RUNNER_EXPR = "${{ inputs.runner }}"
-GATED_BY_TESTS = ("codeql", "snyk", "trivy")
+GATED_BY_TESTS = ("codeql", "trivy")
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -193,7 +193,7 @@ def test_main_pipeline_26_04_run_is_advisory() -> None:
 
 
 def test_main_pipeline_scans_wait_for_24_04_tests() -> None:
-    """Verify CodeQL, Snyk and Trivy wait for the 24.04 test run."""
+    """Verify CodeQL and Trivy wait for the 24.04 test run."""
     jobs = _load(MAIN)["jobs"]
     gate = [
         job_id
@@ -209,3 +209,35 @@ def test_pr_pipeline_stays_on_24_04() -> None:
     """Verify the PR pipeline passes no `runner`, so PRs stay on ubuntu-24.04."""
     for job_id, job in _load(PR)["jobs"].items():
         assert "runner" not in (job.get("with") or {}), f"{PR}:{job_id}"
+
+
+def _runs_snyk(job_id: str, job: dict[str, Any]) -> bool:
+    """Check a job's name, calls, actions and scripts for any use of Snyk."""
+    parts = [job_id, job.get("uses", "")]
+    for step in job.get("steps", []):
+        parts += [step.get("uses", ""), step.get("run", "")]
+    return any("snyk" in part.lower() for part in parts)
+
+
+def test_snyk_stays_removed() -> None:
+    """Snyk was dropped (#1235): no workflow file, job or step brings it back."""
+    assert not (WORKFLOW_DIR / "snyk.yml").exists()
+    for path in sorted(WORKFLOW_DIR.glob("*.y*ml")):
+        for job_id, job in _load(path.name)["jobs"].items():
+            assert not _runs_snyk(job_id, job), f"{path.name}:{job_id}"
+
+
+@pytest.mark.parametrize(
+    ("job_id", "job"),
+    (
+        ("snyk", {}),
+        ("scan", {"uses": "./.github/workflows/snyk.yml"}),
+        ("scan", {"steps": [{"uses": "snyk/actions/setup@v1.0.0"}]}),
+        ("scan", {"steps": [{"run": "npx Snyk test"}]}),
+    ),
+    ids=("job-name", "workflow-call", "action", "script"),
+)
+def test_snyk_check_catches_each_way_back(job_id: str, job: dict[str, Any]) -> None:
+    """The check above sees Snyk however a job would bring it in."""
+    assert _runs_snyk(job_id, job)
+    assert not _runs_snyk("scan", {"steps": [{"run": "trivy fs ."}]})

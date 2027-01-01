@@ -23,9 +23,11 @@ jobs:
       matrix:
         python-version: ["3.x"]
     steps:
-      - uses: "actions/checkout@v7.0.1"
+      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+        with:
+          persist-credentials: false
       - name: "Cache PIP Dependencies"
-        uses: "actions/cache@v6"
+        uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"  # v6.1.0
         with:
           path: "~/.cache/pip"
           key: "${{ runner.os }}-pip-yamllint"
@@ -34,7 +36,7 @@ jobs:
         # yamllint disable rule:line-length
       - name: Set up Python ${{ matrix.python-version }}  # yamllint disable-line rule:quoted-strings
         # yamllint enable rule:line-length
-        uses: "actions/setup-python@v7.1.0"
+        uses: "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # v7.1.0
         with:
           python-version: "${{ matrix.python-version }}"
       # You can test your matrix by printing the current Python version
@@ -50,8 +52,12 @@ jobs:
           python -m yamllint --version
 
       - name: "Analysing YML Files"
+        env:
+          CONFIG_PATH: "${{ inputs.config-path }}"
         run: |
-          python -m yamllint -c .yamllint.yaml ${{ inputs.config-path }}
+          # Unquoted on purpose: the glob must expand
+          # shellcheck disable=SC2086
+          python -m yamllint -c .yamllint.yaml $CONFIG_PATH
 
       # Ref #1008: checks how workflows call each other (input and secret
       # names, required inputs/secrets, expressions). These mistakes are valid
