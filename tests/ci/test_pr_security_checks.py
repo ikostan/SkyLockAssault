@@ -76,7 +76,9 @@ def test_gate_passes_only_when_the_scan_succeeds(name: str, result: str) -> None
         name: result,
     }
 
-    done = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True)
+    done = subprocess.run(
+        ["bash", "-e", "-c", script], env=env, capture_output=True, check=False
+    )
 
     assert (done.returncode == 0) is (result == "success")
 
