@@ -58,7 +58,7 @@ jobs:
         run: |
           # Unquoted on purpose: the glob must expand
           # shellcheck disable=SC2086
-          python -m yamllint -c .yamllint.yaml $CONFIG_PATH
+          python -m yamllint --strict -c .yamllint.yaml $CONFIG_PATH
 
       # Ref #1008: checks how workflows call each other (input and secret
       # names, required inputs/secrets, expressions). These mistakes are valid

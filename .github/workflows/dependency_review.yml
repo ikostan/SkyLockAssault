@@ -1,0 +1,31 @@
+---
+name: "Dependency Review"
+
+# Fails a PR that adds a dependency with a known high or critical vulnerability.
+# Called by the PR pipeline, whose CI Tests Gate is the required check (#1243).
+on:  # yamllint disable-line rule:truthy
+  workflow_call:  # yamllint disable-line rule:empty-values
+
+permissions:
+  contents: "read"
+
+jobs:
+  review:
+    name: "Review new dependencies"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 10
+    steps:
+      - name: "Checkout code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Review dependency changes"
+        timeout-minutes: 5
+        # yamllint disable-line rule:line-length
+        uses: "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"  # v5.0.1
+        with:
+          fail-on-severity: "high"
+          # The default fails only on runtime dependencies. Nearly everything
+          # here is development tooling, which runs in CI with repository access.
+          fail-on-scopes: "runtime, development, unknown"

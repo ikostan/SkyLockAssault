@@ -37,6 +37,7 @@ WORKFLOWS = [
         "codeql_source.yml",
         "scorecard.yml",
         "zizmor.yml",
+        "dependency_review.yml",
     )
 ]
 """Workflows under policy. Add files here as they get step timeouts."""

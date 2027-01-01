@@ -45,9 +45,9 @@ env:
 permissions:
   contents: "read"
 
-# Build and push are separate jobs, so the itch.io key is never on the runner that runs third-party
-# actions, the Godot editor or repository code. Each job has its own
-# Environment holding only the one secret it needs.
+# Build and push are separate jobs, so the itch.io key is never on the runner
+# that runs third-party actions, the Godot editor or repository code. Each job
+# has its own Environment holding only the one secret it needs.
 jobs:
   build:
     environment: "${{ inputs.build_environment }}"
