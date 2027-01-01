@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -301,7 +302,7 @@ def test_push_waits_for_codeql() -> None:
     assert jobs["push"]["needs"] == ["build", "codeql"]
 
 
-def test_codeql_scans_the_deployed_export() -> None:
+def test_codeql_scans_the_deployed_export(tmp_path: Path) -> None:
     """CodeQL scans the artifact that push sends, and builds nothing of its own."""
     (job,) = _load_workflow("codeql.yml")["jobs"].values()
     try:
@@ -312,10 +313,29 @@ def test_codeql_scans_the_deployed_export() -> None:
         )
     except StopIteration:
         pytest.fail("Missing artifact download step", pytrace=False)
-    script = "\n".join(step.get("run", "") for step in job["steps"])
+    steps = job["steps"]
+    script = "\n".join(step.get("run", "") for step in steps)
+    unzip = _step_index(
+        steps,
+        lambda step: step.get("name") == "Unzip Web Export",
+        "expected a step that unzips the export",
+    )
+    analyze = _step_index(
+        steps,
+        lambda step: "codeql-action/analyze@" in step.get("uses", ""),
+        "expected a CodeQL analyze step",
+    )
 
     assert download["with"]["name"] == "web-export"
-    assert "unzip web-export/Web.zip -d export/web" in script
+    assert unzip < analyze
+    assert "if" not in steps[unzip]
+    assert "continue-on-error" not in steps[unzip]
+    # Run the step: the files must really land where CodeQL looks.
+    (tmp_path / "web-export").mkdir()
+    with zipfile.ZipFile(tmp_path / "web-export" / "Web.zip", "w") as archive:
+        archive.writestr("index.js", "var a = 1;")
+    assert _run_step(steps[unzip]["run"], tmp_path) == 0
+    assert (tmp_path / "export" / "web" / "index.js").is_file()
     assert "patch_index_js.sh" not in script
     assert not any("godot" in step.get("uses", "") for step in job["steps"])
 
