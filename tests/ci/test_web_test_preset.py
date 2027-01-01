@@ -364,7 +364,8 @@ def test_itch_deploy_exports_only_the_salted_player_preset() -> None:
     """
     text = DEPLOY_WORKFLOW_PATH.read_text(encoding="utf-8")
     workflow = yaml.safe_load(text)
-    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    # A job that calls a local workflow has no steps.
+    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
     exports = [
         index
         for index, step in enumerate(steps)

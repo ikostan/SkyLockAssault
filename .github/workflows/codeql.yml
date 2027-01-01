@@ -1,4 +1,7 @@
 ---
+# Scans the web export that the deploy is about to push (the `web-export`
+# artifact of deploy_to_itch.yml), and fails on an open high or critical alert
+# in that export.
 name: "CodeQL Scan on Web Export"
 
 on:  # yamllint disable-line rule:truthy
@@ -10,82 +13,141 @@ permissions:
   contents: "read"
 
 jobs:
-  export-and-scan:
+  scan:
+    name: "Scan web export"
     runs-on: "ubuntu-24.04"
-    # Adding 'timeout-minutes: 10' would prevent jobs from running
-    # indefinitely if something goes wrong
     timeout-minutes: 10
+    # The gate reads the alerts of the ref, not of one run. One scan-and-gate at
+    # a time per ref, so another run can't upload between this upload and its
+    # gate. queue: max keeps every waiting run instead of cancelling it.
+    concurrency:
+      group: "codeql-web-export-${{ github.ref }}"
+      cancel-in-progress: false
+      queue: "max"
+    env:
+      # Keeps this scan's results apart from the source scans (codeql_source.yml)
+      CATEGORY: "/language:javascript-web-export"
+      # Godot's index.js is minified, and CodeQL skips minified files by default.
+      CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES: "true"
     permissions:
       actions: "read"
       contents: "read"
-      # Needed to upload SARIF results
+      # Needed to upload SARIF results and to read the alerts
       security-events: "write"
-    strategy:
-      fail-fast: false
-      matrix:
-        # Limit to JS for export/web files
-        language: ["javascript"]
 
     steps:
+      # Only for .github/codeql-config.yml
       - name: "Checkout repository"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
         with:
-          # This explicitly tells the runner to use the branch that triggered the workflow
-          ref: "${{ github.ref_name }}"
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: "Create Export Directories"
-        run: |
-          mkdir -p export/web
-
-      - name: "Export Godot to Web"
-        id: "export"
-        # yamllint disable rule:line-length
-        uses: "firebelley/godot-export@615a6f7afc22d6266bf55c17748fb07447e8bdab"  # v8.0.0
+      - name: "Download Web Export"
+        # yamllint disable-line rule:line-length
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"  # v8.0.2
+        timeout-minutes: 2
         with:
-          godot_executable_download_url: "https://github.com/godotengine/godot-builds/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip"
-          godot_export_templates_download_url: "https://github.com/godotengine/godot-builds/releases/download/4.5-stable/Godot_v4.5-stable_export_templates.tpz"
-          relative_project_path: "./"
-          relative_export_path: "./export/web"
-          archive_output: false
-          verbose: true
-          cache: true
-          presets_to_export: "Web"
-          use_preset_export_path: true
+          name: "web-export"
+          path: "web-export"
 
-      - name: "Flatten Export Directory"
+      - name: "Unzip Web Export"
         run: |
-          bash ./.github/scripts/flatten_export.sh "export/web" "Web"
-
-      - name: "List files in export/web (for visibility)"
-        run: |
-          echo "Files to be scanned in export/web:"
-          ls -R export/web || echo "No files found—check if folder exists!"
-
-      - name: "Patch index.js for security"
-        run: |
-          bash ./.github/scripts/patch_index_js.sh "export/web" threaded
+          set -euo pipefail
+          mkdir -p export/web
+          unzip web-export/Web.zip -d export/web
 
       - name: "Initialize CodeQL"
         uses: "github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"  # v4.39.7
         with:
-          languages: "${{ matrix.language }}"
+          languages: "javascript"
           config-file: ".github/codeql-config.yml"
-          dependency-caching: "true"
-          debug: "false"
-
-      - name: "Autobuild (optional for JS but included for completeness)"
-        uses: "github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"  # v4.39.7
 
       - name: "Perform CodeQL Analysis"
+        id: "analyze"
         uses: "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"  # v4.39.7
+        with:
+          category: "${{ env.CATEGORY }}"
 
-      - name: "Post-scan summary (optional)"
-        if: "always()"
+      # analyze stops waiting with only a warning on a status error or timeout,
+      # and the alerts would then look clean. Go on only once this upload is in.
+      - name: "Wait for GitHub to process the results"
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          SARIF_ID: "${{ steps.analyze.outputs.sarif-id }}"
         run: |
-          if [ -n "$(find . -name '*.sarif')" ]; then
-            echo "Scan complete—results uploaded."
-          else
-            echo "Scan complete—no results found."
+          set -euo pipefail
+          if [ -z "$SARIF_ID" ]; then
+            echo "❌ The analysis uploaded nothing."
+            exit 1
+          fi
+          # 30 checks, 10 seconds apart. An API error is tried again.
+          for _ in $(seq 30); do
+            status=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/code-scanning/sarifs/${SARIF_ID}" \
+              --jq '.processing_status') || status="unknown"
+            case "$status" in
+              complete)
+                exit 0
+                ;;
+              failed)
+                echo "❌ GitHub could not process the results."
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "❌ The results are still not processed."
+          exit 1
+
+      # Reads the alerts from the API, not the SARIF file, so that dismissed
+      # alerts don't block. Every alert on the ref is listed; only the web
+      # export's block. An API error fails the step.
+      - name: "Gate on high and critical alerts"
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          SARIF_ID: "${{ steps.analyze.outputs.sarif-id }}"
+        run: |
+          set -euo pipefail
+          alerts=$(gh api --paginate -X GET \
+            "repos/${GITHUB_REPOSITORY}/code-scanning/alerts" \
+            -f tool_name=CodeQL -f ref="$GITHUB_REF" -f state=open \
+            -f per_page=100 \
+            --jq '.[] | [
+              .rule.security_severity_level // "none",
+              .rule.id,
+              .most_recent_instance.location.path,
+              .most_recent_instance.location.start_line,
+              .html_url,
+              .most_recent_instance.category
+            ] | @tsv')
+
+          # The alerts are the ref's current state. They count only if its
+          # newest web export analysis is this run's upload, at this commit.
+          latest=$(gh api -X GET \
+            "repos/${GITHUB_REPOSITORY}/code-scanning/analyses" \
+            -f tool_name=CodeQL -f ref="$GITHUB_REF" -f per_page=100 \
+            --jq '[.[] | select(.category == env.CATEGORY)][0]
+              | "\(.sarif_id) \(.commit_sha)"')
+          if [ "$latest" != "$SARIF_ID $GITHUB_SHA" ]; then
+            echo "❌ The newest ${CATEGORY} analysis is not this run's: ${latest}"
+            exit 1
+          fi
+
+          {
+            echo "## Open CodeQL alerts on ${GITHUB_REF}"
+            if [ -z "$alerts" ]; then
+              echo "None."
+            else
+              awk -F'\t' '{printf "- **%s** %s, %s line %s: %s (%s)\n",
+                $1, $2, $3, $4, $5, $6}' <<< "$alerts"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          blocking=$(awk -F'\t' '($1 == "high" || $1 == "critical") &&
+            $6 == ENVIRON["CATEGORY"] {n++} END {print n + 0}' <<< "$alerts")
+          if [ "$blocking" -gt 0 ]; then
+            echo "❌ ${blocking} high or critical alert(s) in the export. Fix or dismiss."
+            exit 1
           fi

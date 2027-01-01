@@ -4,10 +4,13 @@
 
 """Tests for the itch.io production and staging deploy workflows."""
 
+import fnmatch
 import hashlib
+import json
 import os
 import re
 import subprocess
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -77,7 +80,7 @@ def test_step_index() -> None:
 
 
 def test_staging_deploy_is_dispatch_only() -> None:
-    """Staging deploys only on manual dispatch, with read-only permissions."""
+    """Staging deploys only on manual dispatch, with least-privilege permissions."""
     workflow = _load_workflow("deploy_staging.yml")
 
     assert list(_triggers(workflow)) == ["workflow_dispatch"]
@@ -91,6 +94,11 @@ def test_staging_deploy_is_dispatch_only() -> None:
     short_sha_step = prepare["steps"][0]
     assert "set -euo pipefail" in short_sha_step["run"]
     assert "%.7s" in short_sha_step["run"]
+    assert workflow["jobs"]["deploy"]["permissions"] == {
+        "actions": "read",
+        "contents": "read",
+        "security-events": "write",
+    }
 
 
 def test_staging_deploy_targets_staging() -> None:
@@ -132,7 +140,7 @@ def test_deploy_job_uses_inputs() -> None:
     assert all(
         "ikostan/" not in step.get("run", "")
         for job in jobs.values()
-        for step in job["steps"]
+        for step in job.get("steps", [])
     )
     declared = triggers["workflow_call"]["secrets"]
     assert sorted(declared) == sorted(DEPLOY_SECRETS)
@@ -177,10 +185,14 @@ def test_butler_step_rejects_missing_api_key() -> None:
 
 
 def test_deploy_actions_are_sha_pinned() -> None:
-    """Every deploy action is pinned to a full commit SHA."""
-    jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
+    """Every deploy action, CodeQL ones included, is pinned to a full commit SHA."""
     uses = [
-        step["uses"] for job in jobs.values() for step in job["steps"] if "uses" in step
+        step["uses"]
+        for name in ("deploy_to_itch.yml", "codeql.yml")
+        for job in _load_workflow(name)["jobs"].values()
+        # A job that calls a local workflow has no steps.
+        for step in job.get("steps", [])
+        if "uses" in step
     ]
     assert uses
     for ref in uses:
@@ -190,7 +202,7 @@ def test_deploy_actions_are_sha_pinned() -> None:
 def test_deploy_values_reach_shell_through_env_only() -> None:
     """Expressions cannot be interpreted as shell source."""
     for job in _load_workflow("deploy_to_itch.yml")["jobs"].values():
-        for step in job["steps"]:
+        for step in job.get("steps", []):
             assert "${{" not in step.get("run", ""), step.get("name")
 
 
@@ -277,9 +289,276 @@ def test_push_needs_build() -> None:
     """The deploy is split, and nothing is pushed before the build succeeds."""
     jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
 
-    assert sorted(jobs) == ["build", "push"]
-    assert jobs["push"]["needs"] == ["build"]
+    assert sorted(jobs) == ["build", "codeql", "push"]
+    assert "build" in jobs["push"]["needs"]
     assert "if" not in jobs["push"]
+
+
+def test_push_waits_for_codeql() -> None:
+    """Nothing is pushed until CodeQL has passed on the built export."""
+    jobs = _load_workflow("deploy_to_itch.yml")["jobs"]
+
+    assert jobs["codeql"]["uses"] == "./.github/workflows/codeql.yml"
+    assert jobs["codeql"]["needs"] == ["build"]
+    assert jobs["push"]["needs"] == ["build", "codeql"]
+
+
+def test_codeql_scans_the_deployed_export(tmp_path: Path) -> None:
+    """CodeQL scans the artifact that push sends, and builds nothing of its own."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+    steps = job["steps"]
+
+    def _find(key: str, part: str) -> int:
+        """Return the index of the first step whose field contains part."""
+        return _step_index(
+            steps, lambda step: part in step.get(key, ""), f"no step with {part}"
+        )
+
+    checkout = _find("uses", "actions/checkout@")
+    download = _find("uses", "download-artifact@")
+    unzip = _find("name", "Unzip Web Export")
+    init = _find("uses", "codeql-action/init@")
+    analyze = _find("uses", "codeql-action/analyze@")
+
+    assert steps[download]["with"]["name"] == "web-export"
+    # Checkout empties the workspace, so it comes before the files arrive.
+    assert checkout < download < unzip < analyze
+    assert checkout < init < analyze
+    for index in (download, unzip):
+        assert "if" not in steps[index]
+        assert "continue-on-error" not in steps[index]
+
+    # Put a sample zip where the download step puts it, then run the unzip step.
+    folder = tmp_path / steps[download]["with"]["path"]
+    folder.mkdir(parents=True)
+    with zipfile.ZipFile(folder / "Web.zip", "w") as archive:
+        archive.writestr("index.js", "var a = 1;")
+    assert _run_step(steps[unzip]["run"], tmp_path) == 0
+
+    # The extracted file must be inside what CodeQL is configured to scan.
+    config_file = PROJECT_ROOT / steps[init]["with"]["config-file"]
+    patterns = yaml.safe_load(config_file.read_text(encoding="utf-8"))["paths"]
+    scanned = [
+        path
+        for path in tmp_path.rglob("index.js")
+        if any(
+            fnmatch.fnmatchcase(path.relative_to(tmp_path).as_posix(), pattern)
+            for pattern in patterns
+        )
+    ]
+    assert scanned, f"index.js is outside the scanned paths {patterns}"
+    script = "\n".join(step.get("run", "") for step in steps)
+    assert "patch_index_js.sh" not in script
+    assert not any("godot" in step.get("uses", "") for step in steps)
+
+
+def test_codeql_scans_minified_files() -> None:
+    """Godot's index.js is minified; without this CodeQL skips it."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+
+    assert job["env"]["CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES"] == "true"
+
+
+def test_codeql_gate_runs_after_analyze() -> None:
+    """The gate reads the alerts after the upload, and its failure counts."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+    steps = job["steps"]
+    analyze = _step_index(
+        steps,
+        lambda step: "codeql-action/analyze@" in step.get("uses", ""),
+        "expected a CodeQL analyze step",
+    )
+    gate = _step_index(
+        steps,
+        lambda step: "code-scanning/alerts" in step.get("run", ""),
+        "expected a gate step",
+    )
+
+    wait = _step_index(
+        steps,
+        lambda step: "code-scanning/sarifs" in step.get("run", ""),
+        "expected a step that waits for the upload to be processed",
+    )
+
+    assert analyze < wait < gate
+    assert steps[wait]["env"]["SARIF_ID"] == (
+        "${{ steps." + steps[analyze]["id"] + ".outputs.sarif-id }}"
+    )
+    assert "continue-on-error" not in job
+    for index in (analyze, wait, gate):
+        assert "continue-on-error" not in steps[index]
+        assert "if" not in steps[index]
+
+
+@pytest.mark.parametrize(
+    ("sarif_id", "statuses", "code"),
+    [
+        ("abc", "complete", 0),
+        ("abc", "pending error complete", 0),
+        ("abc", "failed", 1),
+        ("abc", "pending", 1),
+        ("abc", "error", 1),
+        ("", "complete", 1),
+    ],
+    ids=("complete", "slow", "failed", "never-done", "api-down", "no-upload"),
+)
+def test_codeql_waits_for_processing(
+    tmp_path: Path, sarif_id: str, statuses: str, code: int
+) -> None:
+    """The gate is reached only once GitHub has processed this run's upload."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+    try:
+        run = next(
+            step["run"]
+            for step in job["steps"]
+            if "code-scanning/sarifs" in step.get("run", "")
+        )
+    except StopIteration:
+        pytest.fail("Missing SARIF processing step", pytrace=False)
+    # Stand in for the API: one status per call, then the last one again.
+    # "error" is a failed call. A file counts calls, as $(...) is a subshell.
+    stub = """
+sleep() { :; }
+gh() {
+  echo >> calls
+  read -ra all <<< "$STATUSES"
+  n=$(wc -l < calls)
+  status=${all[n - 1]:-${all[-1]}}
+  [ "$status" = error ] && return 1
+  echo "$status"
+}
+"""
+
+    assert (
+        _run_step(
+            stub + run,
+            tmp_path,
+            SARIF_ID=sarif_id,
+            STATUSES=statuses,
+            GITHUB_REPOSITORY="o/r",
+        )
+        == code
+    )
+
+
+def test_codeql_scans_one_run_at_a_time_per_ref() -> None:
+    """Another run on the ref can't upload between this upload and its gate."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+
+    # On the job that holds both steps, so the lock covers upload and gate.
+    assert job["concurrency"] == {
+        "group": "codeql-web-export-${{ github.ref }}",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+
+
+WEB = "/language:javascript-web-export"
+
+
+def _row(severity: str, category: str = WEB) -> str:
+    """Return one alert as the gate's API query prints it."""
+    return "\t".join((severity, "js/a", "a.js", "1", "url", category))
+
+
+def _run_gate(tmp_path: Path, alerts: str, analyses: list[dict[str, str]]) -> int:
+    """Run the gate step with the API stubbed; `gh --jq` is done by real jq."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+    (tmp_path / "analyses.json").write_text(json.dumps(analyses), encoding="utf-8")
+    stub = """
+gh() {
+  case "$*" in
+    */code-scanning/analyses*) jq -r "${@: -1}" analyses.json ;;
+    *) printf "%s" "$ALERTS" ;;
+  esac
+}
+"""
+    return _run_step(
+        stub + job["steps"][-1]["run"],
+        tmp_path,
+        ALERTS=alerts,
+        CATEGORY=job["env"]["CATEGORY"],
+        SARIF_ID="mine",
+        GITHUB_SHA="abc",
+        GITHUB_REPOSITORY="o/r",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_STEP_SUMMARY=str(tmp_path / "summary.md"),
+    )
+
+
+def _analysis(sarif_id: str, sha: str = "abc", category: str = WEB) -> dict[str, str]:
+    """Return one entry of the analyses list."""
+    return {"sarif_id": sarif_id, "commit_sha": sha, "category": category}
+
+
+@pytest.mark.parametrize(
+    ("alerts", "code"),
+    [
+        ("", 0),
+        (_row("medium"), 0),
+        (_row("none"), 0),
+        (_row("high"), 1),
+        (_row("low") + "\n" + _row("critical"), 1),
+        (_row("high", "/language:python"), 0),
+        (_row("critical", "/language:actions") + "\n" + _row("low"), 0),
+    ],
+    ids=(
+        "no-alerts",
+        "medium",
+        "no-severity",
+        "high",
+        "critical",
+        "python-high",
+        "workflow-critical",
+    ),
+)
+def test_codeql_gate_result(tmp_path: Path, alerts: str, code: int) -> None:
+    """Only a high or critical alert in the export fails; every alert is listed."""
+    assert _run_gate(tmp_path, alerts, [_analysis("mine")]) == code
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert summary.count("- **") == len(alerts.splitlines())
+
+
+@pytest.mark.parametrize(
+    ("analyses", "code"),
+    [
+        ([_analysis("x", category="/language:python"), _analysis("mine")], 0),
+        ([_analysis("newer", "def"), _analysis("mine")], 1),
+        ([_analysis("mine", "def")], 1),
+        ([_analysis("other")], 1),
+        ([_analysis("mine", category="/language:python")], 1),
+        ([], 1),
+    ],
+    ids=(
+        "source-scan-is-newer",
+        "newer-export-scan",
+        "other-commit",
+        "other-upload",
+        "other-category",
+        "none",
+    ),
+)
+def test_codeql_gate_needs_its_own_analysis(
+    tmp_path: Path, analyses: list[dict[str, str]], code: int
+) -> None:
+    """A clean alert list counts only if the newest export analysis is this run's."""
+    assert _run_gate(tmp_path, "", analyses) == code
+
+
+def test_codeql_gate_fails_when_the_api_call_fails(tmp_path: Path) -> None:
+    """An unreadable alert list must not look like an empty one."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+
+    assert (
+        _run_step(
+            "gh() { return 1; }\n" + job["steps"][-1]["run"],
+            tmp_path,
+            GITHUB_REPOSITORY="o/r",
+            GITHUB_REF="refs/heads/main",
+            GITHUB_STEP_SUMMARY=str(tmp_path / "summary.md"),
+        )
+        != 0
+    )
 
 
 def test_push_job_runs_no_repo_code() -> None:

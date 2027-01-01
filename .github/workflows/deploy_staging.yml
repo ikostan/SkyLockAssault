@@ -27,8 +27,11 @@ jobs:
 
   deploy:
     name: "Deploy staging build"
+    # actions and security-events are for the CodeQL job it calls.
     permissions:
+      actions: "read"
       contents: "read"
+      security-events: "write"
     needs:
       - "prepare"
     uses: "./.github/workflows/deploy_to_itch.yml"

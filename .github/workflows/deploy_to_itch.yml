@@ -45,7 +45,7 @@ env:
 permissions:
   contents: "read"
 
-# Two jobs, so the itch.io key is never on the runner that runs third-party
+# Build and push are separate jobs, so the itch.io key is never on the runner that runs third-party
 # actions, the Godot editor or repository code. Each job has its own
 # Environment holding only the one secret it needs.
 jobs:
@@ -237,10 +237,21 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # Scans the artifact that push sends; a high or critical alert stops the push.
+  codeql:
+    needs:
+      - "build"
+    permissions:
+      actions: "read"
+      contents: "read"
+      security-events: "write"
+    uses: "./.github/workflows/codeql.yml"
+
   # No checkout and no third-party actions: only the built zip and butler.
   push:
     needs:
       - "build"
+      - "codeql"
     environment: "${{ inputs.push_environment }}"
     permissions: {}
     runs-on: "ubuntu-24.04"
