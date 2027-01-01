@@ -5,6 +5,7 @@
 """Tests for the itch.io production and staging deploy workflows."""
 
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -413,37 +414,96 @@ def test_codeql_scans_one_run_at_a_time_per_ref() -> None:
     }
 
 
+WEB = "/language:javascript-web-export"
+
+
+def _row(severity: str, category: str = WEB) -> str:
+    """Return one alert as the gate's API query prints it."""
+    return "\t".join((severity, "js/a", "a.js", "1", "url", category))
+
+
+def _run_gate(tmp_path: Path, alerts: str, analyses: list[dict[str, str]]) -> int:
+    """Run the gate step with the API stubbed; `gh --jq` is done by real jq."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+    (tmp_path / "analyses.json").write_text(json.dumps(analyses), encoding="utf-8")
+    stub = """
+gh() {
+  case "$*" in
+    */code-scanning/analyses*) jq -r "${@: -1}" analyses.json ;;
+    *) printf "%s" "$ALERTS" ;;
+  esac
+}
+"""
+    return _run_step(
+        stub + job["steps"][-1]["run"],
+        tmp_path,
+        ALERTS=alerts,
+        CATEGORY=job["env"]["CATEGORY"],
+        SARIF_ID="mine",
+        GITHUB_SHA="abc",
+        GITHUB_REPOSITORY="o/r",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_STEP_SUMMARY=str(tmp_path / "summary.md"),
+    )
+
+
+def _analysis(sarif_id: str, sha: str = "abc", category: str = WEB) -> dict[str, str]:
+    """Return one entry of the analyses list."""
+    return {"sarif_id": sarif_id, "commit_sha": sha, "category": category}
+
+
 @pytest.mark.parametrize(
     ("alerts", "code"),
     [
         ("", 0),
-        ("medium\tjs/a\ta.js\t1\turl", 0),
-        ("none\tjs/a\ta.js\t1\turl", 0),
-        ("high\tjs/a\ta.js\t1\turl", 1),
-        ("low\tjs/a\ta.js\t1\turl\ncritical\tjs/b\tb.js\t2\turl", 1),
+        (_row("medium"), 0),
+        (_row("none"), 0),
+        (_row("high"), 1),
+        (_row("low") + "\n" + _row("critical"), 1),
+        (_row("high", "/language:python"), 0),
+        (_row("critical", "/language:actions") + "\n" + _row("low"), 0),
     ],
-    ids=("no-alerts", "medium", "no-severity", "high", "critical"),
+    ids=(
+        "no-alerts",
+        "medium",
+        "no-severity",
+        "high",
+        "critical",
+        "python-high",
+        "workflow-critical",
+    ),
 )
 def test_codeql_gate_result(tmp_path: Path, alerts: str, code: int) -> None:
-    """Only a high or critical alert fails the gate, and every alert is listed."""
-    (job,) = _load_workflow("codeql.yml")["jobs"].values()
-    run = job["steps"][-1]["run"]
-    summary = tmp_path / "summary.md"
-    # Stand in for the API: print the rows the real call would return.
-    stub = 'gh() { printf "%s" "$ALERTS"; }\n'
+    """Only a high or critical alert in the export fails; every alert is listed."""
+    assert _run_gate(tmp_path, alerts, [_analysis("mine")]) == code
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert summary.count("- **") == len(alerts.splitlines())
 
-    assert (
-        _run_step(
-            stub + run,
-            tmp_path,
-            ALERTS=alerts,
-            GITHUB_REPOSITORY="o/r",
-            GITHUB_REF="refs/heads/main",
-            GITHUB_STEP_SUMMARY=str(summary),
-        )
-        == code
-    )
-    assert summary.read_text(encoding="utf-8").count("- **") == len(alerts.splitlines())
+
+@pytest.mark.parametrize(
+    ("analyses", "code"),
+    [
+        ([_analysis("x", category="/language:python"), _analysis("mine")], 0),
+        ([_analysis("newer", "def"), _analysis("mine")], 1),
+        ([_analysis("mine", "def")], 1),
+        ([_analysis("other")], 1),
+        ([_analysis("mine", category="/language:python")], 1),
+        ([], 1),
+    ],
+    ids=(
+        "source-scan-is-newer",
+        "newer-export-scan",
+        "other-commit",
+        "other-upload",
+        "other-category",
+        "none",
+    ),
+)
+def test_codeql_gate_needs_its_own_analysis(
+    tmp_path: Path, analyses: list[dict[str, str]], code: int
+) -> None:
+    """A clean alert list counts only if the newest export analysis is this run's."""
+    assert _run_gate(tmp_path, "", analyses) == code
 
 
 def test_codeql_gate_fails_when_the_api_call_fails(tmp_path: Path) -> None:

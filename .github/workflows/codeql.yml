@@ -1,6 +1,7 @@
 ---
 # Scans the web export that the deploy is about to push (the `web-export`
-# artifact of deploy_to_itch.yml), and fails on an open high or critical alert.
+# artifact of deploy_to_itch.yml), and fails on an open high or critical alert
+# in that export.
 name: "CodeQL Scan on Web Export"
 
 on:  # yamllint disable-line rule:truthy
@@ -23,6 +24,9 @@ jobs:
       group: "codeql-web-export-${{ github.ref }}"
       cancel-in-progress: false
       queue: "max"
+    env:
+      # Keeps this scan's results apart from the source scans (codeql_source.yml)
+      CATEGORY: "/language:javascript-web-export"
     permissions:
       actions: "read"
       contents: "read"
@@ -60,7 +64,7 @@ jobs:
         id: "analyze"
         uses: "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"  # v4.39.7
         with:
-          category: "/language:javascript-web-export"
+          category: "${{ env.CATEGORY }}"
 
       # analyze stops waiting with only a warning on a status error or timeout,
       # and the alerts would then look clean. Go on only once this upload is in.
@@ -95,11 +99,13 @@ jobs:
           exit 1
 
       # Reads the alerts from the API, not the SARIF file, so that dismissed
-      # alerts don't block. An API error fails the step.
+      # alerts don't block. Every alert on the ref is listed; only the web
+      # export's block. An API error fails the step.
       - name: "Gate on high and critical alerts"
         timeout-minutes: 2
         env:
           GH_TOKEN: "${{ github.token }}"
+          SARIF_ID: "${{ steps.analyze.outputs.sarif-id }}"
         run: |
           set -euo pipefail
           alerts=$(gh api --paginate -X GET \
@@ -111,22 +117,35 @@ jobs:
               .rule.id,
               .most_recent_instance.location.path,
               .most_recent_instance.location.start_line,
-              .html_url
+              .html_url,
+              .most_recent_instance.category
             ] | @tsv')
+
+          # The alerts are the ref's current state. They count only if its
+          # newest web export analysis is this run's upload, at this commit.
+          latest=$(gh api -X GET \
+            "repos/${GITHUB_REPOSITORY}/code-scanning/analyses" \
+            -f tool_name=CodeQL -f ref="$GITHUB_REF" -f per_page=100 \
+            --jq '[.[] | select(.category == env.CATEGORY)][0]
+              | "\(.sarif_id) \(.commit_sha)"')
+          if [ "$latest" != "$SARIF_ID $GITHUB_SHA" ]; then
+            echo "❌ The newest ${CATEGORY} analysis is not this run's: ${latest}"
+            exit 1
+          fi
 
           {
             echo "## Open CodeQL alerts on ${GITHUB_REF}"
             if [ -z "$alerts" ]; then
               echo "None."
             else
-              awk -F'\t' '{printf "- **%s** %s, %s line %s: %s\n",
-                $1, $2, $3, $4, $5}' <<< "$alerts"
+              awk -F'\t' '{printf "- **%s** %s, %s line %s: %s (%s)\n",
+                $1, $2, $3, $4, $5, $6}' <<< "$alerts"
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-          blocking=$(awk -F'\t' '$1 == "high" || $1 == "critical" {n++}
-            END {print n + 0}' <<< "$alerts")
+          blocking=$(awk -F'\t' '($1 == "high" || $1 == "critical") &&
+            $6 == ENVIRON["CATEGORY"] {n++} END {print n + 0}' <<< "$alerts")
           if [ "$blocking" -gt 0 ]; then
-            echo "❌ ${blocking} open high or critical alert(s). Fix or dismiss."
+            echo "❌ ${blocking} high or critical alert(s) in the export. Fix or dismiss."
             exit 1
           fi
