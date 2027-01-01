@@ -86,7 +86,10 @@ def test_gate_passes_only_when_the_scan_succeeds(name: str, result: str) -> None
 def test_sarif_upload_skipped_on_forks() -> None:
     """A fork's read-only token cannot upload, and the secret gate still runs."""
     steps = _load("trivy.yml")["jobs"]["security-scan"]["steps"]
-    upload = next(s for s in steps if "upload-sarif@" in s.get("uses", ""))
+    try:
+        upload = next(s for s in steps if "upload-sarif@" in s.get("uses", ""))
+    except StopIteration:
+        pytest.fail("Trivy SARIF upload step is missing")
     try:
         gate = next(s for s in steps if s.get("name") == "Run Trivy Secret Gate")
     except StopIteration:
