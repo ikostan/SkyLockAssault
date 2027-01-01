@@ -211,9 +211,33 @@ def test_pr_pipeline_stays_on_24_04() -> None:
         assert "runner" not in (job.get("with") or {}), f"{PR}:{job_id}"
 
 
+def _runs_snyk(job_id: str, job: dict[str, Any]) -> bool:
+    """Check a job's name, calls, actions and scripts for any use of Snyk."""
+    parts = [job_id, job.get("uses", "")]
+    for step in job.get("steps", []):
+        parts += [step.get("uses", ""), step.get("run", "")]
+    return any("snyk" in part.lower() for part in parts)
+
+
 def test_snyk_stays_removed() -> None:
-    """Snyk was dropped (#1235): no workflow file and no job that calls one."""
+    """Snyk was dropped (#1235): no workflow file, job or step brings it back."""
     assert not (WORKFLOW_DIR / "snyk.yml").exists()
-    for name in (MAIN, PR):
-        for job_id, job in _load(name)["jobs"].items():
-            assert "snyk" not in job.get("uses", ""), f"{name}:{job_id}"
+    for path in sorted(WORKFLOW_DIR.glob("*.y*ml")):
+        for job_id, job in _load(path.name)["jobs"].items():
+            assert not _runs_snyk(job_id, job), f"{path.name}:{job_id}"
+
+
+@pytest.mark.parametrize(
+    ("job_id", "job"),
+    (
+        ("snyk", {}),
+        ("scan", {"uses": "./.github/workflows/snyk.yml"}),
+        ("scan", {"steps": [{"uses": "snyk/actions/setup@v1.0.0"}]}),
+        ("scan", {"steps": [{"run": "npx Snyk test"}]}),
+    ),
+    ids=("job-name", "workflow-call", "action", "script"),
+)
+def test_snyk_check_catches_each_way_back(job_id: str, job: dict[str, Any]) -> None:
+    """The check above sees Snyk however a job would bring it in."""
+    assert _runs_snyk(job_id, job)
+    assert not _runs_snyk("scan", {"steps": [{"run": "trivy fs ."}]})
