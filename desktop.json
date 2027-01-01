@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "created": "2027-01-01T04:02:36Z",
-  "commit": "99468dcb81e78bc4572f6a8314b8f3cab8294deb",
-  "runner": "GitHub Actions 1000051872",
+  "created": "2027-01-01T06:03:12Z",
+  "commit": "7b70b758e8e49d7a37a30924477736a3595285b0",
+  "runner": "GitHub Actions 1000052005",
   "godot": "4.7.1-stable (official)",
   "runs": 3,
   "baseline": {
@@ -15,25 +15,6 @@
     "reload_object_growth": 2.0
   },
   "history": [
-    {
-      "run_id": "52905061321",
-      "commit": "034e424b9d8e9faaf5bf94cffd9d29b84db8c9b1",
-      "date": "2026-12-31T05:18:12Z",
-      "metrics": {
-        "saves": 0.0,
-        "objects_avg": 2494.633333333333,
-        "nodes_avg": 502.0,
-        "resources_avg": 214.0,
-        "orphans_max": 0.0,
-        "reload_orphans_max": 0.0,
-        "reload_object_growth": -6.0,
-        "frame_p95_ms": 17.138,
-        "frames_over_33.4ms": 0.0,
-        "proc_worst_avg_ms": 0.181,
-        "phys_worst_avg_ms": 0.313,
-        "mem_static_growth": 147340.0
-      }
-    },
     {
       "run_id": "53048183228",
       "commit": "73e3e84137d7c101182fb0fe491841c505d2745d",
@@ -108,6 +89,25 @@
         "proc_worst_avg_ms": 0.2401,
         "phys_worst_avg_ms": 0.4605,
         "mem_static_growth": 148212.0
+      }
+    },
+    {
+      "run_id": "53095755991",
+      "commit": "7b70b758e8e49d7a37a30924477736a3595285b0",
+      "date": "2027-01-01T06:03:12Z",
+      "metrics": {
+        "saves": 0.0,
+        "objects_avg": 2500.366666666667,
+        "nodes_avg": 507.0,
+        "resources_avg": 214.0,
+        "orphans_max": 0.0,
+        "reload_orphans_max": 0.0,
+        "reload_object_growth": -7.0,
+        "frame_p95_ms": 17.014,
+        "frames_over_33.4ms": 0.0,
+        "proc_worst_avg_ms": 0.1683,
+        "phys_worst_avg_ms": 0.2072,
+        "mem_static_growth": 183716.0
       }
     }
   ],
@@ -198,7 +198,8 @@
     "53048183228",
     "53059368881",
     "53070175027",
-    "53083391629"
+    "53083391629",
+    "53095755991"
   ],
   "profile": "desktop"
 }
