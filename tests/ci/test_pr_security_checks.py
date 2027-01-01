@@ -96,7 +96,8 @@ def test_sarif_upload_skipped_on_forks() -> None:
         pytest.fail("Run Trivy Secret Gate step is missing")
 
     assert upload["if"] == f"always() && ({NOT_FORK})"
-    assert "fork" not in gate["if"] and "full_name" not in gate["if"]
+    # The exact condition: any extra clause could skip the scan on a fork.
+    assert gate["if"] == "!cancelled() && steps.checkout.outcome == 'success'"
 
 
 def test_dependency_review_blocks_high_severity_in_every_scope() -> None:
