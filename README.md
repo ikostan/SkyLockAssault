@@ -131,7 +131,7 @@ External reference: [Godot Documentation](https://docs.godotengine.org/en/stable
 
 - Code review: [CodeRabbit](https://github.com/apps/coderabbitai), [Sourcery AI](https://docs.sourcery.ai/), [Qodo](https://github.com/apps/qodo-code-review), [DeepSource](https://github.com/apps/deepsource-io)
 - AI coding assistants: [Claude Code](https://claude.com/claude-code), [GitHub Copilot](https://github.com/features/copilot)
-- Security: [CodeQL](https://codeql.github.com/), [Snyk](https://docs.snyk.io/), [Trivy](https://trivy.dev/), [Dependabot](https://docs.github.com/en/code-security/dependabot)
+- Security: [CodeQL](https://codeql.github.com/), [Trivy](https://trivy.dev/), [Dependabot](https://docs.github.com/en/code-security/dependabot)
 - Maintenance: [DeepSource Autofix](https://github.com/apps/deepsource-autofix), [IMGBOT](https://imgbot.net/docs/), [Close Stale Issues and PRs](https://github.com/actions/stale)
 - Release & credits: [Release Drafter](https://github.com/release-drafter/release-drafter), [All Contributors](https://allcontributors.org/docs/en/bot/installation)
 
@@ -188,7 +188,7 @@ All pipelines run on GitHub Actions:
 
 - **Lint:** `gdlint` / `gdformat` for GDScript, `yamllint`, `markdownlint`
 - **Test:** GUT, gdUnit4, Playwright browser tests, and CI-script tests on pull requests to `main`; each suite runs only when the PR changes files it covers (a README-only PR skips them)
-- **Security:** CodeQL, Snyk and Trivy on every push to `main`
+- **Security:** CodeQL and Trivy on every push to `main`
 - **Deploy:** HTML5 export and itch.io deployment on every push to `main`
 - **Releases:** Release Drafter for automated changelogs
 - **Docs:** a twice-weekly workflow that generates missing GDScript doc comments with Gemini and opens a PR

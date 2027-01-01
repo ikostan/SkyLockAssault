@@ -80,7 +80,7 @@ run) is described in [Docstring_Bot.md](Docstring_Bot.md). Its schedule is
 paused until that epic lands.
 
 Also in place: CodeRabbit, Sourcery, Qodo, DeepSource (+Autofix), Copilot,
-Claude Code, CodeQL (JavaScript only), Snyk, Trivy, Dependabot, ImgBot, stale,
+Claude Code, CodeQL (JavaScript only), Trivy, Dependabot, ImgBot, stale,
 Release Drafter and All Contributors.
 
 ## Phase 1 — Milestone 27.6: CI/CD security

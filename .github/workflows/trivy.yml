@@ -19,12 +19,13 @@ jobs:
     steps:
       - name: "Checkout repository"
         id: "checkout"
-        uses: "actions/checkout@v7.0.1"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
         with:
           persist-credentials: false
       - name: "Run Trivy FS Report"
         # Pin Trivy action to a specific commit to avoid supply-chain risk
-        uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+        # yamllint disable-line rule:line-length
+        uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"  # v0.36.0
         env:  # Suppress version check notification
           TRIVY_SKIP_VERSION_CHECK: "true"
           TRIVY_FILE_PATTERNS: "pip:requirements-docs\\.txt"
@@ -41,15 +42,16 @@ jobs:
 
       - name: "Upload Trivy scan results to GitHub Security tab"
         timeout-minutes: 3
-        # Pinned to CodeQL upload-sarif v3 for security stability; refresh periodically
-        uses: "github/codeql-action/upload-sarif@486fec2a3ea2626afcd8c7e9208b4f515078dd7e"
+        # yamllint disable-line rule:line-length
+        uses: "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"  # v4.39.7
         if: "always()"  # Upload even if scan fails
         with:
           sarif_file: "trivy-results.sarif"
 
       - name: "Run Trivy Secret Gate"
         if: "!cancelled() && steps.checkout.outcome == 'success'"
-        uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+        # yamllint disable-line rule:line-length
+        uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"  # v0.36.0
         env:  # Suppress version check notification
           TRIVY_SKIP_VERSION_CHECK: "true"
         with:

@@ -34,15 +34,17 @@ jobs:
       tag_name: "${{ steps.drafter.outputs.tag_name }}"  # Expose from step
     steps:
       # yamllint disable-line rule:line-length
-      - uses: "release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7"
+      - uses: "release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7"  # v8.0.0
         id: "drafter"  # Add ID to access outputs
         with:
           config-name: "release-drafter.yml"  # Explicitly point to your config
         env:
           GITHUB_TOKEN: "${{ secrets.AUTH_TOKEN }}"
       - name: "Validate release tag from release-drafter"
+        env:
+          TAG_NAME: "${{ steps.drafter.outputs.tag_name }}"
         run: |
-          if [[ -z "${{ steps.drafter.outputs.tag_name }}" ]]; then
+          if [[ -z "$TAG_NAME" ]]; then
             echo "Error: release-drafter did not produce a tag_name"
             exit 1
           fi

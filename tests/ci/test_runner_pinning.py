@@ -35,7 +35,7 @@ SUITE = "test_suite.yml"
 MAIN = "lint_test_deploy.yml"
 PR = "lint_test_on_pull.yml"
 RUNNER_EXPR = "${{ inputs.runner }}"
-GATED_BY_TESTS = ("codeql", "snyk", "trivy")
+GATED_BY_TESTS = ("codeql", "trivy")
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -193,7 +193,7 @@ def test_main_pipeline_26_04_run_is_advisory() -> None:
 
 
 def test_main_pipeline_scans_wait_for_24_04_tests() -> None:
-    """Verify CodeQL, Snyk and Trivy wait for the 24.04 test run."""
+    """Verify CodeQL and Trivy wait for the 24.04 test run."""
     jobs = _load(MAIN)["jobs"]
     gate = [
         job_id
@@ -209,3 +209,11 @@ def test_pr_pipeline_stays_on_24_04() -> None:
     """Verify the PR pipeline passes no `runner`, so PRs stay on ubuntu-24.04."""
     for job_id, job in _load(PR)["jobs"].items():
         assert "runner" not in (job.get("with") or {}), f"{PR}:{job_id}"
+
+
+def test_snyk_stays_removed() -> None:
+    """Snyk was dropped (#1235): no workflow file and no job that calls one."""
+    assert not (WORKFLOW_DIR / "snyk.yml").exists()
+    for name in (MAIN, PR):
+        for job_id, job in _load(name)["jobs"].items():
+            assert "snyk" not in job.get("uses", ""), f"{name}:{job_id}"

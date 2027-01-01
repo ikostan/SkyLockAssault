@@ -47,11 +47,12 @@ jobs:
       game_assets: "${{ steps.filter.outputs.game_assets }}"
     steps:
       - name: "Checkout Code"
-        uses: "actions/checkout@v7.0.1"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
         with:
           # Full history keeps the PR base commit available locally for the
           # paths-filter diff below, at the cost of a slower checkout on this job.
           fetch-depth: 0
+          persist-credentials: false
       - name: "Filter Paths"
         # Pinned to a full commit SHA per security review: the @v4 tag is a mutable
         # major-version pointer.

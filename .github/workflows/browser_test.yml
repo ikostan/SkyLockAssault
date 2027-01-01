@@ -164,6 +164,8 @@ jobs:
           path: "${{ matrix.export_dir }}"
 
       - name: "Validate Artifact Integrity"
+        env:
+          COMMIT_SHA: "${{ github.sha }}"
         run: |
           MANIFEST="$EXPORT_DIR/build_manifest.json"
           if [ ! -f "$MANIFEST" ]; then
@@ -172,7 +174,7 @@ jobs:
           fi
           DOWNLOADED_SHA=$(python3 -c \
             "import json; print(json.load(open('$MANIFEST')).get('commit_sha', ''))")
-          EXPECTED_SHA="${{ github.sha }}"
+          EXPECTED_SHA="$COMMIT_SHA"
           if [ "$DOWNLOADED_SHA" != "$EXPECTED_SHA" ]; then
             echo "❌ CRITICAL: Commit SHA mismatch in web build artifact!"
             echo "Expected: $EXPECTED_SHA | Received: $DOWNLOADED_SHA"
@@ -261,10 +263,14 @@ jobs:
             artifacts/video_*.webm 2>/dev/null || true
 
       - name: "Run Sharded Tests"
+        env:
+          TEST_PATH: "${{ matrix.test_path }}"
         run: |
           shopt -s nullglob
-          files=(${{ matrix.test_path }})
-          export PYTEST_TIMEOUT=$((${{ inputs.pw_timeout }} / 1000))
+          # Unquoted on purpose: the globs and the file list must expand
+          # shellcheck disable=SC2086
+          files=($TEST_PATH)
+          export PYTEST_TIMEOUT=$((PW_TIMEOUT / 1000))
           if [ ${#files[@]} -gt 0 ]; then
             PYTHONPATH="$PWD/tests:$PYTHONPATH" pytest "${files[@]}" \
               -v \
@@ -275,7 +281,7 @@ jobs:
           else
             # Write an empty results file first, so the summary still shows
             # which shard broke, then fail: every shard must run tests (#1194)
-            echo "⚠️ No test files matched pattern: ${{ matrix.test_path }}."
+            echo "⚠️ No test files matched pattern: $TEST_PATH."
             cat <<EOF > artifacts/junit.xml
           <?xml version="1.0" encoding="utf-8"?>
           <testsuites>
@@ -288,9 +294,11 @@ jobs:
 
       - name: "Preserve Baseline Profiling Metrics (#776)"
         if: "always()"
+        env:
+          ARTIFACT_SUFFIX: "${{ matrix.artifact_suffix }}"
         run: |
           src="artifacts/metrics_baseline.json"
-          dst="artifacts/metrics_baseline_${{ matrix.artifact_suffix }}.json"
+          dst="artifacts/metrics_baseline_${ARTIFACT_SUFFIX}.json"
           if [ -f "$src" ]; then
             cp "$src" "$dst"
             echo "📊 Baseline metrics preserved to $dst"

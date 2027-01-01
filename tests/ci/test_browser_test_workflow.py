@@ -326,9 +326,6 @@ def _run_sharded_tests(
     branching (files found vs. none) without running a browser.
     """
     script = _find_step(test_shard_steps, "Run Sharded Tests")["run"]
-    script = script.replace("${{ matrix.test_path }}", test_path).replace(
-        "${{ inputs.pw_timeout }}", "30000"
-    )
     harness = (
         'pytest() { printf "pytest-arg: <%s>\\n" "$@"; '
         'echo "pytest-called: $*"; '
@@ -342,6 +339,7 @@ def _run_sharded_tests(
         text=True,
         timeout=5,
         check=False,
+        env={**os.environ, "TEST_PATH": test_path, "PW_TIMEOUT": "30000"},
     )
 
 
@@ -599,7 +597,6 @@ def test_each_export_manifest_is_used_to_validate_the_artifact(
         manifest = json.loads((export_dir / "build_manifest.json").read_text())
         assert manifest == {"commit_sha": artifact_sha, "godot_version": "test-version"}
 
-    validate = validate.replace("${{ github.sha }}", current_sha)
     result = subprocess.run(
         ["bash", "--noprofile", "--norc", "-e", "-c", validate],
         cwd=tmp_path,
@@ -607,7 +604,11 @@ def test_each_export_manifest_is_used_to_validate_the_artifact(
         text=True,
         timeout=5,
         check=False,
-        env={**os.environ, "EXPORT_DIR": f"export/{export_name}"},
+        env={
+            **os.environ,
+            "EXPORT_DIR": f"export/{export_name}",
+            "COMMIT_SHA": current_sha,
+        },
     )
 
     output = result.stdout + result.stderr

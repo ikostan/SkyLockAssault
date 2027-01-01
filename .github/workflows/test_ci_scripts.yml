@@ -68,6 +68,8 @@ jobs:
           persist-credentials: false
 
       - name: "Test Godot Asset Infrastructure and Signature Verification"
+        env:
+          GODOT_VERSION: "${{ inputs.godot_version }}"
         run: |
           chmod +x .github/scripts/verify_godot.sh
-          bash .github/scripts/verify_godot.sh "${{ inputs.godot_version }}"
+          bash .github/scripts/verify_godot.sh "$GODOT_VERSION"

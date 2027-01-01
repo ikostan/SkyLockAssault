@@ -24,7 +24,6 @@ EXPECTED_JOB_GRANTS = {
     "tests_ubuntu_24": READ,
     "tests_ubuntu_26": READ,
     "codeql": SARIF,
-    "snyk": SARIF,
     "trivy": {"contents": "read", "security-events": "write"},
     "benchmark": READ,
     "benchmark_baselines": {
@@ -91,15 +90,9 @@ def test_no_blanket_permissions():
                 assert isinstance(perms, dict), f"{path.name}:{where}"
 
 
-# Not read-only yet. Remove each name when its task lands.
-NOT_YET_READ_ONLY = {
-    "snyk.yml",  # #1235
-}
-
-
 @pytest.mark.parametrize(
     "path",
-    sorted(p for p in WORKFLOWS.glob("*.y*ml") if p.name not in NOT_YET_READ_ONLY),
+    sorted(WORKFLOWS.glob("*.y*ml")),
     ids=lambda p: p.name,
 )
 def test_every_workflow_has_read_only_default(path):
