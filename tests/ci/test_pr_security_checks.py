@@ -83,6 +83,24 @@ def test_gate_passes_only_when_the_scan_succeeds(name: str, result: str) -> None
     assert (done.returncode == 0) is (result == "success")
 
 
+@pytest.mark.parametrize(
+    "workflow,job_id",
+    [
+        ("lint_test_on_pull.yml", "ci_tests_gate"),
+        ("trivy.yml", "security-scan"),
+        ("dependency_review.yml", "review"),
+    ],
+)
+def test_a_failed_scan_cannot_be_ignored(workflow: str, job_id: str) -> None:
+    """continue-on-error or warn-only would turn a failure into a pass."""
+    job = _load(workflow)["jobs"][job_id]
+
+    assert "continue-on-error" not in job
+    for step in job["steps"]:
+        assert "continue-on-error" not in step, step.get("name")
+        assert "warn-only" not in step.get("with", {}), step.get("name")
+
+
 def test_sarif_upload_skipped_on_forks() -> None:
     """A fork's read-only token cannot upload, and the secret gate still runs."""
     steps = _load("trivy.yml")["jobs"]["security-scan"]["steps"]
