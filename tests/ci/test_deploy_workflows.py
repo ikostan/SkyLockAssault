@@ -329,10 +329,68 @@ def test_codeql_gate_runs_after_analyze() -> None:
         "expected a gate step",
     )
 
-    assert analyze < gate
-    assert "continue-on-error" not in steps[gate]
+    wait = _step_index(
+        steps,
+        lambda step: "code-scanning/sarifs" in step.get("run", ""),
+        "expected a step that waits for the upload to be processed",
+    )
+
+    assert analyze < wait < gate
+    assert steps[wait]["env"]["SARIF_ID"] == (
+        "${{ steps." + steps[analyze]["id"] + ".outputs.sarif-id }}"
+    )
     assert "continue-on-error" not in job
-    assert "if" not in steps[gate]
+    for index in (analyze, wait, gate):
+        assert "continue-on-error" not in steps[index]
+        assert "if" not in steps[index]
+
+
+@pytest.mark.parametrize(
+    ("sarif_id", "statuses", "code"),
+    [
+        ("abc", "complete", 0),
+        ("abc", "pending error complete", 0),
+        ("abc", "failed", 1),
+        ("abc", "pending", 1),
+        ("abc", "error", 1),
+        ("", "complete", 1),
+    ],
+    ids=("complete", "slow", "failed", "never-done", "api-down", "no-upload"),
+)
+def test_codeql_waits_for_processing(
+    tmp_path: Path, sarif_id: str, statuses: str, code: int
+) -> None:
+    """The gate is reached only once GitHub has processed this run's upload."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+    run = next(
+        step["run"]
+        for step in job["steps"]
+        if "code-scanning/sarifs" in step.get("run", "")
+    )
+    # Stand in for the API: one status per call, then the last one again.
+    # "error" is a failed call. A file counts calls, as $(...) is a subshell.
+    stub = """
+sleep() { :; }
+gh() {
+  echo >> calls
+  read -ra all <<< "$STATUSES"
+  n=$(wc -l < calls)
+  status=${all[n - 1]:-${all[-1]}}
+  [ "$status" = error ] && return 1
+  echo "$status"
+}
+"""
+
+    assert (
+        _run_step(
+            stub + run,
+            tmp_path,
+            SARIF_ID=sarif_id,
+            STATUSES=statuses,
+            GITHUB_REPOSITORY="o/r",
+        )
+        == code
+    )
 
 
 def test_codeql_scans_one_run_at_a_time_per_ref() -> None:

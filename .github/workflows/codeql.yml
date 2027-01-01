@@ -57,9 +57,42 @@ jobs:
           config-file: ".github/codeql-config.yml"
 
       - name: "Perform CodeQL Analysis"
+        id: "analyze"
         uses: "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"  # v4.39.7
         with:
           category: "/language:javascript-web-export"
+
+      # analyze stops waiting with only a warning on a status error or timeout,
+      # and the alerts would then look clean. Go on only once this upload is in.
+      - name: "Wait for GitHub to process the results"
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          SARIF_ID: "${{ steps.analyze.outputs.sarif-id }}"
+        run: |
+          set -euo pipefail
+          if [ -z "$SARIF_ID" ]; then
+            echo "❌ The analysis uploaded nothing."
+            exit 1
+          fi
+          # 30 checks, 10 seconds apart. An API error is tried again.
+          for _ in $(seq 30); do
+            status=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/code-scanning/sarifs/${SARIF_ID}" \
+              --jq '.processing_status') || status="unknown"
+            case "$status" in
+              complete)
+                exit 0
+                ;;
+              failed)
+                echo "❌ GitHub could not process the results."
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "❌ The results are still not processed."
+          exit 1
 
       # Reads the alerts from the API, not the SARIF file, so that dismissed
       # alerts don't block. An API error fails the step.
