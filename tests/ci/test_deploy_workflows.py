@@ -367,11 +367,14 @@ def test_codeql_waits_for_processing(
 ) -> None:
     """The gate is reached only once GitHub has processed this run's upload."""
     (job,) = _load_workflow("codeql.yml")["jobs"].values()
-    run = next(
-        step["run"]
-        for step in job["steps"]
-        if "code-scanning/sarifs" in step.get("run", "")
-    )
+    try:
+        run = next(
+            step["run"]
+            for step in job["steps"]
+            if "code-scanning/sarifs" in step.get("run", "")
+        )
+    except StopIteration:
+        pytest.fail("Missing SARIF processing step", pytrace=False)
     # Stand in for the API: one status per call, then the last one again.
     # "error" is a failed call. A file counts calls, as $(...) is a subshell.
     stub = """
