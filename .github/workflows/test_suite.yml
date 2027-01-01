@@ -27,13 +27,13 @@ permissions:
 jobs:
   gdunit4_tests:
     name: "GDUnit4 Unit Tests"
-    uses: "./.github/workflows/gdunit4_tests.yml"
+    uses: "$/.github/workflows/gdunit4_tests.yml"
     with:
       runner: "${{ inputs.runner }}"
 
   gut_tests:
     name: "GUT Unit Tests"
-    uses: "./.github/workflows/gut_tests.yml"
+    uses: "$/.github/workflows/gut_tests.yml"
     with:
       runner: "${{ inputs.runner }}"
     secrets:
@@ -41,14 +41,14 @@ jobs:
 
   ci_script_tests:
     name: "CI/CD Infrastructure Tests"
-    uses: "./.github/workflows/test_ci_scripts.yml"
+    uses: "$/.github/workflows/test_ci_scripts.yml"
     with:
       runner: "${{ inputs.runner }}"
       godot_version: "4.7.1-stable"
 
   browser_tests:
     name: "Browser Functional Tests"
-    uses: "./.github/workflows/browser_test.yml"
+    uses: "$/.github/workflows/browser_test.yml"
     needs:
       - "gdunit4_tests"
       - "gut_tests"

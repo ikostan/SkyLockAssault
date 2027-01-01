@@ -199,7 +199,7 @@ jobs:
     if: >-
       ${{ needs.detect-changes.outputs.gdscript == 'true' ||
       needs.detect-changes.outputs.lint_tools == 'true' }}
-    uses: "./.github/workflows/gdlint.yml"
+    uses: "$/.github/workflows/gdlint.yml"
 
   readmelint:
     name: "Markdown Lint"
@@ -207,7 +207,7 @@ jobs:
     permissions:
       contents: "read"
     if: "${{ needs.detect-changes.outputs.markdown == 'true' }}"
-    uses: "./.github/workflows/lint_readme.yml"
+    uses: "$/.github/workflows/lint_readme.yml"
 
   yamllint:
     name: "YAML Lint"
@@ -222,7 +222,7 @@ jobs:
     if: >-
       ${{ needs.detect-changes.outputs.yaml == 'true' ||
       needs.detect-changes.outputs.lint_tools == 'true' }}
-    uses: "./.github/workflows/yamllint.yml"
+    uses: "$/.github/workflows/yamllint.yml"
     with:
       config-path: ".github/workflows/*.yml"
 
@@ -252,7 +252,7 @@ jobs:
         needs.yamllint.result != 'failure'
       }}
     # yamllint enable rule:line-length
-    uses: "./.github/workflows/gdunit4_tests.yml"
+    uses: "$/.github/workflows/gdunit4_tests.yml"
 
   gut_tests:
     name: "GUT Unit Tests"
@@ -277,7 +277,7 @@ jobs:
         needs.yamllint.result != 'failure'
       }}
     # yamllint enable rule:line-length
-    uses: "./.github/workflows/gut_tests.yml"
+    uses: "$/.github/workflows/gut_tests.yml"
     secrets:
       CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
 
@@ -300,7 +300,7 @@ jobs:
         needs.yamllint.result != 'failure'
       }}
     # yamllint enable rule:line-length
-    uses: "./.github/workflows/test_ci_scripts.yml"
+    uses: "$/.github/workflows/test_ci_scripts.yml"
     with:
       godot_version: "4.7.1-stable"
 
@@ -338,7 +338,7 @@ jobs:
         needs.ci_script_tests.result != 'failure'
       }}
     # yamllint enable rule:line-length
-    uses: "./.github/workflows/browser_test.yml"
+    uses: "$/.github/workflows/browser_test.yml"
     secrets:
       CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
 
@@ -377,7 +377,7 @@ jobs:
         needs.ci_script_tests.result != 'failure' &&
         needs.browser_tests.result != 'failure'
       }}
-    uses: "./.github/workflows/benchmark.yml"
+    uses: "$/.github/workflows/benchmark.yml"
 
   # One check that reports on every PR, so it can be required on main. A skipped
   # reusable workflow reports under another name, so its jobs can't be required.

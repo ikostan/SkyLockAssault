@@ -26,7 +26,7 @@ def _uses(workflow: dict[str, Any]) -> list[str]:
     for job in workflow["jobs"].values():
         found += [job.get("uses")]
         found += [step.get("uses") for step in job.get("steps", [])]
-    return [ref for ref in found if ref and not ref.startswith("./")]
+    return [ref for ref in found if ref and not ref.startswith(("./", "$/"))]
 
 
 def _unpinned(refs: list[str]) -> list[str]:
