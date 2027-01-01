@@ -309,6 +309,7 @@ def test_codeql_scans_the_deployed_export(tmp_path: Path) -> None:
     steps = job["steps"]
 
     def _find(key: str, part: str) -> int:
+        """Return the index of the first step whose field contains part."""
         return _step_index(
             steps, lambda step: part in step.get(key, ""), f"no step with {part}"
         )
