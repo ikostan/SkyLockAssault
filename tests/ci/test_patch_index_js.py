@@ -141,9 +141,15 @@ def test_missing_arguments_fail() -> None:
 
 
 def _commands(path: str) -> str:
-    """Return a file's text with backslash line breaks joined."""
+    """Return a file's text without comment lines, continued lines joined."""
     text = (ROOT / path).read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^[ \t]*#.*$", "", text)
     return re.sub(r"\s*\\\n\s*", " ", text)
+
+
+def _calls(text: str, call: str) -> bool:
+    """Tell whether text holds the call with the mode as a whole word."""
+    return re.search(re.escape(call) + r"(?![\w-])", text) is not None
 
 
 def _thread_mode(preset: str) -> str:
@@ -165,7 +171,21 @@ def test_caller_passes_the_preset_thread_mode(
     """Each caller's mode follows the thread support of the preset it exports."""
     call = f'patch_index_js.sh "{web_dir}" {_thread_mode(preset)}'
 
-    assert call in _commands(path)
+    assert _calls(_commands(path), call)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    (
+        ('bash patch_index_js.sh "export/web" threaded', True),
+        ('bash patch_index_js.sh "export/web" threaded; ls', True),
+        ('bash patch_index_js.sh "export/web" threaded-old', False),
+        ('bash patch_index_js.sh "export/web" threadedx', False),
+    ),
+)
+def test_caller_check_needs_the_whole_mode(text: str, expected: bool) -> None:
+    """A longer mode, which the script rejects, does not pass the check."""
+    assert _calls(text, 'patch_index_js.sh "export/web" threaded') is expected
 
 
 def test_every_caller_is_checked() -> None:

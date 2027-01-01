@@ -506,7 +506,8 @@ def test_ci_builds_both_test_presets(workflow: dict[str, Any]) -> None:
         ("export/web_test", "Web_test", "threaded"),
     ):
         assert f'flatten_export.sh "{export_dir}" "{preset}"' in flatten
-        assert f'patch_index_js.sh "{export_dir}" {thread_mode}' in patch
+        call = f'patch_index_js.sh "{export_dir}" {thread_mode}'
+        assert re.search(re.escape(call) + r"(?![\w-])", patch)
 
 
 @pytest.mark.parametrize("suite", sorted(EXPECTED_BUILDS))
