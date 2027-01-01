@@ -4,6 +4,7 @@
 """Every Python install checks exact file hashes (#1595)."""
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,10 @@ LOCKS = (
     ".github/scripts/requirements-docs.txt",
     ".github/scripts/requirements-lint.txt",
 )
-PIP_INSTALL = re.compile(r"\bpip3?\s+install\b")
+# pip takes options, some with a value, before the word "install"
+PIP_INSTALL = re.compile(
+    r"\bpip3?(?:\s+-\S+(?:\s+(?!install\b)[^-\s]\S*)?)*\s+install\b"
+)
 PIN = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s;\\]+)")
 HASH = re.compile(r"\s--hash=sha256:[0-9a-f]{64}(?!\S)")
 
@@ -138,6 +142,34 @@ def test_every_pip_install_is_locked() -> None:
 def test_lock_check_rejects_loose_installs(command: str) -> None:
     """The check above catches each way an install could go unchecked."""
     assert not _is_locked(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "pip install pytest",
+        "python -m pip --disable-pip-version-check install pytest",
+        "pip3 -q --timeout 5 install pytest",
+    ),
+)
+def test_search_sees_options_before_install(command: str) -> None:
+    """An install the search misses is never checked."""
+    assert PIP_INSTALL.search(command)
+
+
+def test_an_added_dockerfile_install_is_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unhashed install with a pip option is found and rejected."""
+    added = "python -m pip --disable-pip-version-check install pytest"
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        f"{dockerfile}\nRUN {added}\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+
+    assert ("Dockerfile", added) in _pip_installs()
+    assert not _is_locked(added)
 
 
 @pytest.mark.parametrize("lock", LOCKS)
