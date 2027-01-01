@@ -103,7 +103,10 @@ def test_dependency_review_blocks_high_severity_in_every_scope() -> None:
     assert list(workflow[True]) == ["workflow_call"]
     assert workflow["permissions"] == {"contents": "read"}
     steps = workflow["jobs"]["review"]["steps"]
-    review = next(s for s in steps if "dependency-review-action@" in s.get("uses", ""))
+    try:
+        review = next(s for s in steps if "dependency-review-action@" in s.get("uses", ""))
+    except StopIteration:
+        pytest.fail("Dependency review action step not found")
 
     assert review["uses"].split("@")[1] == "bbc44d14a204704ccc493733616cd1e93a0321ec"
     assert review["with"]["fail-on-severity"] == "high"
