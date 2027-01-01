@@ -70,6 +70,18 @@ def test_already_patched_file_is_left_alone(tmp_path: Path) -> None:
     assert index_js.read_bytes().decode("utf-8") == PATCHED_JS
 
 
+def test_half_patched_file_fails(tmp_path: Path) -> None:
+    """A guarded proxy does not hide a second, unguarded one on the same line."""
+    content = f"{GUARDED};{PROXY};\n"
+    web_dir, index_js = _export(tmp_path, content)
+
+    result = _run(web_dir, "threaded")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "unpatched proxies" in result.stderr
+    assert index_js.read_bytes().decode("utf-8") == content
+
+
 @pytest.mark.parametrize(
     "content", (UNPATCHED_JS, PATCHED_JS), ids=("unpatched", "patched")
 )

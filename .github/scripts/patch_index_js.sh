@@ -49,6 +49,14 @@ patched_fixed='if (["print","printErr"].includes(handler)) { Module[handler]=(..
 
 # Pre-check if already patched (using fixed-string grep for simplicity and reliability)
 if grep -F -q "${patched_fixed}" "${index_js}"; then
+  # The patched text contains the original, so compare how often each one
+  # appears: a proxy outside the guard means the file is only half patched.
+  proxies="$(grep -F -o "${original_fixed}" "${index_js}" | wc -l)"
+  guarded="$(grep -F -o "${patched_fixed}" "${index_js}" | wc -l)"
+  if [ "${proxies}" -ne "${guarded}" ]; then
+    echo "Error: ${index_js} has both patched and unpatched proxies." >&2
+    exit 1
+  fi
   echo "File already patched; skipping."
   exit 0
 fi
