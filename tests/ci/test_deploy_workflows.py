@@ -303,9 +303,14 @@ def test_push_waits_for_codeql() -> None:
 def test_codeql_scans_the_deployed_export() -> None:
     """CodeQL scans the artifact that push sends, and builds nothing of its own."""
     (job,) = _load_workflow("codeql.yml")["jobs"].values()
-    download = next(
-        step for step in job["steps"] if "download-artifact@" in step.get("uses", "")
-    )
+    try:
+        download = next(
+            step
+            for step in job["steps"]
+            if "download-artifact@" in step.get("uses", "")
+        )
+    except StopIteration:
+        pytest.fail("Missing artifact download step", pytrace=False)
     script = "\n".join(step.get("run", "") for step in job["steps"])
 
     assert download["with"]["name"] == "web-export"
