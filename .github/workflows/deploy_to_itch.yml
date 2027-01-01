@@ -185,7 +185,7 @@ jobs:
         run: |
           set -euo pipefail
           bash ./.github/scripts/patch_index_js.sh \
-            "$ARCHIVE_DIR/patched_build"
+            "$ARCHIVE_DIR/patched_build" threaded
 
       - name: "Re-zip Flattened Export"
         env:
@@ -228,7 +228,7 @@ jobs:
           echo "zip_sha256=$ZIP_SHA256" >> "$GITHUB_OUTPUT"
 
       - name: "Upload Web Export"
-        uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"  # v7.0.1
+        uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"  # v7.0.2
         timeout-minutes: 2
         with:
           name: "web-export"

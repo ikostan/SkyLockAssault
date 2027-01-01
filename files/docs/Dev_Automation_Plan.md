@@ -98,7 +98,7 @@ Gemini key, the itch.io deploy credentials) or to slip code into `main`.
 | The epic                       | #1227                                                                           |
 | CodeQL `actions` scan + zizmor | #1240 (report-only first, made blocking later)                                  |
 | Godot 4.5 vs 4.7.1 mismatch    | #1234 (drops CodeQL's own 4.5 export, scans the deployed build, gates the push) |
-| `patch_index_js.sh`            | #1239 (review in depth first, then harden it or drop it)                        |
+| `patch_index_js.sh`            | #1239 (kept; a threaded build fails when the pattern is missing)                |
 | Findings                       | #1228–#1238, #1241–#1245                                                        |
 <!-- markdownlint-enable MD013 -->
 
@@ -325,8 +325,8 @@ players.
   *How to test:* run each one on the same baseline full scan, then compare
   useful findings, findings the file:line validator rejects, and whether a
   weekly run fits the quota.
-- [ ] **`patch_index_js.sh`:** still open; reviewed and decided in #1239 before
-      work on it starts.
+- [x] **`patch_index_js.sh`:** kept (#1239). A threaded build now fails when
+      the pattern it patches is missing.
 - [ ] **API docs hosting** (test in task 3.2, then choose):
   - **GitHub Pages:** free for public repos, deploys from the same workflow, no
     extra account.

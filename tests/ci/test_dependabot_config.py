@@ -115,7 +115,8 @@ def test_dependabot_covers_all_ecosystems() -> None:
     for entry in entries:
         assert entry["schedule"]["interval"] == "weekly"
         if entry["package-ecosystem"] == "uv":
-            assert entry["allow"] == [{"dependency-type": "all"}]
+            # "allow: all" broke the run: held-back packages cannot move
+            assert "allow" not in entry
             assert entry["groups"]["pip-minor-patch"]["update-types"] == [
                 "minor",
                 "patch",

@@ -118,3 +118,18 @@ def test_trivy_report_skips_obsolete_but_secret_gate_does_not(
     assert "limit-severities-for-sarif" not in report["with"]
     assert report["with"]["skip-dirs"] == "obsolete"
     assert "skip-dirs" not in _find_step(trivy_steps, "Run Trivy Secret Gate")["with"]
+
+
+def test_trivy_report_skips_only_the_listed_permissive_licenses(
+    trivy_steps: list[dict[str, Any]],
+) -> None:
+    """License scanning stays on; only four permissive licenses are silenced."""
+    report = _find_sarif_report(trivy_steps)
+
+    assert "license" in report["with"]["scanners"].split(",")
+    assert report["env"]["TRIVY_IGNORED_LICENSES"].split(",") == [
+        "MIT",
+        "ISC",
+        "BSD-2-Clause",
+        "Python-2.0",
+    ]

@@ -25,9 +25,9 @@ updates:
       default-days: 7
     schedule:
       interval: "weekly"
-    # Keep the packages that only another package asks for up to date too
-    allow:
-      - dependency-type: "all"
+    # No "allow" for all dependencies: Dependabot then also tries to move
+    # packages that another package holds back, and the whole run fails.
+    # Security updates still cover every package in the lists.
     groups:
       pip-minor-patch:
         applies-to: "version-updates"
