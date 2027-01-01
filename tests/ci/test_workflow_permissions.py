@@ -23,7 +23,6 @@ EXPECTED_JOB_GRANTS = {
     "yamllint": {"contents": "read", "pull-requests": "read"},
     "tests_ubuntu_24": READ,
     "tests_ubuntu_26": READ,
-    "codeql": SARIF,
     "trivy": {"contents": "read", "security-events": "write"},
     "benchmark": READ,
     "benchmark_baselines": {
@@ -32,7 +31,7 @@ EXPECTED_JOB_GRANTS = {
         "actions": "read",
     },
     "release_drafter": {"contents": "write", "pull-requests": "write"},
-    "deploy-itch": READ,
+    "deploy-itch": SARIF,
 }
 
 
@@ -57,18 +56,23 @@ def test_main_pipeline_job_grants():
     "name", ["gdlint.yml", "lint_readme.yml", "deploy_to_itch.yml"]
 )
 def test_called_workflows_default_to_read(name):
-    """Every job in these called workflows gets contents: read, or nothing."""
+    """Every job gets contents: read, or nothing; the CodeQL call gets SARIF."""
     for job_name, job in _load(name)["jobs"].items():
-        expected = {} if (name, job_name) in NO_TOKEN_JOBS else READ
+        if (name, job_name) in NO_TOKEN_JOBS:
+            expected = {}
+        elif (name, job_name) == ("deploy_to_itch.yml", "codeql"):
+            expected = SARIF
+        else:
+            expected = READ
         assert job.get("permissions") == expected, f"{name}:{job_name}"
 
 
-def test_staging_deploy_is_read_only():
-    """The staging caller and every job in it are granted exactly contents: read."""
+def test_staging_deploy_is_least_privilege():
+    """Staging is read-only, except what the deploy needs for its CodeQL job."""
     staging = _load("deploy_staging.yml")
     assert staging["permissions"] == READ
-    for job_name, job in staging["jobs"].items():
-        assert job.get("permissions") == READ, job_name
+    actual = {name: job.get("permissions") for name, job in staging["jobs"].items()}
+    assert actual == {"prepare": READ, "deploy": SARIF}
 
 
 def test_deploy_callers_never_forward_inherited_secrets():

@@ -56,15 +56,6 @@ jobs:
       upload_coverage: false
     secrets:
       CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
-  codeql:
-    name: "CodeQL Scan on Web Export"
-    permissions:
-      actions: "read"
-      contents: "read"
-      security-events: "write"
-    needs:
-      - "tests_ubuntu_24"
-    uses: "./.github/workflows/codeql.yml"
   trivy:
     name: "Trivy vulnerability scanner"
     permissions:
@@ -95,15 +86,17 @@ jobs:
       contents: "write"
       pull-requests: "write"
     needs:
-      - "codeql"
       - "trivy"
     uses: "./.github/workflows/release_drafter.yml"
     secrets:
       AUTH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
   deploy-itch:
     name: "Deploy to itch.io"
+    # actions and security-events are for the CodeQL job it calls.
     permissions:
+      actions: "read"
       contents: "read"
+      security-events: "write"
     needs:
       - "release_drafter"
     uses: "./.github/workflows/deploy_to_itch.yml"

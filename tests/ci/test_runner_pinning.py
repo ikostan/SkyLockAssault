@@ -35,7 +35,7 @@ SUITE = "test_suite.yml"
 MAIN = "lint_test_deploy.yml"
 PR = "lint_test_on_pull.yml"
 RUNNER_EXPR = "${{ inputs.runner }}"
-GATED_BY_TESTS = ("codeql", "trivy")
+GATED_BY_TESTS = ("trivy",)
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -54,6 +54,14 @@ def _needs(job: dict[str, Any]) -> list[str]:
     """Return a job's `needs:` as a list, whether written as a string or a list."""
     needs = job.get("needs", [])
     return [needs] if isinstance(needs, str) else list(needs)
+
+
+def _all_needs(jobs: dict[str, Any], job_id: str) -> set[str]:
+    """Return every job that runs before `job_id`, following `needs` all the way."""
+    found: set[str] = set()
+    for need in _needs(jobs[job_id]):
+        found |= {need} | _all_needs(jobs, need)
+    return found
 
 
 def _calls(name: str, target: str) -> dict[str, dict[str, Any]]:
@@ -193,7 +201,7 @@ def test_main_pipeline_26_04_run_is_advisory() -> None:
 
 
 def test_main_pipeline_scans_wait_for_24_04_tests() -> None:
-    """Verify CodeQL and Trivy wait for the 24.04 test run."""
+    """Verify Trivy, and the deploy that runs CodeQL, wait for the 24.04 tests."""
     jobs = _load(MAIN)["jobs"]
     gate = [
         job_id
@@ -203,6 +211,8 @@ def test_main_pipeline_scans_wait_for_24_04_tests() -> None:
     assert len(gate) == 1
     for job_id in GATED_BY_TESTS:
         assert gate[0] in _needs(jobs[job_id]), f"{job_id} must need {gate[0]}"
+    # CodeQL runs inside deploy-itch, which waits through its `needs` chain.
+    assert gate[0] in _all_needs(jobs, "deploy-itch")
 
 
 def test_pr_pipeline_stays_on_24_04() -> None:

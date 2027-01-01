@@ -25,7 +25,6 @@ OTHER_JS = "var a=1;var b=2;\n"
 CALLERS = (
     (".github/workflows/browser_test.yml", "export/web_thread_off"),
     (".github/workflows/browser_test.yml", "export/web_test"),
-    (".github/workflows/codeql.yml", "export/web"),
     (".github/workflows/deploy_to_itch.yml", "$ARCHIVE_DIR/patched_build"),
     ("workspace/test_injection.sh", "export/web"),
 )

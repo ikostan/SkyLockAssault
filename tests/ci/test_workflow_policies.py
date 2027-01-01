@@ -33,6 +33,7 @@ WORKFLOWS = [
         "benchmark_baselines.yml",
         "trivy.yml",
         "deploy_to_itch.yml",
+        "codeql.yml",
         "codeql_source.yml",
         "scorecard.yml",
         "zizmor.yml",
