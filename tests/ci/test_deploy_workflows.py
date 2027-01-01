@@ -4,6 +4,7 @@
 
 """Tests for the itch.io production and staging deploy workflows."""
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -305,39 +306,49 @@ def test_push_waits_for_codeql() -> None:
 def test_codeql_scans_the_deployed_export(tmp_path: Path) -> None:
     """CodeQL scans the artifact that push sends, and builds nothing of its own."""
     (job,) = _load_workflow("codeql.yml")["jobs"].values()
-    try:
-        download = next(
-            step
-            for step in job["steps"]
-            if "download-artifact@" in step.get("uses", "")
-        )
-    except StopIteration:
-        pytest.fail("Missing artifact download step", pytrace=False)
     steps = job["steps"]
-    script = "\n".join(step.get("run", "") for step in steps)
-    unzip = _step_index(
-        steps,
-        lambda step: step.get("name") == "Unzip Web Export",
-        "expected a step that unzips the export",
-    )
-    analyze = _step_index(
-        steps,
-        lambda step: "codeql-action/analyze@" in step.get("uses", ""),
-        "expected a CodeQL analyze step",
-    )
 
-    assert download["with"]["name"] == "web-export"
-    assert unzip < analyze
-    assert "if" not in steps[unzip]
-    assert "continue-on-error" not in steps[unzip]
-    # Run the step: the files must really land where CodeQL looks.
-    (tmp_path / "web-export").mkdir()
-    with zipfile.ZipFile(tmp_path / "web-export" / "Web.zip", "w") as archive:
+    def _find(key: str, part: str) -> int:
+        return _step_index(
+            steps, lambda step: part in step.get(key, ""), f"no step with {part}"
+        )
+
+    checkout = _find("uses", "actions/checkout@")
+    download = _find("uses", "download-artifact@")
+    unzip = _find("name", "Unzip Web Export")
+    init = _find("uses", "codeql-action/init@")
+    analyze = _find("uses", "codeql-action/analyze@")
+
+    assert steps[download]["with"]["name"] == "web-export"
+    # Checkout empties the workspace, so it comes before the files arrive.
+    assert checkout < download < unzip < analyze
+    assert checkout < init < analyze
+    for index in (download, unzip):
+        assert "if" not in steps[index]
+        assert "continue-on-error" not in steps[index]
+
+    # Put a sample zip where the download step puts it, then run the unzip step.
+    folder = tmp_path / steps[download]["with"]["path"]
+    folder.mkdir(parents=True)
+    with zipfile.ZipFile(folder / "Web.zip", "w") as archive:
         archive.writestr("index.js", "var a = 1;")
     assert _run_step(steps[unzip]["run"], tmp_path) == 0
-    assert (tmp_path / "export" / "web" / "index.js").is_file()
+
+    # The extracted file must be inside what CodeQL is configured to scan.
+    config_file = PROJECT_ROOT / steps[init]["with"]["config-file"]
+    patterns = yaml.safe_load(config_file.read_text(encoding="utf-8"))["paths"]
+    scanned = [
+        path
+        for path in tmp_path.rglob("index.js")
+        if any(
+            fnmatch.fnmatchcase(path.relative_to(tmp_path).as_posix(), pattern)
+            for pattern in patterns
+        )
+    ]
+    assert scanned, f"index.js is outside the scanned paths {patterns}"
+    script = "\n".join(step.get("run", "") for step in steps)
     assert "patch_index_js.sh" not in script
-    assert not any("godot" in step.get("uses", "") for step in job["steps"])
+    assert not any("godot" in step.get("uses", "") for step in steps)
 
 
 def test_codeql_scans_minified_files() -> None:
