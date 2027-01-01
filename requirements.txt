@@ -13,7 +13,6 @@ MarkupSafe==3.0.4
 packaging==26.4
 playwright==1.66.1
 pluggy==1.7.0
-pyee==16.1.1
 Pygments==2.21.1
 pytest==9.2.0
 pytest-asyncio==1.5.0
@@ -25,7 +24,7 @@ pytest-timeout==2.4.0
 python-slugify==9.2.1
 PyYAML==6.0.5
 radon==6.0.1
-regex==2026.12.19
+regex==2026.12.23
 requests==2.34.2
 setuptools==84.2.1
 six==1.17.0

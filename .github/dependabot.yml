@@ -61,6 +61,14 @@ updates:
       default-days: 7
     schedule:
       interval: "weekly"
+    ignore:
+      # Newer releases need a newer Node than the Dockerfile gets from
+      # Ubuntu 24.04. Upgrade by hand. Security updates still open.
+      - dependency-name: "markdownlint-cli2"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
   - package-ecosystem: "docker"
     directory: "/"
     cooldown:
