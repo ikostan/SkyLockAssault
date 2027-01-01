@@ -188,7 +188,12 @@ All pipelines run on GitHub Actions:
 
 - **Lint:** `gdlint` / `gdformat` for GDScript, `yamllint`, `markdownlint`
 - **Test:** GUT, gdUnit4, Playwright browser tests, and CI-script tests on pull requests to `main`; each suite runs only when the PR changes files it covers (a README-only PR skips them)
-- **Security:** CodeQL and Trivy on every push to `main`
+- **Security:** on every pull request to `main`, Trivy, dependency review and
+  zizmor are required: a secret in its files, a new high or critical vulnerability,
+  or a new zizmor finding rated error, high or critical blocks the merge. CodeQL
+  (Python and Actions) reports its findings without blocking. On `main`, CodeQL
+  also scans the web build and stops the deploy on a high or critical alert;
+  Trivy runs again, and OpenSSF Scorecard runs on pushes and weekly
 - **Deploy:** HTML5 export and itch.io deployment on every push to `main`
 - **Releases:** Release Drafter for automated changelogs
 - **Docs:** a twice-weekly workflow that generates missing GDScript doc comments with Gemini and opens a PR

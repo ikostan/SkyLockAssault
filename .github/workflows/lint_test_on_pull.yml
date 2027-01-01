@@ -9,7 +9,8 @@ concurrency:
 # Least-privilege floor for the orchestrator. Verified against all 7 called workflows on
 # 2026-09-27: none use the SARIF/security-events API. Re-verified 2026-10-06 (#1003):
 # none use the Checks API either, so no job below is granted checks:write. benchmark.yml
-# (#1112) was checked for both on 2026-11-05 and uses neither.
+# (#1112) was checked for both on 2026-11-05 and uses neither. The trivy job (#1243)
+# uploads SARIF, so it alone is granted security-events:write.
 permissions:
   contents: "read"
   pull-requests: "read"
@@ -379,6 +380,21 @@ jobs:
       }}
     uses: "./.github/workflows/benchmark.yml"
 
+  # Both run on every PR, with no path filter: a secret or a dependency can
+  # arrive in any file. CI Tests Gate requires them (#1243).
+  trivy:
+    name: "Trivy Scan"
+    permissions:
+      contents: "read"
+      security-events: "write"
+    uses: "./.github/workflows/trivy.yml"
+
+  dependency_review:
+    name: "Dependency Review"
+    permissions:
+      contents: "read"
+    uses: "./.github/workflows/dependency_review.yml"
+
   # One check that reports on every PR, so it can be required on main. A skipped
   # reusable workflow reports under another name, so its jobs can't be required.
   ci_tests_gate:
@@ -386,19 +402,26 @@ jobs:
     needs:
       - "detect-changes"
       - "ci_script_tests"
+      - "trivy"
+      - "dependency_review"
     if: "${{ always() }}"
     runs-on: "ubuntu-24.04"
     timeout-minutes: 2
     permissions:
       contents: "read"
     steps:
-      - name: "Check the CI test result"
+      - name: "Check the CI test and security results"
         env:
           DETECT: "${{ needs.detect-changes.result }}"
           NEEDED: "${{ needs.detect-changes.outputs.ci }}"
           RESULT: "${{ needs.ci_script_tests.result }}"
+          TRIVY: "${{ needs.trivy.result }}"
+          DEPENDENCIES: "${{ needs.dependency_review.result }}"
         run: |
           echo "detect=${DETECT} needed=${NEEDED} tests=${RESULT}"
+          echo "trivy=${TRIVY} dependencies=${DEPENDENCIES}"
+          [ "${TRIVY}" = "success" ] || exit 1
+          [ "${DEPENDENCIES}" = "success" ] || exit 1
           [ "${DETECT}" = "success" ] || exit 1
           if [ "${NEEDED}" = "true" ]; then
             [ "${RESULT}" = "success" ] || exit 1
