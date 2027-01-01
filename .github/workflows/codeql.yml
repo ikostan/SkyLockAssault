@@ -27,6 +27,8 @@ jobs:
     env:
       # Keeps this scan's results apart from the source scans (codeql_source.yml)
       CATEGORY: "/language:javascript-web-export"
+      # Godot's index.js is minified, and CodeQL skips minified files by default.
+      CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES: "true"
     permissions:
       actions: "read"
       contents: "read"

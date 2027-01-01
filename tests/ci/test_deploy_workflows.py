@@ -320,6 +320,13 @@ def test_codeql_scans_the_deployed_export() -> None:
     assert not any("godot" in step.get("uses", "") for step in job["steps"])
 
 
+def test_codeql_scans_minified_files() -> None:
+    """Godot's index.js is minified; without this CodeQL skips it."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+
+    assert job["env"]["CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES"] == "true"
+
+
 def test_codeql_gate_runs_after_analyze() -> None:
     """The gate reads the alerts after the upload, and its failure counts."""
     (job,) = _load_workflow("codeql.yml")["jobs"].values()
