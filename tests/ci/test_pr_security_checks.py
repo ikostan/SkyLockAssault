@@ -107,7 +107,9 @@ def test_dependency_review_blocks_high_severity_in_every_scope() -> None:
     assert workflow["permissions"] == {"contents": "read"}
     steps = workflow["jobs"]["review"]["steps"]
     try:
-        review = next(s for s in steps if "dependency-review-action@" in s.get("uses", ""))
+        review = next(
+            s for s in steps if "dependency-review-action@" in s.get("uses", "")
+        )
     except StopIteration:
         pytest.fail("Dependency review action step not found")
 
