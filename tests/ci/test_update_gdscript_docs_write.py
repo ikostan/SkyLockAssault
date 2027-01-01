@@ -521,10 +521,12 @@ def test_every_workflow_running_ci_tests_installs_docs_requirements():
 
 
 def test_docs_requirements_are_exact_pins():
-    """requirements-docs.txt pins exactly the three docs dependencies."""
+    """requirements-docs.in pins exactly the three docs dependencies."""
     entries = [
         line.strip()
-        for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines()
+        for line in REQUIREMENTS.with_suffix(".in")
+        .read_text(encoding="utf-8")
+        .splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     ]
     names = []
@@ -559,7 +561,10 @@ def test_workflows_install_docs_requirements_file(workflow_path, job):
         if line.strip() and not line.strip().startswith("#")
     ]
     assert any(
-        re.fullmatch(r"pip install -r \.github/scripts/requirements-docs\.txt", line)
+        re.fullmatch(
+            r"pip install --require-hashes -r \.github/scripts/requirements-docs\.txt",
+            line,
+        )
         for line in active_lines
     ), active_lines
     assert not any(

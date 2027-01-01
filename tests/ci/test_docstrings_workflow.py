@@ -375,7 +375,9 @@ def test_pr_docs_job_diffs_against_the_pr_base(pr_docs_job):
 def test_pr_docs_job_installs_the_shared_pins(pr_docs_job):
     """The validator's dependencies come from the docs bot's pinned file."""
     runs = "\n".join(s.get("run", "") for s in pr_docs_job["steps"])
-    assert "pip install -r .github/scripts/requirements-docs.txt" in runs
+    assert (
+        "pip install --require-hashes -r .github/scripts/requirements-docs.txt" in runs
+    )
 
 
 def test_no_job_waits_on_the_pr_docs_job():

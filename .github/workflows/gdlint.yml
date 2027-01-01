@@ -34,16 +34,16 @@ jobs:
         uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"  # v6.1.0
         with:
           path: "~/.cache/pip"
-          key: "${{ runner.os }}-pip-gdtoolkit"
+          # yamllint disable-line rule:line-length
+          key: "${{ runner.os }}-pip-lint-${{ hashFiles('.github/scripts/requirements-lint.txt') }}"
           restore-keys: |
             ${{ runner.os }}-pip-
 
       - name: "Install GDToolkit (for gdlint & gdformat)"
-        # Pinned to match requirements.txt: an unpinned 4.* picked up gdtoolkit 4.8.0
-        # (Dec 13, 2026), whose new max-returns rule failed main after #1371 merged.
-        # uses: "Scony/godot-gdscript-toolkit@master"
+        # Versions and file hashes are locked (#1595). An unpinned 4.* once picked
+        # up gdtoolkit 4.8.0, whose new max-returns rule failed main after #1371.
         run: |
-          pip install "gdtoolkit==4.5.0"
+          pip install --require-hashes -r .github/scripts/requirements-lint.txt
 
       - name: "Check Formatting"
         # Scans all .gd files; use --diff for detailed output

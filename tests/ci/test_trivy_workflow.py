@@ -105,7 +105,7 @@ def test_trivy_covers_requirements_docs(trivy_steps: list[dict[str, Any]]) -> No
     """The SARIF report includes the docs tooling requirements file."""
     report = _find_sarif_report(trivy_steps)
 
-    assert report["env"]["TRIVY_FILE_PATTERNS"] == r"pip:requirements-docs\.txt"
+    assert report["env"]["TRIVY_FILE_PATTERNS"] == r"pip:requirements-(docs|lint)\.txt"
 
 
 def test_trivy_report_skips_obsolete_but_secret_gate_does_not(

@@ -13,12 +13,17 @@ updates:
     # Optional: Open PRs only for major/minor versions, ignore patches
     open-pull-requests-limit: 5
     rebase-strategy: "auto"
-  - package-ecosystem: "pip"
+  # "uv", not "pip": it edits the .in file and reruns `uv pip compile` with the
+  # options in the .txt header, so the hashes stay in step (#1595).
+  - package-ecosystem: "uv"
     directory: "/"
     cooldown:
       default-days: 7
     schedule:
       interval: "weekly"
+    # Keep the packages that only another package asks for up to date too
+    allow:
+      - dependency-type: "all"
     groups:
       pip-minor-patch:
         applies-to: "version-updates"
@@ -26,20 +31,23 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # gdlint.yml pins gdtoolkit too, where Dependabot can't update it.
-      # Upgrade all three pins by hand. Security updates still open: in those
-      # PRs, edit the other pins by hand too, or the pin test fails.
+      # gdtoolkit is pinned in all three .in files, across two directories.
+      # Upgrade them together by hand. Security updates still open: in those
+      # PRs, upgrade the other lists by hand too, or the pin test fails.
       - dependency-name: "gdtoolkit"
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
           - "version-update:semver-patch"
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/.github/scripts"
     cooldown:
       default-days: 7
     schedule:
       interval: "weekly"
+    # Keep the packages that only another package asks for up to date too
+    allow:
+      - dependency-type: "all"
     groups:
       pip-minor-patch:
         applies-to: "version-updates"
@@ -47,9 +55,9 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # gdlint.yml pins gdtoolkit too, where Dependabot can't update it.
-      # Upgrade all three pins by hand. Security updates still open: in those
-      # PRs, edit the other pins by hand too, or the pin test fails.
+      # gdtoolkit is pinned in all three .in files, across two directories.
+      # Upgrade them together by hand. Security updates still open: in those
+      # PRs, upgrade the other lists by hand too, or the pin test fails.
       - dependency-name: "gdtoolkit"
         update-types:
           - "version-update:semver-major"

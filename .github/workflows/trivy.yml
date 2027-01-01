@@ -28,7 +28,7 @@ jobs:
         uses: "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"  # v0.36.0
         env:  # Suppress version check notification
           TRIVY_SKIP_VERSION_CHECK: "true"
-          TRIVY_FILE_PATTERNS: "pip:requirements-docs\\.txt"
+          TRIVY_FILE_PATTERNS: "pip:requirements-(docs|lint)\\.txt"
         with:
           version: "v0.69.2"
           scan-type: "fs"  # Scans the filesystem (your repo after checkout)

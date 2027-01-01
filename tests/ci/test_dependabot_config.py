@@ -16,11 +16,17 @@ import yaml
 CONFIG = pathlib.Path(".github/dependabot.yml")
 DOCKERFILE = pathlib.Path("Dockerfile")
 WORKFLOW_DIR = pathlib.Path(".github/workflows")
+# The hand-written lists Dependabot's uv updater edits, per directory
 PIP_MANIFESTS = {
-    "/": pathlib.Path("requirements.txt"),
-    "/.github/scripts": pathlib.Path(".github/scripts/requirements-docs.txt"),
+    "/": (pathlib.Path("requirements.in"),),
+    "/.github/scripts": (
+        pathlib.Path(".github/scripts/requirements-docs.in"),
+        pathlib.Path(".github/scripts/requirements-lint.in"),
+    ),
 }
-REQUIREMENTS_FILES = tuple(PIP_MANIFESTS.values())
+INPUT_FILES = tuple(path for paths in PIP_MANIFESTS.values() for path in paths)
+# The hashed lists that get installed, one per input file; the root one is first
+REQUIREMENTS_FILES = tuple(path.with_suffix(".txt") for path in INPUT_FILES)
 NPM_DIRECTORY = "/.github/scripts/npm"
 NPM_MANIFEST = pathlib.Path(".github/scripts/npm/package.json")
 NPM_LOCK = pathlib.Path(".github/scripts/npm/package-lock.json")
@@ -44,9 +50,11 @@ def _dependency_is_used(ecosystem: str, dependency_name: str, directory: str) ->
             for path in WORKFLOW_DIR.glob("*.yml")
         )
 
-    if ecosystem == "pip":
+    if ecosystem == "uv":
         normalized_name = re.sub(r"[-_.]+", "-", dependency_name).lower()
-        manifest = PIP_MANIFESTS[directory].read_text(encoding="utf-8")
+        manifest = "\n".join(
+            path.read_text(encoding="utf-8") for path in PIP_MANIFESTS[directory]
+        )
         for line in manifest.splitlines():
             match = re.match(r"\s*([A-Za-z0-9_.-]+)", line)
             if (
@@ -84,22 +92,24 @@ def test_dependabot_covers_all_ecosystems() -> None:
             for entry in entries
             if entry["package-ecosystem"] == ecosystem
         }
-        for ecosystem in ("github-actions", "pip", "npm", "docker")
+        for ecosystem in ("github-actions", "pip", "uv", "npm", "docker")
     }
 
     assert directories == {
         "github-actions": {"/"},
-        "pip": {"/", "/.github/scripts"},
+        "pip": set(),  # pip's updater would recompile the locks with pip-tools
+        "uv": {"/", "/.github/scripts"},
         "npm": {NPM_DIRECTORY},
         "docker": {"/"},
     }
-    for path in REQUIREMENTS_FILES:
+    for path in (*INPUT_FILES, *REQUIREMENTS_FILES):
         assert path.is_file()
         path.read_text(encoding="utf-8")
 
     for entry in entries:
         assert entry["schedule"]["interval"] == "weekly"
-        if entry["package-ecosystem"] == "pip":
+        if entry["package-ecosystem"] == "uv":
+            assert entry["allow"] == [{"dependency-type": "all"}]
             assert entry["groups"]["pip-minor-patch"]["update-types"] == [
                 "minor",
                 "patch",
@@ -128,7 +138,7 @@ def test_pip_groups_apply_to_version_updates(directory: str) -> None:
     (entry,) = (
         entry
         for entry in _config()["updates"]
-        if entry["package-ecosystem"] == "pip" and entry["directory"] == directory
+        if entry["package-ecosystem"] == "uv" and entry["directory"] == directory
     )
     group = entry["groups"]["pip-minor-patch"]
     assert group.get("applies-to", "version-updates") == "version-updates"
@@ -147,7 +157,7 @@ def test_gdtoolkit_version_updates_are_ignored(directory: str) -> None:
     (entry,) = (
         entry
         for entry in _config()["updates"]
-        if entry["package-ecosystem"] == "pip" and entry["directory"] == directory
+        if entry["package-ecosystem"] == "uv" and entry["directory"] == directory
     )
     (rule,) = (
         item for item in entry["ignore"] if item["dependency-name"] == "gdtoolkit"
@@ -187,7 +197,7 @@ def test_gdtoolkit_pins_match() -> None:
     """Keep gdtoolkit on one version everywhere it is pinned."""
     texts = {
         str(path): path.read_text(encoding="utf-8")
-        for path in (*REQUIREMENTS_FILES, WORKFLOW_DIR / "gdlint.yml")
+        for path in (*INPUT_FILES, *REQUIREMENTS_FILES)
     }
     assert _pins_agree(list(texts.values())), {
         path: _gdtoolkit_pins(text) for path, text in texts.items()
@@ -196,7 +206,7 @@ def test_gdtoolkit_pins_match() -> None:
 
 @pytest.mark.parametrize("suffix", ("rc1", "a1", ".post1", ".dev1", "+local.1"))
 def test_gdtoolkit_pin_check_sees_version_suffixes(suffix: str) -> None:
-    """A suffix on one of the three pins counts as a mismatch."""
+    """A suffix on any one pin counts as a mismatch."""
     plain = "gdtoolkit==4.5.0\n"
     workflow = f'          pip install "gdtoolkit==4.5.0{suffix}"\n'
     assert _pins_agree([plain, plain, plain])
@@ -242,17 +252,17 @@ def test_pip_ignore_is_checked_only_in_its_own_directory(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A package listed only in the other pip directory doesn't count."""
-    root = tmp_path / "requirements.txt"
-    docs = tmp_path / "requirements-docs.txt"
+    root = tmp_path / "requirements.in"
+    docs = tmp_path / "requirements-docs.in"
     root.write_text("root-only==1.0\n", encoding="utf-8")
     docs.write_text("docs-only==1.0\n", encoding="utf-8")
-    monkeypatch.setitem(PIP_MANIFESTS, "/", root)
-    monkeypatch.setitem(PIP_MANIFESTS, "/.github/scripts", docs)
+    monkeypatch.setitem(PIP_MANIFESTS, "/", (root,))
+    monkeypatch.setitem(PIP_MANIFESTS, "/.github/scripts", (docs,))
 
-    assert _dependency_is_used("pip", "root-only", "/")
-    assert not _dependency_is_used("pip", "docs-only", "/")
-    assert _dependency_is_used("pip", "docs-only", "/.github/scripts")
-    assert not _dependency_is_used("pip", "root-only", "/.github/scripts")
+    assert _dependency_is_used("uv", "root-only", "/")
+    assert not _dependency_is_used("uv", "docs-only", "/")
+    assert _dependency_is_used("uv", "docs-only", "/.github/scripts")
+    assert not _dependency_is_used("uv", "root-only", "/.github/scripts")
 
 
 def test_npm_ignore_is_checked_only_in_its_own_directory(

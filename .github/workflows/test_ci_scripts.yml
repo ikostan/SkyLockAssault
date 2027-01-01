@@ -37,10 +37,9 @@ jobs:
       - name: "Install Dependencies"
         timeout-minutes: 4
         run: |
-          python -m pip install --upgrade pip
-          pip install pytest playwright pyyaml pytest-timeout
+          pip install --require-hashes -r requirements.txt
           # update_gdscript_docs.py exits at import without these (#1055)
-          pip install -r .github/scripts/requirements-docs.txt
+          pip install --require-hashes -r .github/scripts/requirements-docs.txt
           playwright install chromium
 
       - name: "Run CI Injection Tests"
