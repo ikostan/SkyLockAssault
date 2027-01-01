@@ -48,28 +48,42 @@ def _export(tmp_path: Path, content: str) -> tuple[str, Path]:
     return tmp_path.as_posix(), index_js
 
 
-@pytest.mark.parametrize("thread_mode", ("threaded", "nothreads"))
-def test_pattern_is_guarded(tmp_path: Path, thread_mode: str) -> None:
+def test_pattern_is_guarded(tmp_path: Path) -> None:
     """The worker proxy is wrapped so that only print and printErr pass."""
     web_dir, index_js = _export(tmp_path, UNPATCHED_JS)
 
-    result = _run(web_dir, thread_mode)
+    result = _run(web_dir, "threaded")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Patch applied successfully." in result.stdout
     assert index_js.read_bytes().decode("utf-8") == PATCHED_JS
 
 
-@pytest.mark.parametrize("thread_mode", ("threaded", "nothreads"))
-def test_already_patched_file_is_left_alone(tmp_path: Path, thread_mode: str) -> None:
+def test_already_patched_file_is_left_alone(tmp_path: Path) -> None:
     """A second run changes nothing and passes."""
     web_dir, index_js = _export(tmp_path, PATCHED_JS)
 
-    result = _run(web_dir, thread_mode)
+    result = _run(web_dir, "threaded")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "already patched" in result.stdout
     assert index_js.read_bytes().decode("utf-8") == PATCHED_JS
+
+
+@pytest.mark.parametrize(
+    "content", (UNPATCHED_JS, PATCHED_JS), ids=("unpatched", "patched")
+)
+def test_nothreads_export_with_the_pattern_is_left_unchanged(
+    tmp_path: Path, content: str
+) -> None:
+    """A build without threads is never rewritten, whatever index.js holds."""
+    web_dir, index_js = _export(tmp_path, content)
+
+    result = _run(web_dir, "nothreads")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "left unchanged" in result.stdout
+    assert index_js.read_bytes().decode("utf-8") == content
 
 
 def test_threaded_export_without_the_pattern_fails(tmp_path: Path) -> None:

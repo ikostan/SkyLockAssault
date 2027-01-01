@@ -9,10 +9,11 @@
 # engine's onExit and onAbort are no longer forwarded from worker threads.
 # It is not a security fix. Decided in #1239: keep the patch, and fail a
 # threaded build when it no longer matches.
+# CodeQL rule: js/unsafe-dynamic-method-access (alert #15, export/web/index.js).
 #
 # Usage: bash patch_index_js.sh <web_export_dir> <threaded|nothreads>
 #   threaded  - the preset has thread support: the pattern must be there
-#   nothreads - no thread support: a missing pattern is expected
+#   nothreads - no thread support: index.js is left unchanged
 # Example: bash patch_index_js.sh "export/web" threaded
 
 set -e
@@ -32,6 +33,12 @@ index_js="${web_dir}/index.js"  # Full path to index.js (string)
 if [ ! -f "${index_js}" ]; then
   echo "Error: index.js not found in ${web_dir}"
   exit 1
+fi
+
+# Only a threaded build is patched
+if [ "${thread_mode}" = "nothreads" ]; then
+  echo "Non-threaded export: no patch needed, index.js is left unchanged."
+  exit 0
 fi
 
 # Define the original fixed string for detection (exact match from threaded minified code)
@@ -57,11 +64,9 @@ if grep -F -q "${original_fixed}" "${index_js}"; then
     exit 1
   fi
   echo "Patch applied successfully."
-elif [ "${thread_mode}" = "threaded" ]; then
+else
   echo "Error: threaded export, but this pattern is not in ${index_js}:" >&2
   echo "  ${original_fixed}" >&2
   echo "Check whether this Godot version changed index.js, then update patch_index_js.sh (#1239)." >&2
   exit 1
-else
-  echo "No patchable pattern found; a non-threaded export does not need the patch."
 fi
