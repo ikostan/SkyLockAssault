@@ -38,6 +38,11 @@ def _config() -> dict[str, Any]:
     return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 
 
+def _directories(entry: dict[str, Any]) -> list[str]:
+    """Return the folders one Dependabot entry covers."""
+    return entry.get("directories") or [entry["directory"]]
+
+
 def _dependency_is_used(ecosystem: str, dependency_name: str, directory: str) -> bool:
     """Check whether a dependency is directly used by its Dependabot entry."""
     if ecosystem == "github-actions":
@@ -88,9 +93,10 @@ def test_dependabot_covers_all_ecosystems() -> None:
     entries = _config()["updates"]
     directories = {
         ecosystem: {
-            entry["directory"]
+            directory
             for entry in entries
             if entry["package-ecosystem"] == ecosystem
+            for directory in _directories(entry)
         }
         for ecosystem in ("github-actions", "pip", "uv", "npm", "docker")
     }
@@ -125,8 +131,9 @@ def test_every_ecosystem_has_a_cooldown() -> None:
 def test_each_dependabot_target_is_configured_once() -> None:
     """Catch duplicate entries that the ecosystem coverage sets would hide."""
     target_counts = Counter(
-        (entry["package-ecosystem"], entry["directory"])
+        (entry["package-ecosystem"], directory)
         for entry in _config()["updates"]
+        for directory in _directories(entry)
     )
     duplicates = {target: count for target, count in target_counts.items() if count > 1}
     assert not duplicates, f"Duplicate Dependabot targets: {duplicates}"
@@ -138,10 +145,18 @@ def test_pip_groups_apply_to_version_updates(directory: str) -> None:
     (entry,) = (
         entry
         for entry in _config()["updates"]
-        if entry["package-ecosystem"] == "uv" and entry["directory"] == directory
+        if entry["package-ecosystem"] == "uv" and directory in _directories(entry)
     )
     group = entry["groups"]["pip-minor-patch"]
     assert group.get("applies-to", "version-updates") == "version-updates"
+
+
+def test_pip_folders_share_one_entry() -> None:
+    """Two entries would open two pull requests for one shared package."""
+    (entry,) = (
+        item for item in _config()["updates"] if item["package-ecosystem"] == "uv"
+    )
+    assert sorted(entry["directories"]) == sorted(PIP_MANIFESTS)
 
 
 def test_root_requirements_has_no_encoding_markers() -> None:
@@ -157,7 +172,7 @@ def test_gdtoolkit_version_updates_are_ignored(directory: str) -> None:
     (entry,) = (
         entry
         for entry in _config()["updates"]
-        if entry["package-ecosystem"] == "uv" and entry["directory"] == directory
+        if entry["package-ecosystem"] == "uv" and directory in _directories(entry)
     )
     (rule,) = (
         item for item in entry["ignore"] if item["dependency-name"] == "gdtoolkit"
@@ -283,12 +298,13 @@ def test_no_stale_ignores() -> None:
     """Every ignored dependency must still be directly used in its ecosystem."""
     for entry in _config()["updates"]:
         ecosystem = entry["package-ecosystem"]
-        directory = entry["directory"]
-        for ignored in entry.get("ignore", []):
-            name = ignored["dependency-name"]
-            assert _dependency_is_used(
-                ecosystem, name, directory
-            ), f"Ignore rule for unused {ecosystem} dependency {name!r} in {directory}"
+        for directory in _directories(entry):
+            for ignored in entry.get("ignore", []):
+                name = ignored["dependency-name"]
+                assert _dependency_is_used(ecosystem, name, directory), (
+                    f"Ignore rule for unused {ecosystem} dependency {name!r} "
+                    f"in {directory}"
+                )
 
 
 def _npm_direct_dependencies(data: dict[str, Any]) -> dict[str, str]:

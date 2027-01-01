@@ -15,32 +15,12 @@ updates:
     rebase-strategy: "auto"
   # "uv", not "pip": it edits the .in file and reruns `uv pip compile` with the
   # options in the .txt header, so the hashes stay in step (#1595).
+  # One entry for both folders, so the minor and patch group opens one pull
+  # request: a package in two lists must move in both (#1595).
   - package-ecosystem: "uv"
-    directory: "/"
-    cooldown:
-      default-days: 7
-    schedule:
-      interval: "weekly"
-    # Keep the packages that only another package asks for up to date too
-    allow:
-      - dependency-type: "all"
-    groups:
-      pip-minor-patch:
-        applies-to: "version-updates"
-        update-types:
-          - "minor"
-          - "patch"
-    ignore:
-      # gdtoolkit is pinned in all three .in files, across two directories.
-      # Upgrade them together by hand. Security updates still open: in those
-      # PRs, upgrade the other lists by hand too, or the pin test fails.
-      - dependency-name: "gdtoolkit"
-        update-types:
-          - "version-update:semver-major"
-          - "version-update:semver-minor"
-          - "version-update:semver-patch"
-  - package-ecosystem: "uv"
-    directory: "/.github/scripts"
+    directories:
+      - "/"
+      - "/.github/scripts"
     cooldown:
       default-days: 7
     schedule:

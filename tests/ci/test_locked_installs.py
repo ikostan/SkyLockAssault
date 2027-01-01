@@ -18,6 +18,7 @@ LOCKS = (
 )
 PIP_INSTALL = re.compile(r"\bpip3?\s+install\b")
 PIN = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s;\\]+)")
+HASH = re.compile(r"\s--hash=sha256:[0-9a-f]{64}(?!\S)")
 
 
 def _commands(script: str) -> list[str]:
@@ -30,6 +31,32 @@ def _commands(script: str) -> list[str]:
         if not line.startswith("#")
         for part in re.split(r"&&|\|\||;", line)
     ]
+
+
+def _has_hash(line: str) -> bool:
+    """Check for a hash that pip reads, so not one inside a comment."""
+    return bool(HASH.search(line.split("#", 1)[0]))
+
+
+def _pins(path: Path) -> dict[str, set[str]]:
+    """Return normalized package names and pinned versions from a file."""
+    versions: dict[str, set[str]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if match := PIN.match(line):
+            name = re.sub(r"[-_.]+", "-", match.group(1)).lower()
+            versions.setdefault(name, set()).add(match.group(2))
+    return versions
+
+
+def _clashes(locks: list[dict[str, set[str]]]) -> list[str]:
+    """Return packages that two lists pin to different versions."""
+    seen: dict[str, set[str]] = {}
+    clashes = set()
+    for lock in locks:
+        for name, versions in lock.items():
+            if seen.setdefault(name, versions) != versions:
+                clashes.add(name)
+    return sorted(clashes)
 
 
 def _pip_installs() -> list[tuple[str, str]]:
@@ -70,8 +97,8 @@ def _is_locked(command: str) -> bool:
         if not word.startswith("-") and (i == 0 or words[i - 1] not in takes_value)
     ]
     # The Dockerfile copies each list to /tmp under the same file name
-    names = {Path(lock).name for lock in LOCKS}
-    return bool(files) and not loose and all(Path(f).name in names for f in files)
+    allowed = {*LOCKS, *(f"/tmp/{Path(lock).name}" for lock in LOCKS)}
+    return bool(files) and not loose and all(f in allowed for f in files)
 
 
 def test_the_search_finds_the_known_installs() -> None:
@@ -102,6 +129,7 @@ def test_every_pip_install_is_locked() -> None:
         "pip install -r requirements.txt",
         "pip install --require-hashes -r requirements.txt pytest",
         "pip install --require-hashes -r other.txt",
+        "pip install --require-hashes -r /elsewhere/requirements.txt",
         "python -m pip install --upgrade pip",
         "pip3 install --require-hashes --upgrade -r requirements.txt",
         "uv pip install pytest",
@@ -118,7 +146,27 @@ def test_every_locked_package_has_a_hash(lock: str) -> None:
     joined = re.sub(r"\\\n\s*", " ", (ROOT / lock).read_text(encoding="utf-8"))
     pins = [line for line in joined.splitlines() if PIN.match(line)]
     assert pins
-    assert all("--hash=sha256:" in line for line in pins)
+    assert all(map(_has_hash, pins))
+
+
+def test_hash_check_ignores_comments() -> None:
+    """pip drops comments, so a hash written there protects nothing."""
+    digest = "--hash=sha256:" + "a" * 64
+    assert _has_hash(f"six==1.17.0 {digest}")
+    assert not _has_hash(f"six==1.17.0  # {digest}")
+
+
+def test_shared_packages_have_one_version() -> None:
+    """Installed in turn, the later list would swap the earlier version."""
+    clashes = _clashes([_pins(ROOT / lock) for lock in LOCKS])
+    assert not clashes, f"Update these in every lock: {clashes}"
+
+
+def test_version_clash_is_reported() -> None:
+    """The check above catches a package updated in only one list."""
+    old, new = {"idna": {"1.0"}}, {"idna": {"2.0"}}
+    assert _clashes([old, new]) == ["idna"]
+    assert _clashes([old, {"six": {"2.0"}}, old]) == []
 
 
 @pytest.mark.parametrize("lock", LOCKS)
@@ -136,14 +184,7 @@ def test_lock_header_keeps_the_compile_options(lock: str) -> None:
 def test_lock_matches_its_input_file(lock: str) -> None:
     """A version changed by hand in the .in file needs a regenerated lock."""
 
-    def pins(path: Path) -> dict[str, str]:
-        """Return normalized package names and pinned versions from a file."""
-        found = map(PIN.match, path.read_text(encoding="utf-8").splitlines())
-        return {
-            re.sub(r"[-_.]+", "-", m.group(1)).lower(): m.group(2) for m in found if m
-        }
-
-    wanted = pins((ROOT / lock).with_suffix(".in"))
-    locked = pins(ROOT / lock)
+    wanted = _pins((ROOT / lock).with_suffix(".in"))
+    locked = _pins(ROOT / lock)
     assert wanted
     assert {name: locked.get(name) for name in wanted} == wanted
