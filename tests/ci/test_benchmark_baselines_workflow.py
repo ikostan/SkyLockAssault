@@ -207,7 +207,7 @@ def test_run_inputs_reach_shell_through_env_only():
 def test_main_pipeline_calls_baselines_after_benchmark():
     """The gate runs after both benchmark jobs, on their results."""
     job = load("lint_test_deploy.yml")["jobs"]["benchmark_baselines"]
-    assert job["uses"] == f"$/.github/workflows/{BASELINES_WORKFLOW}"
+    assert job["uses"] == f"./.github/workflows/{BASELINES_WORKFLOW}"
     assert needs(job) == ["benchmark"]
 
 

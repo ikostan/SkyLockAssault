@@ -415,7 +415,7 @@ def test_benchmark_job_calls_the_workflow_on_either_filter(workflow):
     would skip the benchmark too. The job waits for every lint and test job.
     """
     job = workflow["jobs"]["benchmark"]
-    assert job["uses"] == "$/.github/workflows/benchmark.yml"
+    assert job["uses"] == "./.github/workflows/benchmark.yml"
     assert set(job["needs"]) == {
         "browser_tests",
         "detect-changes",
