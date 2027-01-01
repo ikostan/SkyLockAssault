@@ -7,8 +7,10 @@ import configparser
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ".github/scripts/patch_index_js.sh"
@@ -19,13 +21,13 @@ UNPATCHED_JS = f"var a=1;for(const handler of knownHandlers){{{PROXY}}}var b=2;\
 PATCHED_JS = UNPATCHED_JS.replace(PROXY, GUARDED)
 OTHER_JS = "var a=1;var b=2;\n"
 
-# (file that calls the script, folder it passes, export preset of that folder)
+# (file that calls the script, folder it passes)
 CALLERS = (
-    (".github/workflows/browser_test.yml", "export/web_thread_off", "Web_thread_off"),
-    (".github/workflows/browser_test.yml", "export/web_test", "Web_test"),
-    (".github/workflows/codeql.yml", "export/web", "Web"),
-    (".github/workflows/deploy_to_itch.yml", "$ARCHIVE_DIR/patched_build", "Web"),
-    ("workspace/test_injection.sh", "export/web", "Web"),
+    (".github/workflows/browser_test.yml", "export/web_thread_off"),
+    (".github/workflows/browser_test.yml", "export/web_test"),
+    (".github/workflows/codeql.yml", "export/web"),
+    (".github/workflows/deploy_to_itch.yml", "$ARCHIVE_DIR/patched_build"),
+    ("workspace/test_injection.sh", "export/web"),
 )
 
 
@@ -152,52 +154,95 @@ def test_missing_arguments_fail() -> None:
     assert "Usage:" in result.stderr
 
 
+def _steps(path: str) -> list[dict[str, Any]]:
+    """Return the steps of every job in a workflow."""
+    workflow = yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
+    return [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+
+
 def _commands(path: str) -> str:
-    """Return a file's text without comment lines, continued lines joined."""
-    text = (ROOT / path).read_text(encoding="utf-8")
+    """Return the shell code a file runs: no comments, continued lines joined."""
+    if path.endswith(".sh"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+    else:
+        text = "\n".join(step.get("run", "") for step in _steps(path))
     text = re.sub(r"(?m)^[ \t]*#.*$", "", text)
     return re.sub(r"\s*\\\n\s*", " ", text)
 
 
-def _calls(text: str, call: str) -> bool:
-    """Tell whether text holds the call with the mode as a whole word."""
-    return re.search(re.escape(call) + r"(?![\w-])", text) is not None
+def _modes(commands: str, web_dir: str) -> list[str]:
+    """Return the mode of each command that patches web_dir."""
+    call = rf'(?m)^[ \t]*bash \S*patch_index_js\.sh "{re.escape(web_dir)}"'
+    return re.findall(call + r" ([^\s;&|]+)", commands)
 
 
-def _thread_mode(preset: str) -> str:
-    """Return the mode that matches a preset in export_presets.cfg."""
+def _exported_presets(path: str) -> list[str]:
+    """Return the presets a file exports."""
+    if path.endswith(".sh"):
+        return re.findall(r'--export-(?:release|debug) "([^"]+)"', _commands(path))
+    return [
+        name
+        for step in _steps(path)
+        for name in step.get("with", {}).get("presets_to_export", "").split(",")
+        if name
+    ]
+
+
+def _preset(name: str) -> tuple[str, bool]:
+    """Return a preset's export folder and thread support."""
     presets = configparser.ConfigParser(interpolation=None)
     presets.read(ROOT / "export_presets.cfg", encoding="utf-8")
     for section in presets.sections():
-        if presets[section].get("name", "").strip('"') == preset:
-            options = presets[f"{section}.options"]
-            threads = options["variant/thread_support"] == "true"
-            return "threaded" if threads else "nothreads"
-    raise AssertionError(f"no export preset named {preset!r}")
+        if presets[section].get("name", "").strip('"') == name:
+            export_path = presets[section]["export_path"].strip('"')
+            threads = presets[f"{section}.options"]["variant/thread_support"]
+            return export_path.rsplit("/", 1)[0], threads == "true"
+    raise AssertionError(f"no export preset named {name!r}")
 
 
-@pytest.mark.parametrize(("path", "web_dir", "preset"), CALLERS)
-def test_caller_passes_the_preset_thread_mode(
-    path: str, web_dir: str, preset: str
-) -> None:
+def _preset_for(exported: list[str], web_dir: str) -> str:
+    """Pick the exported preset whose build ends up in web_dir.
+
+    A folder that is no preset's export folder (the unzipped deploy archive)
+    is only clear when the file exports a single preset.
+    """
+    same_folder = [name for name in exported if _preset(name)[0] == web_dir]
+    if same_folder:
+        return same_folder[0]
+    assert len(exported) == 1, f"cannot tell which of {exported} is in {web_dir!r}"
+    return exported[0]
+
+
+@pytest.mark.parametrize(("path", "web_dir"), CALLERS)
+def test_caller_passes_the_preset_thread_mode(path: str, web_dir: str) -> None:
     """Each caller's mode follows the thread support of the preset it exports."""
-    call = f'patch_index_js.sh "{web_dir}" {_thread_mode(preset)}'
+    preset = _preset_for(_exported_presets(path), web_dir)
+    expected = "threaded" if _preset(preset)[1] else "nothreads"
 
-    assert _calls(_commands(path), call)
+    assert _modes(_commands(path), web_dir) == [expected]
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    ("line", "modes"),
     (
-        ('bash patch_index_js.sh "export/web" threaded', True),
-        ('bash patch_index_js.sh "export/web" threaded; ls', True),
-        ('bash patch_index_js.sh "export/web" threaded-old', False),
-        ('bash patch_index_js.sh "export/web" threadedx', False),
+        ('bash patch_index_js.sh "export/web" threaded', ["threaded"]),
+        ('bash patch_index_js.sh "export/web" threaded; ls', ["threaded"]),
+        ('bash patch_index_js.sh "export/web" threaded-old', ["threaded-old"]),
+        ('bash patch_index_js.sh "export/web" threadedx', ["threadedx"]),
+        ('# bash patch_index_js.sh "export/web" threaded', []),
+        ("echo 'bash patch_index_js.sh \"export/web\" threaded'", []),
     ),
 )
-def test_caller_check_needs_the_whole_mode(text: str, expected: bool) -> None:
-    """A longer mode, which the script rejects, does not pass the check."""
-    assert _calls(text, 'patch_index_js.sh "export/web" threaded') is expected
+def test_caller_check_reads_the_whole_mode_of_real_commands(
+    line: str, modes: list[str]
+) -> None:
+    """A longer mode is not cut short, and quoted or commented calls do not count."""
+    assert _modes(line, "export/web") == modes
+
+
+def test_preset_follows_what_the_file_exports() -> None:
+    """Exporting another preset changes the expected mode, even in the same folder."""
+    assert _preset_for(["Web_thread_off"], "export/web") == "Web_thread_off"
 
 
 def test_every_caller_is_checked() -> None:
