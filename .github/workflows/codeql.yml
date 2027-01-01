@@ -16,6 +16,13 @@ jobs:
     name: "Scan web export"
     runs-on: "ubuntu-24.04"
     timeout-minutes: 10
+    # The gate reads the alerts of the ref, not of one run. One scan-and-gate at
+    # a time per ref, so another run can't upload between this upload and its
+    # gate. queue: max keeps every waiting run instead of cancelling it.
+    concurrency:
+      group: "codeql-web-export-${{ github.ref }}"
+      cancel-in-progress: false
+      queue: "max"
     permissions:
       actions: "read"
       contents: "read"

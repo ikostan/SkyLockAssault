@@ -335,6 +335,18 @@ def test_codeql_gate_runs_after_analyze() -> None:
     assert "if" not in steps[gate]
 
 
+def test_codeql_scans_one_run_at_a_time_per_ref() -> None:
+    """Another run on the ref can't upload between this upload and its gate."""
+    (job,) = _load_workflow("codeql.yml")["jobs"].values()
+
+    # On the job that holds both steps, so the lock covers upload and gate.
+    assert job["concurrency"] == {
+        "group": "codeql-web-export-${{ github.ref }}",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+
+
 @pytest.mark.parametrize(
     ("alerts", "code"),
     [
